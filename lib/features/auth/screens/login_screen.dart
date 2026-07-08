@@ -1,0 +1,347 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/router/app_router.dart';
+import '../providers/auth_provider.dart';
+
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key});
+
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  bool _obscurePassword = true;
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    if (!_formKey.currentState!.validate()) return;
+    await ref.read(authProvider.notifier).signIn(
+          email: _emailCtrl.text,
+          password: _passwordCtrl.text,
+        );
+
+    if (!mounted) return;
+    final auth = ref.read(authProvider);
+
+    if (auth.status == AuthStatus.emailUnconfirmed) {
+      context.go(
+        '${AppRoutes.emailConfirm}?email=${Uri.encodeComponent(auth.pendingEmail ?? _emailCtrl.text)}',
+      );
+    } else if (auth.status == AuthStatus.error) {
+      _showError(auth.errorMessage ?? 'Sign in failed.');
+    }
+    // If authenticated, go_router redirect handles navigation automatically.
+  }
+
+  Future<void> _sendPasswordReset() async {
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      _showError('Enter your email address first.');
+      return;
+    }
+    await ref.read(authProvider.notifier).sendPasswordReset(email: email);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Password reset email sent to $email'),
+        backgroundColor: AppColors.surfaceContainerHighest,
+      ),
+    );
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.errorContainer,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+    final isLoading = auth.status == AuthStatus.loading;
+
+    return Scaffold(
+      body: Stack(
+        children: [
+          // Atmospheric background glow
+          Positioned(
+            top: -80,
+            right: -80,
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.primaryContainer.withValues(alpha: 0.06),
+              ),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.containerMobile),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // Brand icon
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainerHigh,
+                          borderRadius: AppRadius.mdAll,
+                          border: Border.all(
+                            color: AppColors.outlineVariant.withValues(alpha: 0.50),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primaryContainer.withValues(alpha: 0.05),
+                              blurRadius: 24,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.lock_rounded,
+                          color: AppColors.primary,
+                          size: 30,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+
+                      // Heading
+                      Text(
+                        'Welcome Back',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Securely manage your wealth.',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppSpacing.stackGap),
+
+                      // Card
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainer,
+                          borderRadius: AppRadius.lgAll,
+                          border: Border.all(color: AppColors.surfaceBright),
+                          boxShadow: AppTheme.authCardShadow,
+                        ),
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Email
+                              const _FieldLabel(label: 'EMAIL ADDRESS'),
+                              const SizedBox(height: AppSpacing.xs),
+                              TextFormField(
+                                controller: _emailCtrl,
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                style: AppTextStyles.bodyLg(
+                                  color: AppColors.onSurface,
+                                ),
+                                decoration: const InputDecoration(
+                                  hintText: 'name@example.com',
+                                  prefixIcon: Icon(Icons.mail_outline_rounded),
+                                ),
+                                validator: (v) {
+                                  if (v == null || v.trim().isEmpty) {
+                                    return 'Email is required';
+                                  }
+                                  if (!v.contains('@')) {
+                                    return 'Enter a valid email';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+
+                              // Password header row
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const _FieldLabel(label: 'PASSWORD'),
+                                  GestureDetector(
+                                    onTap: _sendPasswordReset,
+                                    child: Text(
+                                      'Forgot password?',
+                                      style: AppTextStyles.labelCaps(
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              TextFormField(
+                                controller: _passwordCtrl,
+                                obscureText: _obscurePassword,
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => _signIn(),
+                                style: AppTextStyles.bodyLg(
+                                  color: AppColors.onSurface,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: '••••••••',
+                                  prefixIcon:
+                                      const Icon(Icons.key_rounded),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_off_outlined
+                                          : Icons.visibility_outlined,
+                                    ),
+                                    onPressed: () => setState(
+                                      () => _obscurePassword = !_obscurePassword,
+                                    ),
+                                  ),
+                                ),
+                                validator: (v) {
+                                  if (v == null || v.isEmpty) {
+                                    return 'Password is required';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+
+                              // Sign In CTA
+                              _GlowButton(
+                                label: 'Sign In',
+                                icon: Icons.arrow_forward_rounded,
+                                isLoading: isLoading,
+                                onPressed: _signIn,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.stackGap),
+
+                      // Sign up link
+                      RichText(
+                        text: TextSpan(
+                          style: AppTextStyles.bodySm(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                          children: [
+                            const TextSpan(text: 'New to Artha? '),
+                            WidgetSpan(
+                              child: GestureDetector(
+                                onTap: () => context.go(AppRoutes.signUp),
+                                child: Text(
+                                  'Create an account',
+                                  style: AppTextStyles.bodySm(
+                                    color: AppColors.primary,
+                                  ).copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Shared small widgets (auth screen scope)
+// =============================================================================
+
+class _FieldLabel extends StatelessWidget {
+  final String label;
+  const _FieldLabel({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        label,
+        style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+class _GlowButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isLoading;
+  final VoidCallback onPressed;
+
+  const _GlowButton({
+    required this.label,
+    required this.icon,
+    required this.isLoading,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.button,
+        boxShadow: AppTheme.indigoGlowShadow,
+      ),
+      child: ElevatedButton(
+        onPressed: isLoading ? null : onPressed,
+        child: isLoading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.onPrimaryContainer,
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(label, style: AppTextStyles.titleMd()),
+                  const SizedBox(width: AppSpacing.xs),
+                  Icon(icon, size: 20),
+                ],
+              ),
+      ),
+    );
+  }
+}

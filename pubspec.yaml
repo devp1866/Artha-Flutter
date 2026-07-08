@@ -1,0 +1,44 @@
+name: artha
+description: Artha — Personal Finance Tracker built on the Luminous Finance design system.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Supabase — auth & database
+  supabase_flutter: ^2.5.9
+
+  # State management
+  flutter_riverpod: ^2.5.1
+
+  # Navigation
+  go_router: ^14.1.4
+
+  # Typography — Inter + JetBrains Mono
+  google_fonts: ^6.2.1
+
+  # Environment variables
+  flutter_dotenv: ^5.1.0
+
+  # Date & currency formatting
+  intl: ^0.19.0
+
+  # Charts
+  fl_chart: ^0.70.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  # .env must be declared as an asset so flutter_dotenv can load it
+  assets:
+    - .env

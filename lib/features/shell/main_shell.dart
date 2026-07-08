@@ -1,0 +1,188 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/router/app_router.dart';
+
+class MainShell extends ConsumerStatefulWidget {
+  final Widget child;
+
+  const MainShell({super.key, required this.child});
+
+  @override
+  ConsumerState<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends ConsumerState<MainShell> {
+  int _currentIndex = 0;
+
+  static const _tabs = [
+    _TabItem(
+      route: AppRoutes.home,
+      label: 'Home',
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+    ),
+    _TabItem(
+      route: AppRoutes.addExpense,
+      label: 'Add',
+      icon: Icons.add_circle_outline_rounded,
+      activeIcon: Icons.add_circle_rounded,
+    ),
+    _TabItem(
+      route: AppRoutes.analytics,
+      label: 'Insights',
+      icon: Icons.query_stats_outlined,
+      activeIcon: Icons.query_stats_rounded,
+    ),
+    _TabItem(
+      route: AppRoutes.history,
+      label: 'History',
+      icon: Icons.account_balance_wallet_outlined,
+      activeIcon: Icons.account_balance_wallet_rounded,
+    ),
+  ];
+
+  void _onTabTapped(int index) {
+    if (index == _currentIndex) return;
+    setState(() => _currentIndex = index);
+    context.go(_tabs[index].route);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: widget.child,
+      extendBody: true, // content flows behind the bottom nav
+      bottomNavigationBar: _LuminousBottomNav(
+        currentIndex: _currentIndex,
+        tabs: _tabs,
+        onTap: _onTabTapped,
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Luminous Bottom Navigation Bar
+// Glassmorphism: surfaceContainerLow/80 + blur(12) + indigo top shadow.
+// Active tab: primary-container stadium indicator.
+// Inactive: outline-colored icon.
+// =============================================================================
+class _LuminousBottomNav extends StatelessWidget {
+  final int currentIndex;
+  final List<_TabItem> tabs;
+  final ValueChanged<int> onTap;
+
+  const _LuminousBottomNav({
+    required this.currentIndex,
+    required this.tabs,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.surfaceContainerLow.withValues(alpha: 0.80),
+            borderRadius: const BorderRadius.only(
+              topLeft: AppRadius.lg,
+              topRight: AppRadius.lg,
+            ),
+            boxShadow: AppTheme.bottomNavShadow,
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.sm,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: List.generate(tabs.length, (index) {
+                  final tab = tabs[index];
+                  final isSelected = index == currentIndex;
+                  return _NavItem(
+                    tab: tab,
+                    isSelected: isSelected,
+                    onTap: () => onTap(index),
+                  );
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final _TabItem tab;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _NavItem({
+    required this.tab,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeInOut,
+        padding: EdgeInsets.symmetric(
+          horizontal: isSelected ? AppSpacing.md : AppSpacing.sm,
+          vertical: AppSpacing.xs + 2,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primaryContainer : Colors.transparent,
+          borderRadius: AppRadius.pill,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isSelected ? tab.activeIcon : tab.icon,
+              color: isSelected ? AppColors.onPrimaryContainer : AppColors.outline,
+              size: 22,
+            ),
+            if (isSelected) ...[
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                tab.label.toUpperCase(),
+                style: AppTextStyles.labelCaps(
+                  color: AppColors.onPrimaryContainer,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TabItem {
+  final String route;
+  final String label;
+  final IconData icon;
+  final IconData activeIcon;
+
+  const _TabItem({
+    required this.route,
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+  });
+}

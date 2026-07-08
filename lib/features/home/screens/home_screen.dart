@@ -1,0 +1,450 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/categories/app_categories.dart';
+import '../../../core/router/app_router.dart';
+import '../../expenses/models/expense.dart';
+import '../../expenses/providers/expense_provider.dart';
+
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final month = ref.watch(currentMonthProvider);
+    final monthLabel = DateFormat('MMMM yyyy').format(month);
+    final expensesAsync = ref.watch(monthlyExpensesProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(monthLabel),
+        leading: IconButton(
+          icon: const Icon(Icons.chevron_left_rounded),
+          onPressed: () {
+            ref.read(currentMonthProvider.notifier).state =
+                DateTime(month.year, month.month - 1);
+          },
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.chevron_right_rounded),
+            onPressed: () {
+              final next = DateTime(month.year, month.month + 1);
+              if (next.isBefore(DateTime.now())) {
+                ref.read(currentMonthProvider.notifier).state = next;
+              }
+            },
+          ),
+          const SizedBox(width: AppSpacing.xs),
+        ],
+      ),
+      body: expensesAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => _ErrorView(message: e.toString()),
+        data: (expenses) => expenses.isEmpty
+            ? _EmptyState(onAdd: () => context.push(AppRoutes.addExpense))
+            : _HomeContent(expenses: expenses, onAdd: () => context.push(AppRoutes.addExpense)),
+      ),
+      floatingActionButton: Container(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: AppTheme.indigoGlowShadow,
+        ),
+        child: FloatingActionButton(
+          heroTag: 'home_fab',
+          onPressed: () => context.push(AppRoutes.addExpense),
+          child: const Icon(Icons.add_rounded, size: 28),
+        ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Main content
+// =============================================================================
+
+class _HomeContent extends StatelessWidget {
+  final List<Expense> expenses;
+  final VoidCallback onAdd;
+
+  const _HomeContent({required this.expenses, required this.onAdd});
+
+  @override
+  Widget build(BuildContext context) {
+    final total = expenses.fold(0.0, (s, e) => s + e.amount);
+
+    // Category totals
+    final Map<String, double> catTotals = {};
+    for (final e in expenses) {
+      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? 0) + e.amount;
+    }
+    final topCategories = catTotals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    // Group by date
+    final Map<String, List<Expense>> byDate = {};
+    for (final e in expenses) {
+      final key = DateFormat('MMM d, yyyy').format(e.date);
+      byDate.putIfAbsent(key, () => []).add(e);
+    }
+
+    return RefreshIndicator(
+      color: AppColors.primaryContainer,
+      backgroundColor: AppColors.surfaceContainerHigh,
+      onRefresh: () async {
+        // Riverpod autoDispose will re-fetch on next watch
+      },
+      child: CustomScrollView(
+        slivers: [
+          // ── Hero: Total Spent ──────────────────────────────────────────
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.md,
+              ),
+              child: _HeroCard(total: total),
+            ),
+          ),
+
+          // ── Category chips ─────────────────────────────────────────────
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 148,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                itemCount: topCategories.length,
+                separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
+                itemBuilder: (context, i) {
+                  final entry = topCategories[i];
+                  return _CategoryChip(
+                    categoryId: entry.key,
+                    total: entry.value,
+                  );
+                },
+              ),
+            ),
+          ),
+
+          const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
+
+          // ── Recent Activity header ─────────────────────────────────────
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'RECENT ACTIVITY',
+                    style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+                  ),
+                  TextButton(
+                    onPressed: () {},
+                    child: Text(
+                      'SEE ALL',
+                      style: AppTextStyles.labelCaps(color: AppColors.primary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // ── Transaction list grouped by date ───────────────────────────
+          for (final entry in byDate.entries) ...[
+            SliverToBoxAdapter(
+              child: _DateHeader(label: entry.key),
+            ),
+            SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => _TransactionTile(expense: entry.value[i]),
+                childCount: entry.value.length,
+              ),
+            ),
+          ],
+
+          const SliverToBoxAdapter(child: SizedBox(height: 100)),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Hero card — total spent + budget bar
+// =============================================================================
+
+class _HeroCard extends StatelessWidget {
+  final double total;
+  const _HeroCard({required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final fmt = NumberFormat.currency(symbol: '\$');
+    return Column(
+      children: [
+        Text(
+          'TOTAL SPENT',
+          style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          fmt.format(total),
+          style: AppTextStyles.dataMonoHero(color: AppColors.primaryContainer),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        // Budget progress bar (static 3800 budget for now)
+        ClipRRect(
+          borderRadius: AppRadius.pill,
+          child: LinearProgressIndicator(
+            value: (total / 3800).clamp(0.0, 1.0),
+            minHeight: 8,
+            color: AppColors.primaryContainer,
+            backgroundColor: AppColors.surfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('0', style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant)),
+            Text(
+              'Budget: \$3,800',
+              style: AppTextStyles.labelCaps(color: AppColors.outline),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// =============================================================================
+// Category chip (horizontal scroll card)
+// =============================================================================
+
+class _CategoryChip extends StatelessWidget {
+  final String categoryId;
+  final double total;
+
+  const _CategoryChip({required this.categoryId, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final cat = AppCategories.byId(categoryId);
+    final fmt = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
+
+    return Container(
+      width: 140,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainer,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: cat.color.withValues(alpha: 0.12),
+              borderRadius: AppRadius.smAll,
+            ),
+            child: Icon(cat.icon, color: cat.color, size: 22),
+          ),
+          const Spacer(),
+          Text(
+            cat.name,
+            style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            fmt.format(total),
+            style: AppTextStyles.titleMd(color: AppColors.onSurface),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Date group header
+// =============================================================================
+
+class _DateHeader extends StatelessWidget {
+  final String label;
+  const _DateHeader({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs + 2,
+      ),
+      color: AppColors.surfaceContainerLowest.withValues(alpha: 0.50),
+      child: Text(
+        label.toUpperCase(),
+        style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Transaction tile
+// =============================================================================
+
+class _TransactionTile extends StatelessWidget {
+  final Expense expense;
+  const _TransactionTile({required this.expense});
+
+  @override
+  Widget build(BuildContext context) {
+    final cat = AppCategories.byId(expense.categoryId);
+    final fmt = NumberFormat.currency(symbol: '\$');
+
+    return InkWell(
+      onTap: () {},
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + 2,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: cat.color.withValues(alpha: 0.12),
+                borderRadius: AppRadius.smAll,
+              ),
+              child: Icon(cat.icon, color: cat.color, size: 22),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    cat.name,
+                    style: AppTextStyles.bodyLg(color: AppColors.onSurface),
+                  ),
+                  if (expense.note != null && expense.note!.isNotEmpty)
+                    Text(
+                      expense.note!,
+                      style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            Text(
+              '-${fmt.format(expense.amount)}',
+              style: AppTextStyles.dataMono(color: AppColors.onSurface),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Empty state
+// =============================================================================
+
+class _EmptyState extends StatelessWidget {
+  final VoidCallback onAdd;
+  const _EmptyState({required this.onAdd});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.stackGap),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: AppColors.primaryContainer.withValues(alpha: 0.10),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.receipt_long_outlined,
+                color: AppColors.primary,
+                size: 36,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'No expenses yet',
+              style: AppTextStyles.titleMd(color: AppColors.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Tap + to record your first expense.',
+              style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.stackGap),
+            ElevatedButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add Expense'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Error view
+// =============================================================================
+
+class _ErrorView extends StatelessWidget {
+  final String message;
+  const _ErrorView({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.stackGap),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 40),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Something went wrong',
+              style: AppTextStyles.titleMd(color: AppColors.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              message,
+              style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

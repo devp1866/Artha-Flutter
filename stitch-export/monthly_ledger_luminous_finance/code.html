@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Monthly Ledger - Luminous Finance</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "surface-container-highest": "#35343e",
+                        "primary-fixed-dim": "#c3c0ff",
+                        "primary-fixed": "#e2dfff",
+                        "on-secondary-fixed-variant": "#005049",
+                        "error-container": "#93000a",
+                        "primary-container": "#4f46e5",
+                        "secondary": "#6bd8cb",
+                        "on-secondary-fixed": "#00201d",
+                        "surface-container-high": "#2a2933",
+                        "secondary-container": "#29a195",
+                        "on-background": "#e4e1ee",
+                        "inverse-on-surface": "#302f39",
+                        "outline-variant": "#464555",
+                        "error": "#ffb4ab",
+                        "inverse-surface": "#e4e1ee",
+                        "surface-container-lowest": "#0e0d16",
+                        "surface-variant": "#35343e",
+                        "surface-container": "#1f1f28",
+                        "surface-bright": "#393842",
+                        "secondary-fixed": "#89f5e7",
+                        "surface": "#13121b",
+                        "on-surface": "#e4e1ee",
+                        "on-tertiary-container": "#e3d5ff",
+                        "surface-tint": "#c3c0ff",
+                        "on-tertiary-fixed-variant": "#5516be",
+                        "on-error-container": "#ffdad6",
+                        "secondary-fixed-dim": "#6bd8cb",
+                        "on-secondary-container": "#00302b",
+                        "tertiary": "#d0bcff",
+                        "on-primary-container": "#dad7ff",
+                        "surface-dim": "#13121b",
+                        "on-primary-fixed-variant": "#3323cc",
+                        "on-surface-variant": "#c7c4d8",
+                        "outline": "#918fa1",
+                        "on-primary": "#1d00a5",
+                        "on-secondary": "#003732",
+                        "on-tertiary": "#3c0091",
+                        "tertiary-fixed-dim": "#d0bcff",
+                        "primary": "#c3c0ff",
+                        "tertiary-container": "#6f3dd9",
+                        "on-error": "#690005",
+                        "tertiary-fixed": "#e9ddff",
+                        "on-tertiary-fixed": "#23005c",
+                        "surface-container-low": "#1b1b24",
+                        "background": "#13121b",
+                        "inverse-primary": "#4d44e3",
+                        "on-primary-fixed": "#0f0069"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "stack-gap": "24px",
+                        "unit": "8px",
+                        "grid-gutter": "20px",
+                        "container-padding-mobile": "16px",
+                        "container-padding-desktop": "40px"
+                    },
+                    "fontFamily": {
+                        "data-mono": ["JetBrains Mono"],
+                        "body-lg": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "title-md": ["Inter"],
+                        "body-sm": ["Inter"]
+                    },
+                    "fontSize": {
+                        "data-mono": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "label-caps": ["12px", { "lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "headline-lg-mobile": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "title-md": ["20px", { "lineHeight": "28px", "fontWeight": "600" }],
+                        "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-background min-h-screen font-body-lg text-body-lg pb-24 md:pb-0">
+<!-- TopAppBar -->
+<header class="bg-background/70 dark:bg-background/70 backdrop-blur-xl sticky top-0 w-full z-50 border-b border-outline-variant/20 flex justify-between items-center px-container-padding-mobile h-16 transition-transform active:scale-95">
+<button class="text-primary dark:text-primary hover:bg-surface-variant/50 p-2 rounded-full" data-icon="menu" data-weight="fill">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">menu</span>
+</button>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-primary font-bold tracking-tight">Monthly Ledger</h1>
+<button class="text-primary dark:text-primary hover:bg-surface-variant/50 p-2 rounded-full" data-icon="account_circle" data-weight="fill">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">account_circle</span>
+</button>
+</header>
+<main class="px-container-padding-mobile pt-stack-gap md:max-w-screen-md md:mx-auto">
+<!-- Search/Filter Bar -->
+<div class="mb-stack-gap relative">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-outline">search</span>
+<input class="w-full bg-surface/50 border border-outline-variant/20 rounded-xl py-3 pl-12 pr-4 text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[0_0_8px_rgba(79,70,229,0.3)] transition-all font-body-lg text-body-lg" placeholder="Search by year or month..." type="text"/>
+</div>
+<!-- Ledger List -->
+<div class="space-y-unit">
+<!-- Month Card 1 -->
+<button class="w-full bg-surface-container-low rounded-xl p-4 flex items-center justify-between border border-surface-container-highest hover:bg-surface-container transition-colors duration-200 text-left group">
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">June 2024</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">42 transactions</p>
+</div>
+<div class="flex items-center gap-4">
+<span class="font-data-mono text-data-mono text-primary">$4,250.00</span>
+<span class="material-symbols-outlined text-outline-variant group-hover:text-primary transition-colors">chevron_right</span>
+</div>
+</button>
+<!-- Month Card 2 -->
+<button class="w-full bg-surface-container-low rounded-xl p-4 flex items-center justify-between border border-surface-container-highest hover:bg-surface-container transition-colors duration-200 text-left group">
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">May 2024</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">38 transactions</p>
+</div>
+<div class="flex items-center gap-4">
+<span class="font-data-mono text-data-mono text-primary">$3,820.50</span>
+<span class="material-symbols-outlined text-outline-variant group-hover:text-primary transition-colors">chevron_right</span>
+</div>
+</button>
+<!-- Month Card 3 -->
+<button class="w-full bg-surface-container-low rounded-xl p-4 flex items-center justify-between border border-surface-container-highest hover:bg-surface-container transition-colors duration-200 text-left group">
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">April 2024</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">51 transactions</p>
+</div>
+<div class="flex items-center gap-4">
+<span class="font-data-mono text-data-mono text-primary">$5,100.25</span>
+<span class="material-symbols-outlined text-outline-variant group-hover:text-primary transition-colors">chevron_right</span>
+</div>
+</button>
+<!-- Month Card 4 -->
+<button class="w-full bg-surface-container-low rounded-xl p-4 flex items-center justify-between border border-surface-container-highest hover:bg-surface-container transition-colors duration-200 text-left group">
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">March 2024</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">29 transactions</p>
+</div>
+<div class="flex items-center gap-4">
+<span class="font-data-mono text-data-mono text-primary">$2,950.00</span>
+<span class="material-symbols-outlined text-outline-variant group-hover:text-primary transition-colors">chevron_right</span>
+</div>
+</button>
+<!-- Month Card 5 -->
+<button class="w-full bg-surface-container-low rounded-xl p-4 flex items-center justify-between border border-surface-container-highest hover:bg-surface-container transition-colors duration-200 text-left group opacity-70">
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">February 2024</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">35 transactions</p>
+</div>
+<div class="flex items-center gap-4">
+<span class="font-data-mono text-data-mono text-primary">$3,400.75</span>
+<span class="material-symbols-outlined text-outline-variant group-hover:text-primary transition-colors">chevron_right</span>
+</div>
+</button>
+</div>
+</main>
+<!-- BottomNavBar (Mobile Only) -->
+<nav class="md:hidden bg-surface-container-low/80 dark:bg-surface-container-low/80 backdrop-blur-md fixed bottom-0 w-full rounded-t-xl border-t border-outline-variant/30 shadow-[0_-4px_12px_rgba(79,70,229,0.08)] z-50 flex justify-around items-center px-4 pt-2 pb-6">
+<button class="flex flex-col items-center justify-center text-outline hover:text-on-surface active:scale-90 transition-all">
+<span class="material-symbols-outlined mb-1" data-icon="home_app_logo">home_app_logo</span>
+<span class="font-label-caps text-label-caps">Home</span>
+</button>
+<button class="flex flex-col items-center justify-center bg-primary-container text-on-primary-container rounded-full px-4 py-1 active:scale-90 transition-all">
+<span class="material-symbols-outlined mb-1" data-icon="query_stats" data-weight="fill" style="font-variation-settings: 'FILL' 1;">query_stats</span>
+<span class="font-label-caps text-label-caps">Insights</span>
+</button>
+<button class="flex flex-col items-center justify-center text-outline hover:text-on-surface active:scale-90 transition-all">
+<span class="material-symbols-outlined mb-1" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="font-label-caps text-label-caps">Wallets</span>
+</button>
+<button class="flex flex-col items-center justify-center text-outline hover:text-on-surface active:scale-90 transition-all">
+<span class="material-symbols-outlined mb-1" data-icon="settings">settings</span>
+<span class="font-label-caps text-label-caps">Settings</span>
+</button>
+</nav>
+</body></html>
