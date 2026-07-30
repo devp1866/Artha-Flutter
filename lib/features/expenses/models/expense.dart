@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../tags/models/tag.dart';
 
 /// Domain model for a single expense row.
 class Expense {
@@ -8,7 +9,9 @@ class Expense {
   final double amount;
   final DateTime date;
   final String? note;
+  final String? importJobId;
   final DateTime createdAt;
+  final List<Tag> tags;
 
   const Expense({
     required this.id,
@@ -17,7 +20,9 @@ class Expense {
     required this.amount,
     required this.date,
     this.note,
+    this.importJobId,
     required this.createdAt,
+    this.tags = const [],
   });
 
   factory Expense.fromMap(Map<String, dynamic> map) {
@@ -28,7 +33,9 @@ class Expense {
       amount: (map['amount'] as num).toDouble(),
       date: DateTime.parse(map['expense_date'] as String),
       note: map['note'] as String?,
+      importJobId: map['import_job_id'] as String?,
       createdAt: DateTime.parse(map['created_at'] as String),
+      tags: (map['tags'] as List?)?.map((t) => Tag.fromMap(t)).toList() ?? [],
     );
   }
 
@@ -38,6 +45,7 @@ class Expense {
         'amount': amount,
         'expense_date': DateFormat('yyyy-MM-dd').format(date),
         'note': note,
+        if (importJobId != null) 'import_job_id': importJobId,
       };
 
   Expense copyWith({
@@ -45,6 +53,7 @@ class Expense {
     double? amount,
     DateTime? date,
     String? note,
+    List<Tag>? tags,
   }) {
     return Expense(
       id: id,
@@ -54,6 +63,7 @@ class Expense {
       date: date ?? this.date,
       note: note ?? this.note,
       createdAt: createdAt,
+      tags: tags ?? this.tags,
     );
   }
 }

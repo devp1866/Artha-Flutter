@@ -1,0 +1,177 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/categories/app_categories.dart';
+import '../providers/subscription_provider.dart';
+import '../models/subscription.dart';
+import '../../../core/router/app_router.dart';
+
+class SubscriptionsScreen extends ConsumerWidget {
+  const SubscriptionsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final subsAsync = ref.watch(subscriptionsProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Subscriptions'),
+        centerTitle: true,
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => context.push(AppRoutes.addSubscription),
+        backgroundColor: context.appColors.primaryContainer,
+        child: Icon(Icons.add_rounded, color: context.appColors.onPrimaryContainer),
+      ),
+      body: subsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Error: $e', style: AppTextStyles.bodySm(color: context.appColors.error))),
+        data: (subs) {
+          if (subs.isEmpty) {
+            return _EmptySubscriptions();
+          }
+
+          final activeSubs = subs.where((s) => s.isActive).toList();
+          final inactiveSubs = subs.where((s) => !s.isActive).toList();
+          
+          final totalMonthlyCost = activeSubs.fold(0.0, (sum, s) => sum + s.monthlyCost);
+          final fmt = NumberFormat.currency(symbol: '\$');
+
+          return ListView(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            children: [
+              // Summary Card
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: context.appColors.surfaceContainerLow,
+                  borderRadius: AppRadius.lgAll,
+                  border: Border.all(color: context.appColors.surfaceContainerHighest),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'Total monthly cost',
+                      style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      fmt.format(totalMonthlyCost),
+                      style: AppTextStyles.headlineLg(color: context.appColors.primary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+
+              if (activeSubs.isNotEmpty) ...[
+                Text('Active Subscriptions', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+                const SizedBox(height: AppSpacing.sm),
+                ...activeSubs.map((s) => _SubscriptionCard(subscription: s, ref: ref)),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+
+              if (inactiveSubs.isNotEmpty) ...[
+                Text('Inactive', style: AppTextStyles.titleMd(color: context.appColors.onSurfaceVariant)),
+                const SizedBox(height: AppSpacing.sm),
+                ...inactiveSubs.map((s) => _SubscriptionCard(subscription: s, ref: ref)),
+              ]
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SubscriptionCard extends StatelessWidget {
+  final Subscription subscription;
+  final WidgetRef ref;
+
+  const _SubscriptionCard({required this.subscription, required this.ref});
+
+  @override
+  Widget build(BuildContext context) {
+    final cat = AppCategories.byId(subscription.categoryId);
+    final fmt = NumberFormat.currency(symbol: '\$');
+    
+    final daysUntil = subscription.nextRenewalDate.difference(DateTime.now()).inDays;
+    final String renewalText;
+    if (daysUntil < 0) {
+      renewalText = 'Overdue';
+    } else if (daysUntil == 0) {
+      renewalText = 'Renews today';
+    } else {
+      renewalText = 'Renews in $daysUntil days';
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      color: subscription.isActive ? context.appColors.surfaceContainerLow : context.appColors.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.lgAll,
+        side: BorderSide(color: context.appColors.surfaceContainerHighest),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(AppSpacing.md),
+        leading: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: subscription.isActive ? cat.color.withValues(alpha: 0.15) : context.appColors.surfaceVariant.withValues(alpha: 0.3),
+            borderRadius: AppRadius.mdAll,
+          ),
+          child: Icon(cat.icon, color: subscription.isActive ? cat.color : context.appColors.outline),
+        ),
+        title: Text(
+          subscription.name,
+          style: AppTextStyles.bodyLg(color: subscription.isActive ? context.appColors.onSurface : context.appColors.onSurfaceVariant),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 4),
+            Text(
+              '${fmt.format(subscription.amount)} / ${subscription.billingCycle}',
+              style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+            ),
+            if (subscription.isActive)
+              Text(
+                renewalText,
+                style: AppTextStyles.labelCaps(color: daysUntil <= 2 ? context.appColors.error : context.appColors.primary),
+              ),
+          ],
+        ),
+        trailing: Switch(
+          value: subscription.isActive,
+          onChanged: (val) => ref.read(subscriptionsProvider.notifier).toggleActive(subscription),
+          activeThumbColor: context.appColors.primaryContainer,
+        ),
+        onTap: () {
+          // Open edit screen
+          context.push('${AppRoutes.addSubscription}?id=${subscription.id}', extra: subscription);
+        },
+      ),
+    );
+  }
+}
+
+class _EmptySubscriptions extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.event_repeat_rounded, size: 56, color: context.appColors.outline),
+          const SizedBox(height: AppSpacing.md),
+          Text('No subscriptions yet', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+          const SizedBox(height: AppSpacing.xs),
+          Text('Track your recurring bills here.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+}

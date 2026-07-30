@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/categories/app_categories.dart';
+
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/month_year_picker.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../models/budget.dart';
@@ -40,14 +42,31 @@ class AnalyticsScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
           child: Text(e.toString(),
-              style: AppTextStyles.bodySm(color: AppColors.error)),
+              style: AppTextStyles.bodySm(color: context.appColors.error)),
         ),
         data: (allExpenses) {
-          // Expenses for selected month
-          final monthExpenses = allExpenses
+          final period = ref.watch(analyticsPeriodProvider);
+          final endDate = DateTime(selectedMonth.year, selectedMonth.month + 1, 0, 23, 59, 59);
+          final DateTime startDate;
+          switch (period) {
+            case AnalyticsPeriod.month1:
+              startDate = DateTime(selectedMonth.year, selectedMonth.month, 1);
+              break;
+            case AnalyticsPeriod.month3:
+              startDate = DateTime(selectedMonth.year, selectedMonth.month - 2, 1);
+              break;
+            case AnalyticsPeriod.month6:
+              startDate = DateTime(selectedMonth.year, selectedMonth.month - 5, 1);
+              break;
+            case AnalyticsPeriod.year1:
+              startDate = DateTime(selectedMonth.year, selectedMonth.month - 11, 1);
+              break;
+          }
+
+          final periodExpenses = allExpenses
               .where((e) =>
-                  e.date.year == selectedMonth.year &&
-                  e.date.month == selectedMonth.month)
+                  e.date.isAfter(startDate.subtract(const Duration(days: 1))) &&
+                  e.date.isBefore(endDate.add(const Duration(days: 1))))
               .toList();
 
           // Last 6 months data for line chart
@@ -68,12 +87,35 @@ class AnalyticsScreen extends ConsumerWidget {
                         DateTime(selectedMonth.year, selectedMonth.month - 1);
                   },
                   onNext: () {
-                    final next = DateTime(
-                        selectedMonth.year, selectedMonth.month + 1);
-                    if (!next.isAfter(DateTime.now())) {
+                    final next =
+                        DateTime(selectedMonth.year, selectedMonth.month + 1);
+                    if (next.isBefore(DateTime.now())) {
                       ref.read(analyticsMonthProvider.notifier).state = next;
                     }
                   },
+                  onMonthSelected: (newDate) {
+                    ref.read(analyticsMonthProvider.notifier).state = newDate;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Center(
+                  child: SegmentedButton<AnalyticsPeriod>(
+                    segments: const [
+                      ButtonSegment(value: AnalyticsPeriod.month1, label: Text('1M')),
+                      ButtonSegment(value: AnalyticsPeriod.month3, label: Text('3M')),
+                      ButtonSegment(value: AnalyticsPeriod.month6, label: Text('6M')),
+                      ButtonSegment(value: AnalyticsPeriod.year1, label: Text('1Y')),
+                    ],
+                    selected: {period},
+                    onSelectionChanged: (set) {
+                      ref.read(analyticsPeriodProvider.notifier).state = set.first;
+                    },
+                    style: SegmentedButton.styleFrom(
+                      backgroundColor: context.appColors.surfaceContainerHigh,
+                      selectedBackgroundColor: context.appColors.primaryContainer,
+                      selectedForegroundColor: context.appColors.onPrimaryContainer,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.stackGap),
 
@@ -96,30 +138,57 @@ class AnalyticsScreen extends ConsumerWidget {
                 // ── Pie chart — category breakdown ────────────────────────
                 _SectionCard(
                   title: 'Spending by Category',
-                  subtitle: DateFormat('MMMM yyyy').format(selectedMonth),
-                  child: monthExpenses.isEmpty
-                      ? const _ChartEmpty(label: 'No expenses this month')
-                      : _CategoryPieSection(expenses: monthExpenses),
+                  subtitle: _getPeriodSubtitle(selectedMonth, period),
+                  child: periodExpenses.isEmpty
+                      ? const _ChartEmpty(label: 'No expenses this period')
+                      : _CategoryPieSection(expenses: periodExpenses),
                 ),
                 const SizedBox(height: AppSpacing.stackGap),
 
                 // ── Budget progress bars ──────────────────────────────────
-                budgetsAsync.when(
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, __) => const SizedBox.shrink(),
-                  data: (budgets) => budgets.isEmpty
-                      ? _NoBudgetCard()
-                      : _BudgetSection(
-                          budgets: budgets,
-                          expenses: monthExpenses,
-                        ),
-                ),
+                if (period == AnalyticsPeriod.month1)
+                  budgetsAsync.when(
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, __) => const SizedBox.shrink(),
+                    data: (budgets) => budgets.isEmpty
+                        ? _NoBudgetCard()
+                        : _BudgetSection(
+                            budgets: budgets,
+                            expenses: periodExpenses,
+                          ),
+                  ),
               ],
             ),
           );
         },
       ),
     );
+  }
+
+  String _getPeriodSubtitle(DateTime selectedMonth, AnalyticsPeriod period) {
+    if (period == AnalyticsPeriod.month1) {
+      return DateFormat('MMMM yyyy').format(selectedMonth);
+    }
+    
+    DateTime startDate;
+    switch (period) {
+      case AnalyticsPeriod.month3:
+        startDate = DateTime(selectedMonth.year, selectedMonth.month - 2, 1);
+        break;
+      case AnalyticsPeriod.month6:
+        startDate = DateTime(selectedMonth.year, selectedMonth.month - 5, 1);
+        break;
+      case AnalyticsPeriod.year1:
+        startDate = DateTime(selectedMonth.year, selectedMonth.month - 11, 1);
+        break;
+      default:
+        startDate = selectedMonth;
+    }
+    
+    final endFormat = DateFormat('MMM yyyy');
+    final startFormat = startDate.year == selectedMonth.year ? DateFormat('MMM') : endFormat;
+    
+    return '${startFormat.format(startDate)} - ${endFormat.format(selectedMonth)}';
   }
 
   /// Builds a list of (month label, total) for the last [count] months.
@@ -145,11 +214,13 @@ class _MonthSelector extends StatelessWidget {
   final DateTime selected;
   final VoidCallback onPrev;
   final VoidCallback onNext;
+  final ValueChanged<DateTime> onMonthSelected;
 
   const _MonthSelector({
     required this.selected,
     required this.onPrev,
     required this.onNext,
+    required this.onMonthSelected,
   });
 
   @override
@@ -162,18 +233,23 @@ class _MonthSelector extends StatelessWidget {
       children: [
         IconButton(
           icon: const Icon(Icons.chevron_left_rounded),
-          color: AppColors.primary,
+          color: context.appColors.primary,
           onPressed: onPrev,
         ),
         GestureDetector(
-          onTap: () {}, // future: show month picker
+          onTap: () async {
+            final newDate = await showMonthYearPicker(context, selected);
+            if (newDate != null) {
+              onMonthSelected(newDate);
+            }
+          }, 
           child: Container(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.md,
               vertical: AppSpacing.xs + 2,
             ),
             decoration: BoxDecoration(
-              color: AppColors.primaryContainer.withValues(alpha: 0.12),
+              color: context.appColors.primaryContainer.withValues(alpha: 0.12),
               borderRadius: AppRadius.pill,
             ),
             child: Row(
@@ -182,11 +258,11 @@ class _MonthSelector extends StatelessWidget {
                 Text(
                   DateFormat('MMMM yyyy').format(selected),
                   style: AppTextStyles.headlineLgMobile(
-                      color: AppColors.primaryContainer),
+                      color: context.appColors.primaryContainer),
                 ),
                 const SizedBox(width: 4),
-                const Icon(Icons.expand_more_rounded,
-                    color: AppColors.primaryContainer, size: 20),
+                Icon(Icons.expand_more_rounded,
+                    color: context.appColors.primaryContainer, size: 20),
               ],
             ),
           ),
@@ -194,8 +270,8 @@ class _MonthSelector extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.chevron_right_rounded),
           color: isCurrentMonth
-              ? AppColors.onSurfaceVariant.withValues(alpha: 0.30)
-              : AppColors.primary,
+              ? context.appColors.onSurfaceVariant.withValues(alpha: 0.30)
+              : context.appColors.primary,
           onPressed: isCurrentMonth ? null : onNext,
         ),
       ],
@@ -224,9 +300,9 @@ class _SectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainer,
+        color: context.appColors.surfaceContainer,
         borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: context.appColors.cardBorder),
       ),
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
@@ -241,12 +317,12 @@ class _SectionCard extends StatelessWidget {
                   children: [
                     Text(title,
                         style: AppTextStyles.titleMd(
-                            color: AppColors.onSurface)),
+                            color: context.appColors.onSurface)),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
                       Text(subtitle!,
                           style: AppTextStyles.bodySm(
-                              color: AppColors.onSurfaceVariant)),
+                              color: context.appColors.onSurfaceVariant)),
                     ],
                   ],
                 ),
@@ -283,10 +359,10 @@ class _TrendBadge extends StatelessWidget {
         Text(
           '${isUp ? '↑' : '↓'} ${pct.abs().toStringAsFixed(0)}%',
           style: AppTextStyles.dataMono(
-              color: isUp ? AppColors.error : AppColors.secondary),
+              color: isUp ? context.appColors.error : context.appColors.secondary),
         ),
         Text('vs last month',
-            style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant)),
+            style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
       ],
     );
   }
@@ -315,7 +391,7 @@ class _SpendingLineChart extends StatelessWidget {
           show: true,
           drawVerticalLine: false,
           getDrawingHorizontalLine: (_) => FlLine(
-            color: AppColors.outlineVariant.withValues(alpha: 0.20),
+            color: context.appColors.outlineVariant.withValues(alpha: 0.20),
             strokeWidth: 1,
           ),
         ),
@@ -336,7 +412,7 @@ class _SpendingLineChart extends StatelessWidget {
                   child: Text(
                     DateFormat('MMM').format(months[idx].month),
                     style: AppTextStyles.labelCaps(
-                        color: AppColors.onSurfaceVariant),
+                        color: context.appColors.onSurfaceVariant),
                   ),
                 );
               },
@@ -345,12 +421,12 @@ class _SpendingLineChart extends StatelessWidget {
         ),
         lineTouchData: LineTouchData(
           touchTooltipData: LineTouchTooltipData(
-            getTooltipColor: (_) => AppColors.surfaceContainerHigh,
+            getTooltipColor: (_) => context.appColors.surfaceContainerHigh,
             getTooltipItems: (spots) => spots
                 .map((s) => LineTooltipItem(
                       NumberFormat.currency(symbol: '\$', decimalDigits: 0)
                           .format(s.y),
-                      AppTextStyles.dataMono(color: AppColors.onSurface),
+                      AppTextStyles.dataMono(color: context.appColors.onSurface),
                     ))
                 .toList(),
           ),
@@ -360,15 +436,15 @@ class _SpendingLineChart extends StatelessWidget {
             spots: spots,
             isCurved: true,
             curveSmoothness: 0.35,
-            color: AppColors.primaryContainer,
+            color: context.appColors.primaryContainer,
             barWidth: 3,
             dotData: FlDotData(
               show: true,
               getDotPainter: (spot, pct, bar, idx) => FlDotCirclePainter(
                 radius: 5,
-                color: AppColors.primaryContainer,
+                color: context.appColors.primaryContainer,
                 strokeWidth: 2,
-                strokeColor: AppColors.surface,
+                strokeColor: context.appColors.surface,
               ),
             ),
             belowBarData: BarAreaData(
@@ -377,8 +453,8 @@ class _SpendingLineChart extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  AppColors.primaryContainer.withValues(alpha: 0.28),
-                  AppColors.primaryContainer.withValues(alpha: 0.00),
+                  context.appColors.primaryContainer.withValues(alpha: 0.28),
+                  context.appColors.primaryContainer.withValues(alpha: 0.00),
                 ],
               ),
             ),
@@ -459,10 +535,10 @@ class _CategoryPieSectionState extends State<_CategoryPieSection> {
                 children: [
                   Text('Total',
                       style: AppTextStyles.bodySm(
-                          color: AppColors.onSurfaceVariant)),
+                          color: context.appColors.onSurfaceVariant)),
                   Text(
                     fmt.format(grandTotal),
-                    style: AppTextStyles.dataMono(color: AppColors.onSurface),
+                    style: AppTextStyles.dataMono(color: context.appColors.onSurface),
                   ),
                 ],
               ),
@@ -494,12 +570,12 @@ class _CategoryPieSectionState extends State<_CategoryPieSection> {
                 Expanded(
                   child: Text(cat.name,
                       style:
-                          AppTextStyles.bodySm(color: AppColors.onSurface)),
+                          AppTextStyles.bodySm(color: context.appColors.onSurface)),
                 ),
                 Text(
                   '${pct.toStringAsFixed(0)}%',
                   style: AppTextStyles.dataMono(
-                      color: AppColors.onSurfaceVariant),
+                      color: context.appColors.onSurfaceVariant),
                 ),
               ],
             ),
@@ -534,9 +610,9 @@ class _BudgetSection extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainer,
+        color: context.appColors.surfaceContainer,
         borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: context.appColors.cardBorder),
       ),
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
@@ -547,10 +623,10 @@ class _BudgetSection extends StatelessWidget {
             children: [
               Text('Budget Progress',
                   style:
-                      AppTextStyles.titleMd(color: AppColors.onSurface)),
+                      AppTextStyles.titleMd(color: context.appColors.onSurface)),
               Text('BUDGETS',
                   style: AppTextStyles.labelCaps(
-                      color: AppColors.onSurfaceVariant)),
+                      color: context.appColors.onSurfaceVariant)),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
@@ -561,7 +637,7 @@ class _BudgetSection extends StatelessWidget {
             final ratio = (spent / b.amount).clamp(0.0, 1.0);
             final isOver = spent > b.amount;
             final barColor =
-                isOver ? AppColors.error : AppColors.primaryContainer;
+                isOver ? context.appColors.error : context.appColors.primaryContainer;
             final label = b.categoryId == null
                 ? 'Overall'
                 : AppCategories.byId(b.categoryId!).name;
@@ -577,11 +653,11 @@ class _BudgetSection extends StatelessWidget {
                     children: [
                       Text(label,
                           style: AppTextStyles.bodyLg(
-                              color: AppColors.onSurface)),
+                              color: context.appColors.onSurface)),
                       Text(
                         '${fmt.format(spent)} of ${fmt.format(b.amount)}',
                         style: AppTextStyles.dataMono(
-                            color: AppColors.onSurfaceVariant),
+                            color: context.appColors.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -592,7 +668,7 @@ class _BudgetSection extends StatelessWidget {
                       value: ratio,
                       minHeight: 8,
                       color: barColor,
-                      backgroundColor: AppColors.surfaceVariant,
+                      backgroundColor: context.appColors.surfaceVariant,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
@@ -602,7 +678,7 @@ class _BudgetSection extends StatelessWidget {
                       Text(
                         '${(ratio * 100).toStringAsFixed(0)}% USED',
                         style: AppTextStyles.labelCaps(
-                            color: AppColors.outline),
+                            color: context.appColors.outline),
                       ),
                       Text(
                         isOver
@@ -612,10 +688,10 @@ class _BudgetSection extends StatelessWidget {
                                 : 'SAFE ZONE',
                         style: AppTextStyles.labelCaps(
                           color: isOver
-                              ? AppColors.error
+                              ? context.appColors.error
                               : ratio >= 0.85
-                                  ? AppColors.errorContainer
-                                  : AppColors.secondary,
+                                  ? context.appColors.errorContainer
+                                  : context.appColors.secondary,
                         ),
                       ),
                     ],
@@ -640,14 +716,14 @@ class _NoBudgetCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainer,
+        color: context.appColors.surfaceContainer,
         borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: context.appColors.cardBorder),
       ),
       child: Row(
         children: [
-          const Icon(Icons.savings_outlined,
-              color: AppColors.outline, size: 28),
+          Icon(Icons.savings_outlined,
+              color: context.appColors.outline, size: 28),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
@@ -655,11 +731,11 @@ class _NoBudgetCard extends StatelessWidget {
               children: [
                 Text('No budget set',
                     style:
-                        AppTextStyles.bodyLg(color: AppColors.onSurface)),
+                        AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                 Text(
                   'Add a row to the budgets table to track your limits.',
                   style: AppTextStyles.bodySm(
-                      color: AppColors.onSurfaceVariant),
+                      color: context.appColors.onSurfaceVariant),
                 ),
               ],
             ),
@@ -684,12 +760,12 @@ class _ChartEmpty extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.bar_chart_rounded,
-              size: 40, color: AppColors.outline),
+          Icon(Icons.bar_chart_rounded,
+              size: 40, color: context.appColors.outline),
           const SizedBox(height: AppSpacing.xs),
           Text(label,
               style: AppTextStyles.bodySm(
-                  color: AppColors.onSurfaceVariant)),
+                  color: context.appColors.onSurfaceVariant)),
         ],
       ),
     );

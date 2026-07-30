@@ -48,7 +48,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(auth.errorMessage ?? 'Sign up failed.'),
-          backgroundColor: AppColors.errorContainer,
+          backgroundColor: context.appColors.errorContainer,
         ),
       );
     }
@@ -76,7 +76,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                 child: Container(
-                  color: AppColors.surface.withValues(alpha: 0.70),
+                  color: context.appColors.surface.withValues(alpha: 0.70),
                   child: SafeArea(
                     bottom: false,
                     child: SizedBox(
@@ -87,15 +87,15 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.lock_rounded,
-                              color: AppColors.primary,
+                              color: context.appColors.primary,
                             ),
                             const SizedBox(width: AppSpacing.sm),
                             Text(
                               'Artha',
                               style: AppTextStyles.headlineLgMobile(
-                                color: AppColors.primary,
+                                color: context.appColors.primary,
                               ),
                             ),
                           ],
@@ -122,10 +122,10 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   constraints: const BoxConstraints(maxWidth: 400),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceContainerLow,
+                      color: context.appColors.surfaceContainerLow,
                       borderRadius: AppRadius.lgAll,
                       border: Border.all(
-                        color: AppColors.outlineVariant.withValues(alpha: 0.30),
+                        color: context.appColors.outlineVariant.withValues(alpha: 0.30),
                       ),
                       boxShadow: AppTheme.authCardShadow,
                     ),
@@ -183,7 +183,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                                     _obscurePassword
                                         ? Icons.visibility_off_outlined
                                         : Icons.visibility_outlined,
-                                    color: AppColors.onSurfaceVariant,
+                                    color: context.appColors.onSurfaceVariant,
                                   ),
                                   onPressed: () => setState(
                                     () => _obscurePassword = !_obscurePassword,
@@ -214,7 +214,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                                     _obscureConfirm
                                         ? Icons.visibility_off_outlined
                                         : Icons.visibility_outlined,
-                                    color: AppColors.onSurfaceVariant,
+                                    color: context.appColors.onSurfaceVariant,
                                   ),
                                   onPressed: () => setState(
                                     () => _obscureConfirm = !_obscureConfirm,
@@ -241,12 +241,12 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                                 child: ElevatedButton(
                                   onPressed: isLoading ? null : _signUp,
                                   child: isLoading
-                                      ? const SizedBox(
+                                      ? SizedBox(
                                           width: 20,
                                           height: 20,
                                           child: CircularProgressIndicator(
                                             strokeWidth: 2,
-                                            color: AppColors.onPrimaryContainer,
+                                            color: context.appColors.onPrimaryContainer,
                                           ),
                                         )
                                       : Row(
@@ -277,7 +277,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                           child: RichText(
                             text: TextSpan(
                               style: AppTextStyles.bodySm(
-                                color: AppColors.onSurfaceVariant,
+                                color: context.appColors.onSurfaceVariant,
                               ),
                               children: [
                                 const TextSpan(text: 'Already have an account? '),
@@ -287,7 +287,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                                     child: Text(
                                       'Login',
                                       style: AppTextStyles.bodySm(
-                                        color: AppColors.primary,
+                                        color: context.appColors.primary,
                                       ).copyWith(fontWeight: FontWeight.w600),
                                     ),
                                   ),
@@ -350,7 +350,7 @@ class _PulseBgState extends State<_PulseBg>
               center: _anim.value,
               radius: 1.2,
               colors: [
-                AppColors.primaryContainer.withValues(alpha: 0.10),
+                context.appColors.primaryContainer.withValues(alpha: 0.10),
                 Colors.transparent,
               ],
             ),
@@ -393,7 +393,7 @@ class _FloatingLabelField extends StatelessWidget {
       textInputAction: textInputAction,
       obscureText: obscureText,
       onFieldSubmitted: onFieldSubmitted,
-      style: AppTextStyles.bodyLg(color: AppColors.onSurface),
+      style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
       decoration: InputDecoration(
         labelText: label,
         hintText: hintText,

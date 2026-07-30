@@ -10,7 +10,17 @@ import '../../features/shell/main_shell.dart';
 import '../../features/home/screens/home_screen.dart';
 import '../../features/expenses/screens/add_expense_screen.dart';
 import '../../features/history/screens/history_screen.dart';
+import '../../features/subscriptions/screens/subscriptions_screen.dart';
+import '../../features/subscriptions/screens/add_subscription_screen.dart';
+import '../../features/subscriptions/models/subscription.dart';
 import '../../features/analytics/screens/analytics_screen.dart';
+import '../../features/analytics/screens/year_in_review_screen.dart';
+import '../../features/settings/screens/settings_screen.dart';
+import '../../features/settings/screens/add_budget_screen.dart';
+import '../../features/settings/screens/add_recurring_expense_screen.dart';
+import '../../features/settings/screens/recurring_expenses_screen.dart';
+import '../../features/settings/screens/manage_imports_screen.dart';
+import '../../features/auth/screens/update_password_screen.dart';
 
 // Route name constants — use these instead of raw strings
 abstract final class AppRoutes {
@@ -22,6 +32,15 @@ abstract final class AppRoutes {
   static const String addExpense = '/add';
   static const String analytics = '/analytics';
   static const String history = '/history';
+  static const String settings = '/settings';
+  static const String subscriptions = '/subscriptions';
+  static const String addSubscription = '/add-subscription';
+  static const String yearInReview = '/year-in-review';
+  static const String manageImports = '/settings/manage-imports';
+  static const String addBudget = '/settings/add-budget';
+  static const String recurringExpenses = '/settings/recurring-expenses';
+  static const String addRecurringExpense = '/settings/add-recurring-expense';
+  static const String updatePassword = '/update-password';
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -40,6 +59,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final onAuthScreen = state.matchedLocation == AppRoutes.login ||
           state.matchedLocation == AppRoutes.signUp ||
           state.matchedLocation == AppRoutes.emailConfirm;
+
+      // Allow unconditional access to update-password
+      if (state.matchedLocation == AppRoutes.updatePassword) return null;
 
       // Not authenticated → push to login (unless already on auth screen)
       if (!isConfirmed && !onAuthScreen) return AppRoutes.login;
@@ -76,6 +98,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'addExpense',
         builder: (context, state) => const AddExpenseScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.updatePassword,
+        name: 'updatePassword',
+        builder: (context, state) => const UpdatePasswordScreen(),
+      ),
+
+      // Settings modales
+      GoRoute(
+        path: AppRoutes.manageImports,
+        name: 'manageImports',
+        builder: (context, state) => const ManageImportsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.addBudget,
+        name: 'addBudget',
+        builder: (context, state) => const AddBudgetScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.recurringExpenses,
+        name: 'recurringExpenses',
+        builder: (context, state) => const RecurringExpensesScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.addRecurringExpense,
+        name: 'addRecurringExpense',
+        builder: (context, state) => const AddRecurringExpenseScreen(),
+      ),
 
       // Main shell (bottom nav)
       ShellRoute(
@@ -96,7 +145,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             name: 'history',
             builder: (context, state) => const HistoryScreen(),
           ),
+          GoRoute(
+            path: AppRoutes.settings,
+            name: 'settings',
+            builder: (context, state) => const SettingsScreen(),
+          ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.subscriptions,
+        builder: (context, state) => const SubscriptionsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.addSubscription,
+        builder: (context, state) {
+          final sub = state.extra as Subscription?;
+          return AddSubscriptionScreen(existing: sub);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.yearInReview,
+        builder: (context, state) {
+          // Pass year via query param or default to current year
+          final yearStr = state.uri.queryParameters['year'];
+          final year = yearStr != null ? int.parse(yearStr) : DateTime.now().year;
+          return YearInReviewScreen(year: year);
+        },
       ),
     ],
   );

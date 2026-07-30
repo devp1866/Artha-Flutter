@@ -22,7 +22,7 @@ class ExpenseRepository {
 
     final rows = await _client
         .from('expenses')
-        .select()
+        .select('*, tags(*)')
         .eq('user_id', userId)
         .gte('expense_date', _fmt(start))
         .lt('expense_date', _fmt(end))
@@ -36,7 +36,7 @@ class ExpenseRepository {
   Future<List<Expense>> fetchAll({required String userId}) async {
     final rows = await _client
         .from('expenses')
-        .select()
+        .select('*, tags(*)')
         .eq('user_id', userId)
         .order('expense_date', ascending: false);
 
@@ -48,10 +48,37 @@ class ExpenseRepository {
     final row = await _client
         .from('expenses')
         .insert(expense.toInsertMap())
-        .select()
+        .select('*, tags(*)')
         .single();
 
-    return Expense.fromMap(row);
+    final createdExpense = Expense.fromMap(row);
+
+    if (expense.tags.isNotEmpty) {
+      final tagInserts = expense.tags.map((t) => {
+        'expense_id': createdExpense.id,
+        'tag_id': t.id,
+      }).toList();
+      await _client.from('expense_tags').insert(tagInserts);
+      
+      // Return with tags since they were just inserted
+      return createdExpense.copyWith(tags: expense.tags);
+    }
+
+    return createdExpense;
+  }
+
+  /// Bulk insert a list of expenses efficiently in batches
+  Future<void> bulkInsert(List<Expense> expenses) async {
+    // Supabase standard bulk insert limit is generally around 1000-2000 per request, but 500 is very safe for mobile payloads
+    const batchSize = 500;
+    
+    for (var i = 0; i < expenses.length; i += batchSize) {
+      final end = (i + batchSize < expenses.length) ? i + batchSize : expenses.length;
+      final batch = expenses.sublist(i, end);
+      
+      final insertData = batch.map((e) => e.toInsertMap()).toList();
+      await _client.from('expenses').insert(insertData);
+    }
   }
 
   /// Update an existing expense.
@@ -65,8 +92,20 @@ class ExpenseRepository {
           'note': expense.note,
         })
         .eq('id', expense.id)
-        .select()
+        .select('*, tags(*)')
         .single();
+
+    // Re-sync tags
+    await _client.from('expense_tags').delete().eq('expense_id', expense.id);
+    if (expense.tags.isNotEmpty) {
+      final tagInserts = expense.tags.map((t) => {
+        'expense_id': expense.id,
+        'tag_id': t.id,
+      }).toList();
+      await _client.from('expense_tags').insert(tagInserts);
+      
+      return Expense.fromMap(row).copyWith(tags: expense.tags);
+    }
 
     return Expense.fromMap(row);
   }
@@ -114,11 +153,35 @@ final monthlyExpensesProvider =
 // ---------------------------------------------------------------------------
 
 final allExpensesProvider =
-    FutureProvider.autoDispose<List<Expense>>((ref) async {
-  final repo = ref.watch(expenseRepositoryProvider);
-  final client = ref.watch(supabaseClientProvider);
-  final userId = client.auth.currentUser?.id;
-  if (userId == null) return [];
-
-  return repo.fetchAll(userId: userId);
+    AsyncNotifierProvider.autoDispose<AllExpensesNotifier, List<Expense>>(() {
+  return AllExpensesNotifier();
 });
+
+class AllExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
+  @override
+  Future<List<Expense>> build() async {
+    final repo = ref.watch(expenseRepositoryProvider);
+    final client = ref.watch(supabaseClientProvider);
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) return [];
+
+    return repo.fetchAll(userId: userId);
+  }
+
+  void removeOptimistically(Expense expense) {
+    if (state.value == null) return;
+    state = AsyncData(
+      state.value!.where((e) => e.id != expense.id).toList(),
+    );
+  }
+
+  void addOptimistically(Expense expense) {
+    if (state.value == null) return;
+    final newList = List<Expense>.from(state.value!);
+    // Find index to maintain sorting by date desc
+    int index = newList.indexWhere((e) => e.date.isBefore(expense.date));
+    if (index == -1) index = newList.length;
+    newList.insert(index, expense);
+    state = AsyncData(newList);
+  }
+}

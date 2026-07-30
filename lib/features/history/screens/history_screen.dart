@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -6,32 +7,300 @@ import '../../../core/categories/app_categories.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../expenses/screens/add_expense_screen.dart';
+import '../../tags/providers/tag_provider.dart';
 
-class HistoryScreen extends ConsumerWidget {
+enum DateRangeFilter { all, thisMonth, lastMonth, last3Months, custom }
+
+class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  String _searchQuery = '';
+  final _searchCtrl = TextEditingController();
+  
+  DateRangeFilter _dateFilter = DateRangeFilter.all;
+  DateTimeRange? _customDateRange;
+  
+  final Set<String> _selectedCategories = {};
+  final Set<String> _selectedTags = {};
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String val) {
+    setState(() => _searchQuery = val.toLowerCase());
+  }
+
+  bool _matchesFilter(Expense e) {
+    // 1. Search Query
+    if (_searchQuery.isNotEmpty) {
+      final catName = AppCategories.byId(e.categoryId).name.toLowerCase();
+      final note = (e.note ?? '').toLowerCase();
+      final amountStr = e.amount.toString();
+      if (!catName.contains(_searchQuery) &&
+          !note.contains(_searchQuery) &&
+          !amountStr.contains(_searchQuery)) {
+        return false;
+      }
+    }
+
+    // 2. Category Filter
+    if (_selectedCategories.isNotEmpty) {
+      if (!_selectedCategories.contains(e.categoryId)) {
+        return false;
+      }
+    }
+
+    // 3. Tag Filter
+    if (_selectedTags.isNotEmpty) {
+      if (!e.tags.any((t) => _selectedTags.contains(t.id))) {
+        return false;
+      }
+    }
+
+    // 4. Date Filter
+    if (_dateFilter != DateRangeFilter.all) {
+      final now = DateTime.now();
+      if (_dateFilter == DateRangeFilter.thisMonth) {
+        if (e.date.year != now.year || e.date.month != now.month) return false;
+      } else if (_dateFilter == DateRangeFilter.lastMonth) {
+        final lastMonth = DateTime(now.year, now.month - 1);
+        if (e.date.year != lastMonth.year || e.date.month != lastMonth.month) return false;
+      } else if (_dateFilter == DateRangeFilter.last3Months) {
+        final cutoff = DateTime(now.year, now.month - 3);
+        if (e.date.isBefore(cutoff)) return false;
+      } else if (_dateFilter == DateRangeFilter.custom && _customDateRange != null) {
+        final start = _customDateRange!.start;
+        // End date inclusive up to 23:59:59
+        final end = _customDateRange!.end.add(const Duration(days: 1)).subtract(const Duration(milliseconds: 1));
+        if (e.date.isBefore(start) || e.date.isAfter(end)) return false;
+      }
+    }
+
+    return true; // AND condition passed
+  }
+
+  Future<void> _pickCustomDate() async {
+    final res = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      builder: (ctx, child) {
+        return Theme(
+          data: Theme.of(ctx).copyWith(
+            colorScheme: ColorScheme.dark(
+              primary: context.appColors.primaryContainer,
+              surface: context.appColors.surfaceContainer,
+            ),
+          ),
+          child: child!,
+        );
+      }
+    );
+    if (res != null) {
+      setState(() {
+        _dateFilter = DateRangeFilter.custom;
+        _customDateRange = res;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final allAsync = ref.watch(allExpensesProvider);
+    final allTagsAsync = ref.watch(tagsProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('History'),
         centerTitle: true,
       ),
-      body: allAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Text(e.toString(),
-              style: AppTextStyles.bodySm(color: AppColors.error)),
-        ),
-        data: (expenses) {
-          if (expenses.isEmpty) {
-            return _EmptyHistory();
-          }
-          final grouped = _groupByMonth(expenses);
-          return _MonthList(grouped: grouped, ref: ref);
-        },
+      body: Column(
+        children: [
+          // Sticky Filters Area
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            color: context.appColors.surfaceContainerLow,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Search Bar
+                TextField(
+                  controller: _searchCtrl,
+                  onChanged: _onSearchChanged,
+                  style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
+                  decoration: InputDecoration(
+                    hintText: 'Search by note, category, or amount',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              _onSearchChanged('');
+                            },
+                          )
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                
+                // Date Chips
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _FilterChip(
+                        label: 'All Time',
+                        selected: _dateFilter == DateRangeFilter.all,
+                        onSelected: (_) => setState(() => _dateFilter = DateRangeFilter.all),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _FilterChip(
+                        label: 'This Month',
+                        selected: _dateFilter == DateRangeFilter.thisMonth,
+                        onSelected: (_) => setState(() => _dateFilter = DateRangeFilter.thisMonth),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _FilterChip(
+                        label: 'Last Month',
+                        selected: _dateFilter == DateRangeFilter.lastMonth,
+                        onSelected: (_) => setState(() => _dateFilter = DateRangeFilter.lastMonth),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _FilterChip(
+                        label: 'Last 3 Months',
+                        selected: _dateFilter == DateRangeFilter.last3Months,
+                        onSelected: (_) => setState(() => _dateFilter = DateRangeFilter.last3Months),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _FilterChip(
+                        label: 'Custom Range',
+                        selected: _dateFilter == DateRangeFilter.custom,
+                        onSelected: (_) => _pickCustomDate(),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                
+                // Category Chips (Multi-select)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: AppCategories.all.map((c) {
+                      final isSelected = _selectedCategories.contains(c.id);
+                      return Padding(
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
+                        child: FilterChip(
+                          label: Text(c.name),
+                          selected: isSelected,
+                          onSelected: (selected) {
+                            setState(() {
+                              if (selected) {
+                                _selectedCategories.add(c.id);
+                              } else {
+                                _selectedCategories.remove(c.id);
+                              }
+                            });
+                          },
+                          backgroundColor: context.appColors.surfaceContainerLowest,
+                          selectedColor: context.appColors.primaryContainer.withValues(alpha: 0.3),
+                          checkmarkColor: context.appColors.primary,
+                          labelStyle: AppTextStyles.labelCaps(
+                            color: isSelected ? context.appColors.primary : context.appColors.onSurfaceVariant,
+                          ),
+                          shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
+                          side: BorderSide(
+                            color: isSelected ? context.appColors.primary : context.appColors.outlineVariant,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                
+                // Tag Chips (Multi-select)
+                allTagsAsync.when(
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, __) => const SizedBox.shrink(),
+                  data: (tags) {
+                    if (tags.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: AppSpacing.sm),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: tags.map((t) {
+                              final isSelected = _selectedTags.contains(t.id);
+                              return Padding(
+                                padding: const EdgeInsets.only(right: AppSpacing.sm),
+                                child: FilterChip(
+                                  label: Text('#${t.name}'),
+                                  selected: isSelected,
+                                  onSelected: (selected) {
+                                    setState(() {
+                                      if (selected) {
+                                        _selectedTags.add(t.id);
+                                      } else {
+                                        _selectedTags.remove(t.id);
+                                      }
+                                    });
+                                  },
+                                  backgroundColor: context.appColors.surfaceContainerLowest,
+                                  selectedColor: context.appColors.primaryContainer.withValues(alpha: 0.3),
+                                  checkmarkColor: context.appColors.primary,
+                                  labelStyle: AppTextStyles.labelCaps(
+                                    color: isSelected ? context.appColors.primary : context.appColors.onSurfaceVariant,
+                                  ),
+                                  shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
+                                  side: BorderSide(
+                                    color: isSelected ? context.appColors.primary : context.appColors.outlineVariant,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                ),
+              ],
+            ),
+          ),
+          
+          // Results Area
+          Expanded(
+            child: allAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(
+                child: Text(e.toString(), style: AppTextStyles.bodySm(color: context.appColors.error)),
+              ),
+              data: (expenses) {
+                if (expenses.isEmpty) return const _EmptyHistory();
+                
+                final filtered = expenses.where(_matchesFilter).toList();
+                
+                if (filtered.isEmpty) {
+                  return const _EmptyFilterResults();
+                }
+
+                final grouped = _groupByMonth(filtered);
+                return _MonthList(grouped: grouped, ref: ref);
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -46,6 +315,32 @@ class HistoryScreen extends ConsumerWidget {
     // Sort keys descending
     final sorted = map.keys.toList()..sort((a, b) => b.compareTo(a));
     return {for (final k in sorted) k: map[k]!};
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Function(bool) onSelected;
+
+  const _FilterChip({required this.label, required this.selected, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: onSelected,
+      backgroundColor: context.appColors.surfaceContainerLowest,
+      selectedColor: context.appColors.primaryContainer,
+      labelStyle: AppTextStyles.labelCaps(
+        color: selected ? context.appColors.onPrimaryContainer : context.appColors.onSurfaceVariant,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
+      side: BorderSide(
+        color: selected ? Colors.transparent : context.appColors.outlineVariant,
+      ),
+    );
   }
 }
 
@@ -145,9 +440,9 @@ class _MonthCardState extends State<_MonthCard>
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
+        color: context.appColors.surfaceContainerLow,
         borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.surfaceContainerHighest),
+        border: Border.all(color: context.appColors.surfaceContainerHighest),
       ),
       child: Column(
         children: [
@@ -165,27 +460,27 @@ class _MonthCardState extends State<_MonthCard>
                       children: [
                         Text(
                           widget.label,
-                          style: AppTextStyles.titleMd(color: AppColors.onSurface),
+                          style: AppTextStyles.titleMd(color: context.appColors.onSurface),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '${widget.count} transaction${widget.count == 1 ? '' : 's'}',
                           style: AppTextStyles.bodySm(
-                              color: AppColors.onSurfaceVariant),
+                              color: context.appColors.onSurfaceVariant),
                         ),
                       ],
                     ),
                   ),
                   Text(
                     fmt.format(widget.total),
-                    style: AppTextStyles.dataMono(color: AppColors.primary),
+                    style: AppTextStyles.dataMono(color: context.appColors.primary),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   RotationTransition(
                     turns: Tween(begin: 0.0, end: 0.5).animate(_expandAnim),
-                    child: const Icon(
+                    child: Icon(
                       Icons.keyboard_arrow_down_rounded,
-                      color: AppColors.outline,
+                      color: context.appColors.outline,
                     ),
                   ),
                 ],
@@ -200,7 +495,7 @@ class _MonthCardState extends State<_MonthCard>
               children: [
                 Divider(
                   height: 1,
-                  color: AppColors.outlineVariant.withValues(alpha: 0.20),
+                  color: context.appColors.outlineVariant.withValues(alpha: 0.20),
                 ),
                 ...widget.expenses.map(
                   (e) => _SwipeableTransactionRow(
@@ -227,32 +522,47 @@ class _SwipeableTransactionRow extends StatelessWidget {
 
   const _SwipeableTransactionRow({required this.expense, required this.ref});
 
-  Future<void> _delete(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete expense?'),
-        content: const Text('This action cannot be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
-              'Delete',
-              style: TextStyle(color: AppColors.error),
-            ),
-          ),
-        ],
+  Future<void> _softDelete(BuildContext context) async {
+    // Optimistic remove
+    ref.read(allExpensesProvider.notifier).removeOptimistically(expense);
+
+    bool undoPressed = false;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Expense deleted'),
+        duration: const Duration(seconds: 5),
+        backgroundColor: context.appColors.surfaceContainerHighest,
+        action: SnackBarAction(
+          label: 'Undo',
+          textColor: context.appColors.primary,
+          onPressed: () {
+            undoPressed = true;
+            ref.read(allExpensesProvider.notifier).addOptimistically(expense);
+          },
+        ),
       ),
     );
-    if (confirmed != true) return;
 
-    await ref.read(expenseRepositoryProvider).delete(expense.id);
-    ref.invalidate(allExpensesProvider);
-    ref.invalidate(monthlyExpensesProvider);
+    // Wait for undo window
+    await Future.delayed(const Duration(seconds: 5));
+
+    if (!undoPressed) {
+      try {
+        await ref.read(expenseRepositoryProvider).delete(expense.id);
+        ref.invalidate(monthlyExpensesProvider); // Refresh dashboard totals
+      } catch (e) {
+        if (context.mounted) {
+          ref.read(allExpensesProvider.notifier).addOptimistically(expense);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to delete: $e'),
+              backgroundColor: context.appColors.errorContainer,
+            ),
+          );
+        }
+      }
+    }
   }
 
   void _edit(BuildContext context) {
@@ -279,13 +589,13 @@ class _SwipeableTransactionRow extends StatelessWidget {
 
     return Dismissible(
       key: ValueKey(expense.id),
-      background: const _SwipeBackground(
-        color: AppColors.secondaryContainer,
+      background: _SwipeBackground(
+        color: context.appColors.secondaryContainer,
         icon: Icons.edit_rounded,
         alignment: Alignment.centerLeft,
       ),
-      secondaryBackground: const _SwipeBackground(
-        color: AppColors.errorContainer,
+      secondaryBackground: _SwipeBackground(
+        color: context.appColors.errorContainer,
         icon: Icons.delete_rounded,
         alignment: Alignment.centerRight,
       ),
@@ -294,8 +604,8 @@ class _SwipeableTransactionRow extends StatelessWidget {
           _edit(context);
           return false; // don't dismiss, just open edit
         } else {
-          await _delete(context);
-          return false; // deletion handled inside
+          await _softDelete(context);
+          return false; // deletion handled inside via optimistic update
         }
       },
       child: InkWell(
@@ -323,15 +633,23 @@ class _SwipeableTransactionRow extends StatelessWidget {
                   children: [
                     Text(
                       cat.name,
-                      style: AppTextStyles.bodyLg(color: AppColors.onSurface),
+                      style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
                     ),
                     if (expense.note != null && expense.note!.isNotEmpty)
                       Text(
                         expense.note!,
                         style: AppTextStyles.bodySm(
-                            color: AppColors.onSurfaceVariant),
+                            color: context.appColors.onSurfaceVariant),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                      ),
+                    if (expense.tags.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4.0),
+                        child: Wrap(
+                          spacing: 4,
+                          children: expense.tags.map((t) => Text('#${t.name}', style: AppTextStyles.labelCaps(color: context.appColors.primary))).toList(),
+                        ),
                       ),
                   ],
                 ),
@@ -341,12 +659,12 @@ class _SwipeableTransactionRow extends StatelessWidget {
                 children: [
                   Text(
                     '-${fmt.format(expense.amount)}',
-                    style: AppTextStyles.dataMono(color: AppColors.onSurface),
+                    style: AppTextStyles.dataMono(color: context.appColors.onSurface),
                   ),
                   Text(
                     dateLabel,
                     style: AppTextStyles.labelCaps(
-                        color: AppColors.onSurfaceVariant),
+                        color: context.appColors.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -381,30 +699,60 @@ class _SwipeBackground extends StatelessWidget {
 }
 
 // =============================================================================
-// Empty state
+// Empty states
 // =============================================================================
 
 class _EmptyHistory extends StatelessWidget {
+  const _EmptyHistory();
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.history_rounded,
             size: 56,
-            color: AppColors.outline,
+            color: context.appColors.outline,
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
             'No history yet',
-            style: AppTextStyles.titleMd(color: AppColors.onSurface),
+            style: AppTextStyles.titleMd(color: context.appColors.onSurface),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Your past expenses will appear here.',
-            style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+            style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyFilterResults extends StatelessWidget {
+  const _EmptyFilterResults();
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.search_off_rounded,
+            size: 56,
+            color: context.appColors.outline,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'No matches found',
+            style: AppTextStyles.titleMd(color: context.appColors.onSurface),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Try adjusting your search or filters.',
+            style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
           ),
         ],
       ),

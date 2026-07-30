@@ -101,10 +101,10 @@ class _EmailConfirmScreenState extends ConsumerState<EmailConfirmScreen>
               constraints: const BoxConstraints(maxWidth: 400),
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerLow,
+                  color: context.appColors.surfaceContainerLow,
                   borderRadius: AppRadius.lgAll,
                   border: Border.all(
-                    color: AppColors.outlineVariant.withValues(alpha: 0.30),
+                    color: context.appColors.outlineVariant.withValues(alpha: 0.30),
                   ),
                   boxShadow: AppTheme.authCardShadow,
                 ),
@@ -118,15 +118,15 @@ class _EmailConfirmScreenState extends ConsumerState<EmailConfirmScreen>
                       height: 72,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppColors.secondaryContainer.withValues(alpha: 0.20),
+                        color: context.appColors.secondaryContainer.withValues(alpha: 0.20),
                         border: Border.all(
-                          color: AppColors.secondary,
+                          color: context.appColors.secondary,
                           width: 1.5,
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.mark_email_read_outlined,
-                        color: AppColors.secondary,
+                        color: context.appColors.secondary,
                         size: 32,
                       ),
                     ),
@@ -143,7 +143,7 @@ class _EmailConfirmScreenState extends ConsumerState<EmailConfirmScreen>
                       textAlign: TextAlign.center,
                       text: TextSpan(
                         style: AppTextStyles.bodySm(
-                          color: AppColors.onSurfaceVariant,
+                          color: context.appColors.onSurfaceVariant,
                         ),
                         children: [
                           const TextSpan(
@@ -153,7 +153,7 @@ class _EmailConfirmScreenState extends ConsumerState<EmailConfirmScreen>
                           TextSpan(
                             text: widget.email,
                             style: AppTextStyles.dataMono(
-                              color: AppColors.primary,
+                              color: context.appColors.primary,
                             ),
                           ),
                           const TextSpan(
@@ -199,7 +199,7 @@ class _EmailConfirmScreenState extends ConsumerState<EmailConfirmScreen>
                       child: Text(
                         'Back to Login',
                         style: AppTextStyles.labelCaps(
-                          color: AppColors.onSurfaceVariant,
+                          color: context.appColors.onSurfaceVariant,
                         ),
                       ),
                     ),

@@ -25,10 +25,10 @@ class _MainShellState extends ConsumerState<MainShell> {
       activeIcon: Icons.home_rounded,
     ),
     _TabItem(
-      route: AppRoutes.addExpense,
-      label: 'Add',
-      icon: Icons.add_circle_outline_rounded,
-      activeIcon: Icons.add_circle_rounded,
+      route: AppRoutes.settings,
+      label: 'Settings',
+      icon: Icons.settings_outlined,
+      activeIcon: Icons.settings_rounded,
     ),
     _TabItem(
       route: AppRoutes.analytics,
@@ -60,6 +60,16 @@ class _MainShellState extends ConsumerState<MainShell> {
         tabs: _tabs,
         onTap: _onTabTapped,
       ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => context.push(AppRoutes.addExpense),
+        backgroundColor: context.appColors.primaryContainer,
+        foregroundColor: context.appColors.onPrimaryContainer,
+        elevation: 4,
+        shape: const CircleBorder(),
+        child: const Icon(Icons.add_rounded, size: 32),
+      ),
+      // Use endFloat with a bit of padding to avoid overlapping the navbar
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
   }
 }
@@ -88,8 +98,8 @@ class _LuminousBottomNav extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
           decoration: BoxDecoration(
-            color: AppColors.surfaceContainerLow.withValues(alpha: 0.80),
-            borderRadius: const BorderRadius.only(
+            color: context.appColors.surfaceContainerLow.withValues(alpha: 0.80),
+            borderRadius: BorderRadius.only(
               topLeft: AppRadius.lg,
               topRight: AppRadius.lg,
             ),
@@ -146,7 +156,7 @@ class _NavItem extends StatelessWidget {
           vertical: AppSpacing.xs + 2,
         ),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryContainer : Colors.transparent,
+          color: isSelected ? context.appColors.primaryContainer : Colors.transparent,
           borderRadius: AppRadius.pill,
         ),
         child: Row(
@@ -154,7 +164,7 @@ class _NavItem extends StatelessWidget {
           children: [
             Icon(
               isSelected ? tab.activeIcon : tab.icon,
-              color: isSelected ? AppColors.onPrimaryContainer : AppColors.outline,
+              color: isSelected ? context.appColors.onPrimaryContainer : context.appColors.outline,
               size: 22,
             ),
             if (isSelected) ...[
@@ -162,7 +172,7 @@ class _NavItem extends StatelessWidget {
               Text(
                 tab.label.toUpperCase(),
                 style: AppTextStyles.labelCaps(
-                  color: AppColors.onPrimaryContainer,
+                  color: context.appColors.onPrimaryContainer,
                 ),
               ),
             ],

@@ -41,6 +41,12 @@ final analyticsMonthProvider = StateProvider<DateTime>((ref) {
   return DateTime(now.year, now.month);
 });
 
+enum AnalyticsPeriod { month1, month3, month6, year1 }
+
+final analyticsPeriodProvider = StateProvider<AnalyticsPeriod>((ref) {
+  return AnalyticsPeriod.month1;
+});
+
 final monthlyBudgetsProvider =
     FutureProvider.autoDispose<List<Budget>>((ref) async {
   final repo = ref.watch(budgetRepositoryProvider);

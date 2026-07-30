@@ -145,7 +145,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
 
     try {
-      await _client.auth.resetPasswordForEmail(email.trim());
+      await _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: 'io.supabase.artha://login-callback',
+      );
       // Go back to unauthenticated state — router will stay on login
       state = state.copyWith(status: AuthStatus.unauthenticated);
     } on AuthException catch (e) {

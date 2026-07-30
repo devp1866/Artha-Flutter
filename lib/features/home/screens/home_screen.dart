@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/month_year_picker.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 
@@ -19,7 +20,22 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(monthLabel),
+        title: GestureDetector(
+          onTap: () async {
+            final newDate = await showMonthYearPicker(context, month);
+            if (newDate != null) {
+              ref.read(currentMonthProvider.notifier).state = newDate;
+            }
+          },
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(monthLabel),
+              const SizedBox(width: 4),
+              const Icon(Icons.expand_more_rounded, size: 20),
+            ],
+          ),
+        ),
         leading: IconButton(
           icon: const Icon(Icons.chevron_left_rounded),
           onPressed: () {
@@ -92,8 +108,8 @@ class _HomeContent extends StatelessWidget {
     }
 
     return RefreshIndicator(
-      color: AppColors.primaryContainer,
-      backgroundColor: AppColors.surfaceContainerHigh,
+      color: context.appColors.primaryContainer,
+      backgroundColor: context.appColors.surfaceContainerHigh,
       onRefresh: () async {
         // Riverpod autoDispose will re-fetch on next watch
       },
@@ -140,13 +156,15 @@ class _HomeContent extends StatelessWidget {
                 children: [
                   Text(
                     'RECENT ACTIVITY',
-                    style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+                    style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
                   ),
                   TextButton(
-                    onPressed: () {},
+                    onPressed: () {
+                      context.push(AppRoutes.history);
+                    },
                     child: Text(
                       'SEE ALL',
-                      style: AppTextStyles.labelCaps(color: AppColors.primary),
+                      style: AppTextStyles.labelCaps(color: context.appColors.primary),
                     ),
                   ),
                 ],
@@ -189,12 +207,12 @@ class _HeroCard extends StatelessWidget {
       children: [
         Text(
           'TOTAL SPENT',
-          style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+          style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
           fmt.format(total),
-          style: AppTextStyles.dataMonoHero(color: AppColors.primaryContainer),
+          style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
         ),
         const SizedBox(height: AppSpacing.md),
         // Budget progress bar (static 3800 budget for now)
@@ -203,18 +221,18 @@ class _HeroCard extends StatelessWidget {
           child: LinearProgressIndicator(
             value: (total / 3800).clamp(0.0, 1.0),
             minHeight: 8,
-            color: AppColors.primaryContainer,
-            backgroundColor: AppColors.surfaceVariant,
+            color: context.appColors.primaryContainer,
+            backgroundColor: context.appColors.surfaceVariant,
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('0', style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant)),
+            Text('0', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
             Text(
               'Budget: \$3,800',
-              style: AppTextStyles.labelCaps(color: AppColors.outline),
+              style: AppTextStyles.labelCaps(color: context.appColors.outline),
             ),
           ],
         ),
@@ -242,9 +260,9 @@ class _CategoryChip extends StatelessWidget {
       width: 140,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainer,
+        color: context.appColors.surfaceContainer,
         borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: context.appColors.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -261,14 +279,14 @@ class _CategoryChip extends StatelessWidget {
           const Spacer(),
           Text(
             cat.name,
-            style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+            style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
             fmt.format(total),
-            style: AppTextStyles.titleMd(color: AppColors.onSurface),
+            style: AppTextStyles.titleMd(color: context.appColors.onSurface),
           ),
         ],
       ),
@@ -291,10 +309,10 @@ class _DateHeader extends StatelessWidget {
         horizontal: AppSpacing.md,
         vertical: AppSpacing.xs + 2,
       ),
-      color: AppColors.surfaceContainerLowest.withValues(alpha: 0.50),
+      color: context.appColors.surfaceContainerLowest.withValues(alpha: 0.50),
       child: Text(
         label.toUpperCase(),
-        style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+        style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
       ),
     );
   }
@@ -338,12 +356,12 @@ class _TransactionTile extends StatelessWidget {
                 children: [
                   Text(
                     cat.name,
-                    style: AppTextStyles.bodyLg(color: AppColors.onSurface),
+                    style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
                   ),
                   if (expense.note != null && expense.note!.isNotEmpty)
                     Text(
                       expense.note!,
-                      style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+                      style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -352,7 +370,7 @@ class _TransactionTile extends StatelessWidget {
             ),
             Text(
               '-${fmt.format(expense.amount)}',
-              style: AppTextStyles.dataMono(color: AppColors.onSurface),
+              style: AppTextStyles.dataMono(color: context.appColors.onSurface),
             ),
           ],
         ),
@@ -381,24 +399,24 @@ class _EmptyState extends StatelessWidget {
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: AppColors.primaryContainer.withValues(alpha: 0.10),
+                color: context.appColors.primaryContainer.withValues(alpha: 0.10),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.receipt_long_outlined,
-                color: AppColors.primary,
+                color: context.appColors.primary,
                 size: 36,
               ),
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
               'No expenses yet',
-              style: AppTextStyles.titleMd(color: AppColors.onSurface),
+              style: AppTextStyles.titleMd(color: context.appColors.onSurface),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               'Tap + to record your first expense.',
-              style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+              style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.stackGap),
@@ -430,16 +448,16 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 40),
+            Icon(Icons.error_outline_rounded, color: context.appColors.error, size: 40),
             const SizedBox(height: AppSpacing.md),
             Text(
               'Something went wrong',
-              style: AppTextStyles.titleMd(color: AppColors.onSurface),
+              style: AppTextStyles.titleMd(color: context.appColors.onSurface),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               message,
-              style: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+              style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
           ],

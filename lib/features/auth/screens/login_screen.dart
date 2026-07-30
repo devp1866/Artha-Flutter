@@ -57,7 +57,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Password reset email sent to $email'),
-        backgroundColor: AppColors.surfaceContainerHighest,
+        backgroundColor: context.appColors.surfaceContainerHighest,
       ),
     );
   }
@@ -66,7 +66,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: AppColors.errorContainer,
+        backgroundColor: context.appColors.errorContainer,
       ),
     );
   }
@@ -88,7 +88,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               height: 240,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.primaryContainer.withValues(alpha: 0.06),
+                color: context.appColors.primaryContainer.withValues(alpha: 0.06),
               ),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
@@ -111,21 +111,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceContainerHigh,
+                          color: context.appColors.surfaceContainerHigh,
                           borderRadius: AppRadius.mdAll,
                           border: Border.all(
-                            color: AppColors.outlineVariant.withValues(alpha: 0.50),
+                            color: context.appColors.outlineVariant.withValues(alpha: 0.50),
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.primaryContainer.withValues(alpha: 0.05),
+                              color: context.appColors.primaryContainer.withValues(alpha: 0.05),
                               blurRadius: 24,
                             ),
                           ],
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.lock_rounded,
-                          color: AppColors.primary,
+                          color: context.appColors.primary,
                           size: 30,
                         ),
                       ),
@@ -148,9 +148,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       // Card
                       Container(
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceContainer,
+                          color: context.appColors.surfaceContainer,
                           borderRadius: AppRadius.lgAll,
-                          border: Border.all(color: AppColors.surfaceBright),
+                          border: Border.all(color: context.appColors.surfaceBright),
                           boxShadow: AppTheme.authCardShadow,
                         ),
                         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -167,7 +167,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 keyboardType: TextInputType.emailAddress,
                                 textInputAction: TextInputAction.next,
                                 style: AppTextStyles.bodyLg(
-                                  color: AppColors.onSurface,
+                                  color: context.appColors.onSurface,
                                 ),
                                 decoration: const InputDecoration(
                                   hintText: 'name@example.com',
@@ -196,7 +196,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     child: Text(
                                       'Forgot password?',
                                       style: AppTextStyles.labelCaps(
-                                        color: AppColors.primary,
+                                        color: context.appColors.primary,
                                       ),
                                     ),
                                   ),
@@ -209,7 +209,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 textInputAction: TextInputAction.done,
                                 onFieldSubmitted: (_) => _signIn(),
                                 style: AppTextStyles.bodyLg(
-                                  color: AppColors.onSurface,
+                                  color: context.appColors.onSurface,
                                 ),
                                 decoration: InputDecoration(
                                   hintText: '••••••••',
@@ -252,7 +252,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       RichText(
                         text: TextSpan(
                           style: AppTextStyles.bodySm(
-                            color: AppColors.onSurfaceVariant,
+                            color: context.appColors.onSurfaceVariant,
                           ),
                           children: [
                             const TextSpan(text: 'New to Artha? '),
@@ -262,7 +262,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 child: Text(
                                   'Create an account',
                                   style: AppTextStyles.bodySm(
-                                    color: AppColors.primary,
+                                    color: context.appColors.primary,
                                   ).copyWith(fontWeight: FontWeight.w600),
                                 ),
                               ),
@@ -296,7 +296,7 @@ class _FieldLabel extends StatelessWidget {
       padding: const EdgeInsets.only(left: 4),
       child: Text(
         label,
-        style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+        style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
       ),
     );
   }
@@ -325,12 +325,12 @@ class _GlowButton extends StatelessWidget {
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
         child: isLoading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: AppColors.onPrimaryContainer,
+                  color: context.appColors.onPrimaryContainer,
                 ),
               )
             : Row(

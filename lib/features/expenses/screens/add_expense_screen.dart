@@ -9,6 +9,8 @@ import '../../../core/router/app_router.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
+import '../../tags/models/tag.dart';
+import '../../tags/providers/tag_provider.dart';
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
   /// If non-null, we're editing an existing expense.
@@ -26,6 +28,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   final _customCategoryCtrl = TextEditingController();
   late String _selectedCategoryId;
   late DateTime _selectedDate;
+  final List<Tag> _selectedTags = [];
   bool _isSaving = false;
 
 
@@ -37,6 +40,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       _noteCtrl.text = widget.existing!.note ?? '';
       _selectedCategoryId = widget.existing!.categoryId;
       _selectedDate = widget.existing!.date;
+      _selectedTags.addAll(widget.existing!.tags);
       // If editing a custom category, pre-fill the custom field
       if (AppCategories.all.every((c) => c.id != _selectedCategoryId)) {
         _customCategoryCtrl.text = _selectedCategoryId;
@@ -112,6 +116,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             amount: amount,
             date: _selectedDate,
             note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+            tags: _selectedTags,
           ),
         );
       } else {
@@ -124,6 +129,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             date: _selectedDate,
             note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
             createdAt: DateTime.now(),
+            tags: _selectedTags,
           ),
         );
       }
@@ -159,7 +165,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       SnackBar(
         content: Text(msg),
         backgroundColor:
-            isError ? AppColors.errorContainer : AppColors.secondaryContainer,
+            isError ? context.appColors.errorContainer : context.appColors.secondaryContainer,
       ),
     );
   }
@@ -177,9 +183,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
           colorScheme: Theme.of(context).colorScheme.copyWith(
-                primary: AppColors.primaryContainer,
-                onPrimary: AppColors.onPrimaryContainer,
-                surface: AppColors.surfaceContainerHigh,
+                primary: context.appColors.primaryContainer,
+                onPrimary: context.appColors.onPrimaryContainer,
+                surface: context.appColors.surfaceContainerHigh,
               ),
         ),
         child: child!,
@@ -248,10 +254,10 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             padding: const EdgeInsets.only(top: AppSpacing.md),
                             child: Container(
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceContainer,
+                                color: context.appColors.surfaceContainer,
                                 borderRadius: AppRadius.lgAll,
                                 border: Border.all(
-                                  color: AppColors.primaryContainer.withValues(alpha: 0.50),
+                                  color: context.appColors.primaryContainer.withValues(alpha: 0.50),
                                 ),
                               ),
                               padding: const EdgeInsets.symmetric(
@@ -260,21 +266,21 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.edit_rounded,
                                     size: 18,
-                                    color: AppColors.primary,
+                                    color: context.appColors.primary,
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Expanded(
                                     child: TextField(
                                       controller: _customCategoryCtrl,
                                       autofocus: true,
-                                      style: AppTextStyles.bodyLg(color: AppColors.onSurface),
+                                      style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
                                       decoration: InputDecoration(
                                         hintText: 'e.g. Gym, Rent, Petrol…',
                                         hintStyle: AppTextStyles.bodySm(
-                                          color: AppColors.onSurfaceVariant.withValues(alpha: 0.60),
+                                          color: context.appColors.onSurfaceVariant.withValues(alpha: 0.60),
                                         ),
                                         filled: false,
                                         border: InputBorder.none,
@@ -294,9 +300,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   // ── Note ─────────────────────────────────────────────
                   Container(
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceContainer,
+                      color: context.appColors.surfaceContainer,
                       borderRadius: AppRadius.lgAll,
-                      border: Border.all(color: AppColors.cardBorder),
+                      border: Border.all(color: context.appColors.cardBorder),
                     ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.md,
@@ -305,11 +311,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
                           child: Icon(
                             Icons.notes_rounded,
-                            color: AppColors.onSurfaceVariant,
+                            color: context.appColors.onSurfaceVariant,
                             size: 20,
                           ),
                         ),
@@ -318,11 +324,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                           child: TextField(
                             controller: _noteCtrl,
                             maxLines: 2,
-                            style: AppTextStyles.bodySm(color: AppColors.onSurface),
+                            style: AppTextStyles.bodySm(color: context.appColors.onSurface),
                             decoration: InputDecoration(
                               hintText: 'Add note (optional)',
                               hintStyle: AppTextStyles.bodySm(
-                                color: AppColors.onSurfaceVariant.withValues(alpha: 0.50),
+                                color: context.appColors.onSurfaceVariant.withValues(alpha: 0.50),
                               ),
                               filled: false,
                               border: InputBorder.none,
@@ -333,6 +339,16 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  const SizedBox(height: AppSpacing.stackGap),
+
+                  // ── Tags ─────────────────────────────────────────────
+                  _TagsSection(
+                    selectedTags: _selectedTags,
+                    onTagsChanged: (tags) => setState(() {
+                      _selectedTags.clear();
+                      _selectedTags.addAll(tags);
+                    }),
                   ),
                 ],
               ),
@@ -353,21 +369,204 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             child: FilledButton(
               onPressed: _isSaving ? null : _save,
               child: _isSaving
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppColors.onPrimaryContainer,
+                        color: context.appColors.onPrimaryContainer,
                       ),
                     )
                   : Text(
                       isEditing ? 'Update Expense' : 'Save Expense',
-                      style: AppTextStyles.titleMd(color: AppColors.onPrimaryContainer),
+                      style: AppTextStyles.titleMd(color: context.appColors.onPrimaryContainer),
                     ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Tags section
+// =============================================================================
+
+class _TagsSection extends ConsumerStatefulWidget {
+  final List<Tag> selectedTags;
+  final ValueChanged<List<Tag>> onTagsChanged;
+
+  const _TagsSection({required this.selectedTags, required this.onTagsChanged});
+
+  @override
+  ConsumerState<_TagsSection> createState() => _TagsSectionState();
+}
+
+class _TagsSectionState extends ConsumerState<_TagsSection> {
+  final _newTagCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _newTagCtrl.dispose();
+    super.dispose();
+  }
+
+  void _addTag(Tag tag) {
+    if (!widget.selectedTags.contains(tag)) {
+      widget.onTagsChanged([...widget.selectedTags, tag]);
+    }
+  }
+
+  void _removeTag(Tag tag) {
+    widget.onTagsChanged(widget.selectedTags.where((t) => t.id != tag.id).toList());
+  }
+
+  Future<void> _createNewTag() async {
+    final text = _newTagCtrl.text.trim();
+    if (text.isEmpty) return;
+    
+    _newTagCtrl.clear();
+    final newTag = await ref.read(tagsProvider.notifier).addTag(text);
+    _addTag(newTag);
+  }
+
+  Future<void> _confirmDeleteTag(Tag tag) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: context.appColors.surfaceContainerHigh,
+        title: Text('Delete Tag?', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+        content: Text('Are you sure you want to permanently delete the "${tag.name}" tag? It will be removed from all history.', style: AppTextStyles.bodyLg(color: context.appColors.onSurfaceVariant)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('Cancel', style: AppTextStyles.labelCaps(color: context.appColors.primary)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.appColors.error),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('Delete', style: AppTextStyles.labelCaps(color: context.appColors.onError)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      if (!mounted) return;
+      await ref.read(tagsProvider.notifier).deleteTag(tag.id);
+      if (widget.selectedTags.contains(tag)) {
+        _removeTag(tag);
+      }
+      // Force history to refresh so tags vanish from UI
+      ref.invalidate(monthlyExpensesProvider);
+      ref.invalidate(allExpensesProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final allTagsAsync = ref.watch(tagsProvider);
+    
+    return Container(
+      decoration: BoxDecoration(
+        color: context.appColors.surfaceContainer,
+        borderRadius: AppRadius.lgAll,
+        border: Border.all(color: context.appColors.cardBorder),
+      ),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Tags', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+          const SizedBox(height: AppSpacing.sm),
+          
+          // Existing tags
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: widget.selectedTags.map((tag) {
+              return Chip(
+                label: Text(tag.name),
+                onDeleted: () => _removeTag(tag),
+                backgroundColor: context.appColors.primaryContainer.withValues(alpha: 0.3),
+                deleteIconColor: context.appColors.primary,
+                labelStyle: AppTextStyles.labelCaps(color: context.appColors.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.pill,
+                  side: BorderSide(color: context.appColors.primaryContainer),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          
+          // Available tags or create new
+          allTagsAsync.when(
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => Text('Error loading tags: $e', style: AppTextStyles.bodySm(color: context.appColors.error)),
+            data: (allTags) {
+              final unselectedTags = allTags.where((t) => !widget.selectedTags.contains(t)).toList();
+              
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (unselectedTags.isNotEmpty) ...[
+                    Text('Long-press a tag to delete it permanently', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant.withValues(alpha: 0.6))),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: unselectedTags.map((tag) {
+                        return GestureDetector(
+                          onLongPress: () => _confirmDeleteTag(tag),
+                          child: ActionChip(
+                            label: Text(tag.name),
+                            onPressed: () => _addTag(tag),
+                            backgroundColor: context.appColors.surfaceContainerLowest,
+                            labelStyle: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: AppRadius.pill,
+                              side: BorderSide(color: context.appColors.outlineVariant),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _newTagCtrl,
+                          style: AppTextStyles.bodySm(color: context.appColors.onSurface),
+                          decoration: InputDecoration(
+                            hintText: 'Add new tag...',
+                            hintStyle: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant.withValues(alpha: 0.5)),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                            border: OutlineInputBorder(borderRadius: AppRadius.pill, borderSide: BorderSide(color: context.appColors.outlineVariant)),
+                            enabledBorder: OutlineInputBorder(borderRadius: AppRadius.pill, borderSide: BorderSide(color: context.appColors.outlineVariant)),
+                          ),
+                          onSubmitted: (_) => _createNewTag(),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      IconButton(
+                        icon: Icon(Icons.add_rounded, color: context.appColors.primary),
+                        onPressed: _createNewTag,
+                        style: IconButton.styleFrom(
+                          backgroundColor: context.appColors.primaryContainer,
+                        ),
+                      )
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -404,7 +603,7 @@ class _AmountSection extends StatelessWidget {
           children: [
             Text(
               '\$',
-              style: AppTextStyles.headlineLg(color: AppColors.onSurfaceVariant),
+              style: AppTextStyles.headlineLg(color: context.appColors.onSurfaceVariant),
             ),
             const SizedBox(width: 4),
             IntrinsicWidth(
@@ -415,12 +614,12 @@ class _AmountSection extends StatelessWidget {
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
                 ],
-                style: AppTextStyles.dataMonoHero(color: AppColors.onSurface),
+                style: AppTextStyles.dataMonoHero(color: context.appColors.onSurface),
                 textAlign: TextAlign.center,
                 decoration: InputDecoration(
                   hintText: '0.00',
                   hintStyle: AppTextStyles.dataMonoHero(
-                    color: AppColors.outlineVariant,
+                    color: context.appColors.outlineVariant,
                   ),
                   filled: false,
                   border: InputBorder.none,
@@ -441,28 +640,28 @@ class _AmountSection extends StatelessWidget {
               vertical: AppSpacing.xs + 2,
             ),
             decoration: BoxDecoration(
-              color: AppColors.surfaceContainerHigh,
+              color: context.appColors.surfaceContainerHigh,
               borderRadius: AppRadius.pill,
-              border: Border.all(color: AppColors.cardBorder),
+              border: Border.all(color: context.appColors.cardBorder),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.calendar_today_rounded,
                   size: 16,
-                  color: AppColors.primary,
+                  color: context.appColors.primary,
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 Text(
                   isToday ? 'Today, ${DateFormat('MMM d').format(selectedDate)}' : dateLabel,
-                  style: AppTextStyles.bodySm(color: AppColors.onSurface),
+                  style: AppTextStyles.bodySm(color: context.appColors.onSurface),
                 ),
                 const SizedBox(width: 4),
-                const Icon(
+                Icon(
                   Icons.arrow_drop_down_rounded,
                   size: 18,
-                  color: AppColors.onSurfaceVariant,
+                  color: context.appColors.onSurfaceVariant,
                 ),
               ],
             ),
@@ -487,9 +686,9 @@ class _CategoryGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainer,
+        color: context.appColors.surfaceContainer,
         borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.cardBorder),
+        border: Border.all(color: context.appColors.cardBorder),
       ),
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
@@ -497,7 +696,7 @@ class _CategoryGrid extends StatelessWidget {
         children: [
           Text(
             'CATEGORY',
-            style: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+            style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
           ),
           const SizedBox(height: AppSpacing.md),
           GridView.builder(
@@ -544,12 +743,12 @@ class _CategoryButton extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryContainer : Colors.transparent,
+          color: isSelected ? context.appColors.primaryContainer : Colors.transparent,
           borderRadius: AppRadius.mdAll,
           border: Border.all(
             color: isSelected
-                ? AppColors.primaryContainer
-                : AppColors.outlineVariant.withValues(alpha: 0.30),
+                ? context.appColors.primaryContainer
+                : context.appColors.outlineVariant.withValues(alpha: 0.30),
           ),
         ),
         child: Column(
@@ -561,13 +760,13 @@ class _CategoryButton extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isSelected
-                    ? AppColors.onPrimaryContainer.withValues(alpha: 0.15)
-                    : AppColors.surfaceContainerHigh,
+                    ? context.appColors.onPrimaryContainer.withValues(alpha: 0.15)
+                    : context.appColors.surfaceContainerHigh,
               ),
               child: Icon(
                 cat.icon,
                 size: 22,
-                color: isSelected ? AppColors.onPrimaryContainer : cat.color,
+                color: isSelected ? context.appColors.onPrimaryContainer : cat.color,
               ),
             ),
             const SizedBox(height: 4),
@@ -575,8 +774,8 @@ class _CategoryButton extends StatelessWidget {
               cat.name,
               style: AppTextStyles.labelCaps(
                 color: isSelected
-                    ? AppColors.onPrimaryContainer
-                    : AppColors.onSurfaceVariant,
+                    ? context.appColors.onPrimaryContainer
+                    : context.appColors.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,
               maxLines: 1,

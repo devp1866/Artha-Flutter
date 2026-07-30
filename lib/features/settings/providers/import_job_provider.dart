@@ -1,0 +1,46 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/supabase/supabase_provider.dart';
+import '../models/import_job.dart';
+
+class ImportJobRepository {
+  final SupabaseClient _client;
+  ImportJobRepository(this._client);
+
+  Future<List<ImportJob>> fetchAll(String userId) async {
+    final rows = await _client
+        .from('import_jobs')
+        .select()
+        .eq('user_id', userId)
+        .order('created_at', ascending: false);
+
+    return (rows as List).map((r) => ImportJob.fromMap(r)).toList();
+  }
+
+  Future<ImportJob> insert(ImportJob job) async {
+    final row = await _client
+        .from('import_jobs')
+        .insert(job.toInsertMap())
+        .select()
+        .single();
+    return ImportJob.fromMap(row);
+  }
+  
+  /// Deleting the job will also cascade-delete all expenses linked to it via Supabase ON DELETE CASCADE
+  Future<void> delete(String id) async {
+    await _client.from('import_jobs').delete().eq('id', id);
+  }
+}
+
+final importJobRepositoryProvider = Provider<ImportJobRepository>((ref) {
+  return ImportJobRepository(ref.watch(supabaseClientProvider));
+});
+
+final importJobsProvider = FutureProvider.autoDispose<List<ImportJob>>((ref) async {
+  final repo = ref.watch(importJobRepositoryProvider);
+  final client = ref.watch(supabaseClientProvider);
+  final userId = client.auth.currentUser?.id;
+  if (userId == null) return [];
+
+  return repo.fetchAll(userId);
+});

@@ -5,175 +5,332 @@ import 'package:google_fonts/google_fonts.dart';
 // APP COLORS
 // All hex values sourced directly from the Luminous Finance Stitch design tokens.
 // =============================================================================
+class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
+  final Color background;
+  final Color surface;
+  final Color surfaceContainerLowest;
+  final Color surfaceContainerLow;
+  final Color surfaceContainer;
+  final Color surfaceContainerHigh;
+  final Color surfaceContainerHighest;
+  final Color surfaceVariant;
+  final Color surfaceBright;
+  final Color primary;
+  final Color primaryContainer;
+  final Color onPrimaryContainer;
+  final Color primaryFixed;
+  final Color primaryFixedDim;
+  final Color inversePrimary;
+  final Color secondary;
+  final Color secondaryContainer;
+  final Color onSecondary;
+  final Color onSecondaryContainer;
+  final Color tertiary;
+  final Color tertiaryContainer;
+  final Color onTertiaryContainer;
+  final Color error;
+  final Color errorContainer;
+  final Color onError;
+  final Color onErrorContainer;
+  final Color onSurface;
+  final Color onBackground;
+  final Color onSurfaceVariant;
+  final Color inverseSurface;
+  final Color inverseOnSurface;
+  final Color outline;
+  final Color outlineVariant;
+
+  const AppColorsExtension({
+    required this.background,
+    required this.surface,
+    required this.surfaceContainerLowest,
+    required this.surfaceContainerLow,
+    required this.surfaceContainer,
+    required this.surfaceContainerHigh,
+    required this.surfaceContainerHighest,
+    required this.surfaceVariant,
+    required this.surfaceBright,
+    required this.primary,
+    required this.primaryContainer,
+    required this.onPrimaryContainer,
+    required this.primaryFixed,
+    required this.primaryFixedDim,
+    required this.inversePrimary,
+    required this.secondary,
+    required this.secondaryContainer,
+    required this.onSecondary,
+    required this.onSecondaryContainer,
+    required this.tertiary,
+    required this.tertiaryContainer,
+    required this.onTertiaryContainer,
+    required this.error,
+    required this.errorContainer,
+    required this.onError,
+    required this.onErrorContainer,
+    required this.onSurface,
+    required this.onBackground,
+    required this.onSurfaceVariant,
+    required this.inverseSurface,
+    required this.inverseOnSurface,
+    required this.outline,
+    required this.outlineVariant,
+  });
+
+  @override
+  ThemeExtension<AppColorsExtension> copyWith({
+    Color? background,
+    Color? surface,
+    Color? surfaceContainerLowest,
+    Color? surfaceContainerLow,
+    Color? surfaceContainer,
+    Color? surfaceContainerHigh,
+    Color? surfaceContainerHighest,
+    Color? surfaceVariant,
+    Color? surfaceBright,
+    Color? primary,
+    Color? primaryContainer,
+    Color? onPrimaryContainer,
+    Color? primaryFixed,
+    Color? primaryFixedDim,
+    Color? inversePrimary,
+    Color? secondary,
+    Color? secondaryContainer,
+    Color? onSecondary,
+    Color? onSecondaryContainer,
+    Color? tertiary,
+    Color? tertiaryContainer,
+    Color? onTertiaryContainer,
+    Color? error,
+    Color? errorContainer,
+    Color? onError,
+    Color? onErrorContainer,
+    Color? onSurface,
+    Color? onBackground,
+    Color? onSurfaceVariant,
+    Color? inverseSurface,
+    Color? inverseOnSurface,
+    Color? outline,
+    Color? outlineVariant,
+  }) {
+    return AppColorsExtension(
+      background: background ?? this.background,
+      surface: surface ?? this.surface,
+      surfaceContainerLowest: surfaceContainerLowest ?? this.surfaceContainerLowest,
+      surfaceContainerLow: surfaceContainerLow ?? this.surfaceContainerLow,
+      surfaceContainer: surfaceContainer ?? this.surfaceContainer,
+      surfaceContainerHigh: surfaceContainerHigh ?? this.surfaceContainerHigh,
+      surfaceContainerHighest: surfaceContainerHighest ?? this.surfaceContainerHighest,
+      surfaceVariant: surfaceVariant ?? this.surfaceVariant,
+      surfaceBright: surfaceBright ?? this.surfaceBright,
+      primary: primary ?? this.primary,
+      primaryContainer: primaryContainer ?? this.primaryContainer,
+      onPrimaryContainer: onPrimaryContainer ?? this.onPrimaryContainer,
+      primaryFixed: primaryFixed ?? this.primaryFixed,
+      primaryFixedDim: primaryFixedDim ?? this.primaryFixedDim,
+      inversePrimary: inversePrimary ?? this.inversePrimary,
+      secondary: secondary ?? this.secondary,
+      secondaryContainer: secondaryContainer ?? this.secondaryContainer,
+      onSecondary: onSecondary ?? this.onSecondary,
+      onSecondaryContainer: onSecondaryContainer ?? this.onSecondaryContainer,
+      tertiary: tertiary ?? this.tertiary,
+      tertiaryContainer: tertiaryContainer ?? this.tertiaryContainer,
+      onTertiaryContainer: onTertiaryContainer ?? this.onTertiaryContainer,
+      error: error ?? this.error,
+      errorContainer: errorContainer ?? this.errorContainer,
+      onError: onError ?? this.onError,
+      onErrorContainer: onErrorContainer ?? this.onErrorContainer,
+      onSurface: onSurface ?? this.onSurface,
+      onBackground: onBackground ?? this.onBackground,
+      onSurfaceVariant: onSurfaceVariant ?? this.onSurfaceVariant,
+      inverseSurface: inverseSurface ?? this.inverseSurface,
+      inverseOnSurface: inverseOnSurface ?? this.inverseOnSurface,
+      outline: outline ?? this.outline,
+      outlineVariant: outlineVariant ?? this.outlineVariant,
+    );
+  }
+
+  @override
+  ThemeExtension<AppColorsExtension> lerp(ThemeExtension<AppColorsExtension>? other, double t) {
+    if (other is! AppColorsExtension) return this;
+    return AppColorsExtension(
+      background: Color.lerp(background, other.background, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      surfaceContainerLowest: Color.lerp(surfaceContainerLowest, other.surfaceContainerLowest, t)!,
+      surfaceContainerLow: Color.lerp(surfaceContainerLow, other.surfaceContainerLow, t)!,
+      surfaceContainer: Color.lerp(surfaceContainer, other.surfaceContainer, t)!,
+      surfaceContainerHigh: Color.lerp(surfaceContainerHigh, other.surfaceContainerHigh, t)!,
+      surfaceContainerHighest: Color.lerp(surfaceContainerHighest, other.surfaceContainerHighest, t)!,
+      surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
+      surfaceBright: Color.lerp(surfaceBright, other.surfaceBright, t)!,
+      primary: Color.lerp(primary, other.primary, t)!,
+      primaryContainer: Color.lerp(primaryContainer, other.primaryContainer, t)!,
+      onPrimaryContainer: Color.lerp(onPrimaryContainer, other.onPrimaryContainer, t)!,
+      primaryFixed: Color.lerp(primaryFixed, other.primaryFixed, t)!,
+      primaryFixedDim: Color.lerp(primaryFixedDim, other.primaryFixedDim, t)!,
+      inversePrimary: Color.lerp(inversePrimary, other.inversePrimary, t)!,
+      secondary: Color.lerp(secondary, other.secondary, t)!,
+      secondaryContainer: Color.lerp(secondaryContainer, other.secondaryContainer, t)!,
+      onSecondary: Color.lerp(onSecondary, other.onSecondary, t)!,
+      onSecondaryContainer: Color.lerp(onSecondaryContainer, other.onSecondaryContainer, t)!,
+      tertiary: Color.lerp(tertiary, other.tertiary, t)!,
+      tertiaryContainer: Color.lerp(tertiaryContainer, other.tertiaryContainer, t)!,
+      onTertiaryContainer: Color.lerp(onTertiaryContainer, other.onTertiaryContainer, t)!,
+      error: Color.lerp(error, other.error, t)!,
+      errorContainer: Color.lerp(errorContainer, other.errorContainer, t)!,
+      onError: Color.lerp(onError, other.onError, t)!,
+      onErrorContainer: Color.lerp(onErrorContainer, other.onErrorContainer, t)!,
+      onSurface: Color.lerp(onSurface, other.onSurface, t)!,
+      onBackground: Color.lerp(onBackground, other.onBackground, t)!,
+      onSurfaceVariant: Color.lerp(onSurfaceVariant, other.onSurfaceVariant, t)!,
+      inverseSurface: Color.lerp(inverseSurface, other.inverseSurface, t)!,
+      inverseOnSurface: Color.lerp(inverseOnSurface, other.inverseOnSurface, t)!,
+      outline: Color.lerp(outline, other.outline, t)!,
+      outlineVariant: Color.lerp(outlineVariant, other.outlineVariant, t)!,
+    );
+  }
+
+  // Derived properties
+  Color get income => secondary;
+  Color get expense => error;
+  Color get safeZone => secondary;
+
+  Color get cardBorder => outlineVariant.withValues(alpha: 0.30);
+  Color get inputBorder => outlineVariant.withValues(alpha: 0.50);
+  Color get inputFocusBorder => primaryContainer;
+  Color get inputFocusGlow => primaryContainer.withValues(alpha: 0.40);
+  Color get indigoGlow => primaryContainer.withValues(alpha: 0.40);
+  Color get bottomNavShadow => primaryContainer.withValues(alpha: 0.08);
+  Color get chartFillStart => primaryContainer.withValues(alpha: 0.30);
+  Color get chartPointGlow => primaryContainer.withValues(alpha: 0.80);
+}
+
+extension AppColorsExtensionCtx on BuildContext {
+  AppColorsExtension get appColors => Theme.of(this).extension<AppColorsExtension>()!;
+}
+
+// Light theme colors based on devkumarpatel.vercel.app
+const lightColors = AppColorsExtension(
+  background: Color(0xFFF8FAFC), // slate-50
+  surface: Color(0xFFFFFFFF),
+  surfaceContainerLowest: Color(0xFFFFFFFF),
+  surfaceContainerLow: Color(0xFFF1F5F9), // slate-100
+  surfaceContainer: Color(0xFFFFFFFF),
+  surfaceContainerHigh: Color(0xFFE2E8F0), // slate-200
+  surfaceContainerHighest: Color(0xFFCBD5E1), // slate-300
+  surfaceVariant: Color(0xFFE2E8F0),
+  surfaceBright: Color(0xFFF8FAFC),
+  primary: Color(0xFF3080FF), // blue-500
+  primaryContainer: Color(0xFF3080FF), // blue-500
+  onPrimaryContainer: Color(0xFFFFFFFF),
+  primaryFixed: Color(0xFF54A2FF), // blue-400
+  primaryFixedDim: Color(0xFF3080FF),
+  inversePrimary: Color(0xFFE2E8F0),
+  secondary: Color(0xFF00B7D7), // cyan-500
+  secondaryContainer: Color(0xFF00B7D7),
+  onSecondary: Color(0xFFFFFFFF),
+  onSecondaryContainer: Color(0xFFFFFFFF),
+  tertiary: Color(0xFF8D54FF), // violet-500
+  tertiaryContainer: Color(0xFF8D54FF),
+  onTertiaryContainer: Color(0xFFFFFFFF),
+  error: Color(0xFFFE6E00), // orange-500
+  errorContainer: Color(0xFFFE6E00),
+  onError: Color(0xFFFFFFFF),
+  onErrorContainer: Color(0xFFFFFFFF),
+  onSurface: Color(0xFF020617), // slate-950
+  onBackground: Color(0xFF020617),
+  onSurfaceVariant: Color(0xFF475569), // slate-600
+  inverseSurface: Color(0xFF020617),
+  inverseOnSurface: Color(0xFFF8FAFC),
+  outline: Color(0xFF94A3B8), // slate-400
+  outlineVariant: Color(0xFFCBD5E1), // slate-300
+);
+
+// Dark theme colors (Luminous Finance original + devkumarpatel accents where applicable)
+const darkColors = AppColorsExtension(
+  background: Color(0xFF13121B),
+  surface: Color(0xFF13121B),
+  surfaceContainerLowest: Color(0xFF0E0D16),
+  surfaceContainerLow: Color(0xFF1B1B24),
+  surfaceContainer: Color(0xFF1F1F28),
+  surfaceContainerHigh: Color(0xFF2A2933),
+  surfaceContainerHighest: Color(0xFF35343E),
+  surfaceVariant: Color(0xFF35343E),
+  surfaceBright: Color(0xFF393842),
+  primary: Color(0xFFC3C0FF),
+  primaryContainer: Color(0xFF4F46E5),
+  onPrimaryContainer: Color(0xFFDAD7FF),
+  primaryFixed: Color(0xFFE2DFFF),
+  primaryFixedDim: Color(0xFFC3C0FF),
+  inversePrimary: Color(0xFF4D44E3),
+  secondary: Color(0xFF6BD8CB),
+  secondaryContainer: Color(0xFF29A195),
+  onSecondary: Color(0xFF003732),
+  onSecondaryContainer: Color(0xFF00302B),
+  tertiary: Color(0xFFD0BCFF),
+  tertiaryContainer: Color(0xFF6F3DD9),
+  onTertiaryContainer: Color(0xFFE3D5FF),
+  error: Color(0xFFFFB4AB),
+  errorContainer: Color(0xFF93000A),
+  onError: Color(0xFF690005),
+  onErrorContainer: Color(0xFFFFDAD6),
+  onSurface: Color(0xFFE4E1EE),
+  onBackground: Color(0xFFE4E1EE),
+  onSurfaceVariant: Color(0xFFC7C4D8),
+  inverseSurface: Color(0xFFE4E1EE),
+  inverseOnSurface: Color(0xFF302F39),
+  outline: Color(0xFF918FA1),
+  outlineVariant: Color(0xFF464555),
+);
+
+// Backward compatibility redirect - DO NOT USE IN NEW CODE!
+// We keep this temporarily so the app still compiles before we replace everything.
+// It uses dark colors by default (so app looks exactly the same).
 abstract final class AppColors {
-  // ---------------------------------------------------------------------------
-  // Background / Surface Tonal Layers (darkest → brightest)
-  // ---------------------------------------------------------------------------
+  static Color background = const Color(0xFF13121B);
+  static Color surface = const Color(0xFF13121B);
+  static Color surfaceContainerLowest = const Color(0xFF0E0D16);
+  static Color surfaceContainerLow = const Color(0xFF1B1B24);
+  static Color surfaceContainer = const Color(0xFF1F1F28);
+  static Color surfaceContainerHigh = const Color(0xFF2A2933);
+  static Color surfaceContainerHighest = const Color(0xFF35343E);
+  static Color surfaceVariant = const Color(0xFF35343E);
+  static Color surfaceBright = const Color(0xFF393842);
+  static Color primary = const Color(0xFFC3C0FF);
+  static Color primaryContainer = const Color(0xFF4F46E5);
+  static Color onPrimaryContainer = const Color(0xFFDAD7FF);
+  static Color primaryFixed = const Color(0xFFE2DFFF);
+  static Color primaryFixedDim = const Color(0xFFC3C0FF);
+  static Color inversePrimary = const Color(0xFF4D44E3);
+  static Color secondary = const Color(0xFF6BD8CB);
+  static Color secondaryContainer = const Color(0xFF29A195);
+  static Color onSecondary = const Color(0xFF003732);
+  static Color onSecondaryContainer = const Color(0xFF00302B);
+  static Color tertiary = const Color(0xFFD0BCFF);
+  static Color tertiaryContainer = const Color(0xFF6F3DD9);
+  static Color onTertiaryContainer = const Color(0xFFE3D5FF);
+  static Color error = const Color(0xFFFFB4AB);
+  static Color errorContainer = const Color(0xFF93000A);
+  static Color onError = const Color(0xFF690005);
+  static Color onErrorContainer = const Color(0xFFFFDAD6);
+  static Color onSurface = const Color(0xFFE4E1EE);
+  static Color onBackground = const Color(0xFFE4E1EE);
+  static Color onSurfaceVariant = const Color(0xFFC7C4D8);
+  static Color inverseSurface = const Color(0xFFE4E1EE);
+  static Color inverseOnSurface = const Color(0xFF302F39);
+  static Color outline = const Color(0xFF918FA1);
+  static Color outlineVariant = const Color(0xFF464555);
 
-  /// Deepest layer — app scaffold background. #13121b
-  static const Color background = Color(0xFF13121B);
+  static Color income = secondary;
+  static Color expense = error;
+  static Color safeZone = secondary;
 
-  /// Alias: same as background. #13121b
-  static const Color surface = Color(0xFF13121B);
-
-  /// Dimmest inset — input field fill. #0e0d16
-  static const Color surfaceContainerLowest = Color(0xFF0E0D16);
-
-  /// Auth card, bottom nav bar background. #1b1b24
-  static const Color surfaceContainerLow = Color(0xFF1B1B24);
-
-  /// Standard cards, transaction list container. #1f1f28
-  static const Color surfaceContainer = Color(0xFF1F1F28);
-
-  /// Card section headers, sidebar, elevated surfaces. #2a2933
-  static const Color surfaceContainerHigh = Color(0xFF2A2933);
-
-  /// Progress bar tracks, dividers, surface-variant. #35343e
-  static const Color surfaceContainerHighest = Color(0xFF35343E);
-
-  /// Alias for surface-variant. #35343e
-  static const Color surfaceVariant = Color(0xFF35343E);
-
-  /// Sidebar nav item hover. #393842
-  static const Color surfaceBright = Color(0xFF393842);
-
-  // ---------------------------------------------------------------------------
-  // Brand — Primary (Indigo)
-  // ---------------------------------------------------------------------------
-
-  /// Text-level primary: app bar titles, link text, icon tints. #c3c0ff
-  static const Color primary = Color(0xFFC3C0FF);
-
-  /// Solid-fill primary: CTA buttons, FAB, bottom nav active pill,
-  /// chart line, progress bar fill. #4f46e5
-  static const Color primaryContainer = Color(0xFF4F46E5);
-
-  /// Text/icon on primaryContainer surfaces. #dad7ff
-  static const Color onPrimaryContainer = Color(0xFFDAD7FF);
-
-  /// Lighter primary for floating labels. #e2dfff
-  static const Color primaryFixed = Color(0xFFE2DFFF);
-
-  /// Dimmed primary fixed. #c3c0ff (same as primary in dark mode)
-  static const Color primaryFixedDim = Color(0xFFC3C0FF);
-
-  /// Used for inverse/light-mode primary. #4d44e3
-  static const Color inversePrimary = Color(0xFF4D44E3);
-
-  // ---------------------------------------------------------------------------
-  // Brand — Secondary (Teal) — also the POSITIVE/INCOME semantic color
-  // ---------------------------------------------------------------------------
-
-  /// Teal text/icon: income amounts, savings, growth indicators. #6bd8cb
-  static const Color secondary = Color(0xFF6BD8CB);
-
-  /// Teal container: success icon rings, category icon backgrounds. #29a195
-  static const Color secondaryContainer = Color(0xFF29A195);
-
-  /// Text on secondary: dark teal. #003732
-  static const Color onSecondary = Color(0xFF003732);
-
-  /// Text on secondaryContainer. #00302b
-  static const Color onSecondaryContainer = Color(0xFF00302B);
-
-  // ---------------------------------------------------------------------------
-  // Brand — Tertiary (Purple) — shopping / entertainment category color
-  // ---------------------------------------------------------------------------
-
-  /// Purple text/icon: shopping category. #d0bcff
-  static const Color tertiary = Color(0xFFD0BCFF);
-
-  /// Purple container: active sidebar nav item. #6f3dd9
-  static const Color tertiaryContainer = Color(0xFF6F3DD9);
-
-  /// Text on tertiaryContainer. #e3d5ff
-  static const Color onTertiaryContainer = Color(0xFFE3D5FF);
-
-  // ---------------------------------------------------------------------------
-  // Semantic — Error / Negative amounts
-  // ---------------------------------------------------------------------------
-
-  /// Negative amounts, spending trend up indicator, error icon tints.
-  /// Dark-mode optimised warm salmon. #ffb4ab
-  static const Color error = Color(0xFFFFB4AB);
-
-  /// Error container background. #93000a
-  static const Color errorContainer = Color(0xFF93000A);
-
-  /// Text on error surfaces. #690005
-  static const Color onError = Color(0xFF690005);
-
-  /// Text on errorContainer. #ffdad6
-  static const Color onErrorContainer = Color(0xFFFFDAD6);
-
-  // ---------------------------------------------------------------------------
-  // On-Surface / Text hierarchy
-  // ---------------------------------------------------------------------------
-
-  /// Primary text: merchant names, headings, input text. #e4e1ee
-  static const Color onSurface = Color(0xFFE4E1EE);
-
-  /// Alias. #e4e1ee
-  static const Color onBackground = Color(0xFFE4E1EE);
-
-  /// Secondary text: subtitles, labels, placeholders. #c7c4d8
-  static const Color onSurfaceVariant = Color(0xFFC7C4D8);
-
-  /// Inverse surface (light). #e4e1ee
-  static const Color inverseSurface = Color(0xFFE4E1EE);
-
-  /// Text on inverse surface. #302f39
-  static const Color inverseOnSurface = Color(0xFF302F39);
-
-  // ---------------------------------------------------------------------------
-  // Outline / Borders
-  // ---------------------------------------------------------------------------
-
-  /// Tertiary text, inactive nav icons. #918fa1
-  static const Color outline = Color(0xFF918FA1);
-
-  /// Card/input borders (used at reduced opacity). #464555
-  static const Color outlineVariant = Color(0xFF464555);
-
-  // ---------------------------------------------------------------------------
-  // Convenience semantic aliases (use these in widgets for clarity)
-  // ---------------------------------------------------------------------------
-
-  /// Income / positive amounts → secondary teal.
-  static const Color income = secondary;
-
-  /// Expense / negative amounts → error salmon.
-  static const Color expense = error;
-
-  /// Safe zone / budget ok indicator → secondary teal.
-  static const Color safeZone = secondary;
-
-  // ---------------------------------------------------------------------------
-  // Opacity helpers — commonly used in the design
-  // ---------------------------------------------------------------------------
-
-  /// Card border: outlineVariant at 30%.
   static Color get cardBorder => outlineVariant.withValues(alpha: 0.30);
-
-  /// Input border: outlineVariant at 50%.
   static Color get inputBorder => outlineVariant.withValues(alpha: 0.50);
-
-  /// Input focus border: primary-container (full opacity).
   static Color get inputFocusBorder => primaryContainer;
-
-  /// Input focus glow.
   static Color get inputFocusGlow => primaryContainer.withValues(alpha: 0.40);
-
-  /// FAB / button indigo glow shadow.
   static Color get indigoGlow => primaryContainer.withValues(alpha: 0.40);
-
-  /// Bottom nav indigo shadow.
   static Color get bottomNavShadow => primaryContainer.withValues(alpha: 0.08);
-
-  /// Chart area-fill start.
   static Color get chartFillStart => primaryContainer.withValues(alpha: 0.30);
-
-  /// Chart data-point glow.
   static Color get chartPointGlow => primaryContainer.withValues(alpha: 0.80);
 }
 
@@ -218,30 +375,30 @@ abstract final class AppRadius {
   static const double xsValue = 4.0;
 
   /// Input fields, standard buttons, nav items — 8px.
-  static const Radius sm = Radius.circular(8.0);
-  static const BorderRadius smAll = BorderRadius.all(sm);
+  static Radius sm = const Radius.circular(8.0);
+  static BorderRadius smAll = BorderRadius.all(sm);
 
   /// Inline buttons (12px).
-  static const Radius md = Radius.circular(12.0);
-  static const BorderRadius mdAll = BorderRadius.all(md);
+  static Radius md = const Radius.circular(12.0);
+  static BorderRadius mdAll = BorderRadius.all(md);
 
   /// Standard cards, transaction containers — 16px.
-  static const Radius lg = Radius.circular(16.0);
-  static const BorderRadius lgAll = BorderRadius.all(lg);
+  static Radius lg = const Radius.circular(16.0);
+  static BorderRadius lgAll = BorderRadius.all(lg);
 
   /// Full pill — FAB, date picker, bottom nav active indicator.
-  static const Radius full = Radius.circular(9999.0);
-  static const BorderRadius fullAll = BorderRadius.all(full);
+  static Radius full = const Radius.circular(9999.0);
+  static BorderRadius fullAll = BorderRadius.all(full);
 
   // Semantic aliases
-  static const BorderRadius card = lgAll;
-  static const BorderRadius button = smAll;
-  static const BorderRadius buttonLarge = mdAll;
-  static const BorderRadius input = smAll;
-  static const BorderRadius chip = mdAll;
-  static const BorderRadius pill = fullAll;
-  static const BorderRadius categoryIcon = smAll;
-  static const BorderRadius categoryIconCircle = fullAll;
+  static BorderRadius card = lgAll;
+  static BorderRadius button = smAll;
+  static BorderRadius buttonLarge = mdAll;
+  static BorderRadius input = smAll;
+  static BorderRadius chip = mdAll;
+  static BorderRadius pill = fullAll;
+  static BorderRadius categoryIcon = smAll;
+  static BorderRadius categoryIconCircle = fullAll;
 }
 
 // =============================================================================
@@ -351,88 +508,90 @@ abstract final class AppTextStyles {
 // Usage: MaterialApp(theme: AppTheme.buildTheme())
 // =============================================================================
 abstract final class AppTheme {
-  static ThemeData buildTheme() {
+  static ThemeData buildTheme({Brightness brightness = Brightness.dark}) {
+    final AppColorsExtension colors = brightness == Brightness.light ? lightColors : darkColors;
     // ignore: prefer_const_constructors
     final colorScheme = ColorScheme(
-      brightness: Brightness.dark,
+      brightness: brightness,
 
       // Primary
-      primary: AppColors.primary,
-      onPrimary: AppColors.onPrimaryContainer,
-      primaryContainer: AppColors.primaryContainer,
-      onPrimaryContainer: AppColors.onPrimaryContainer,
+      primary: colors.primary,
+      onPrimary: colors.onPrimaryContainer,
+      primaryContainer: colors.primaryContainer,
+      onPrimaryContainer: colors.onPrimaryContainer,
 
       // Secondary (Teal — income / growth)
-      secondary: AppColors.secondary,
-      onSecondary: AppColors.onSecondary,
-      secondaryContainer: AppColors.secondaryContainer,
-      onSecondaryContainer: AppColors.onSecondaryContainer,
+      secondary: colors.secondary,
+      onSecondary: colors.onSecondary,
+      secondaryContainer: colors.secondaryContainer,
+      onSecondaryContainer: colors.onSecondaryContainer,
 
       // Tertiary (Purple — shopping / entertainment)
-      tertiary: AppColors.tertiary,
+      tertiary: colors.tertiary,
       onTertiary: const Color(0xFF3C0091),
-      tertiaryContainer: AppColors.tertiaryContainer,
-      onTertiaryContainer: AppColors.onTertiaryContainer,
+      tertiaryContainer: colors.tertiaryContainer,
+      onTertiaryContainer: colors.onTertiaryContainer,
 
       // Error (Negative / expense semantic)
-      error: AppColors.error,
-      onError: AppColors.onError,
-      errorContainer: AppColors.errorContainer,
-      onErrorContainer: AppColors.onErrorContainer,
+      error: colors.error,
+      onError: colors.onError,
+      errorContainer: colors.errorContainer,
+      onErrorContainer: colors.onErrorContainer,
 
       // Surfaces
-      surface: AppColors.surface,
-      onSurface: AppColors.onSurface,
-      surfaceContainerLowest: AppColors.surfaceContainerLowest,
-      surfaceContainerLow: AppColors.surfaceContainerLow,
-      surfaceContainer: AppColors.surfaceContainer,
-      surfaceContainerHigh: AppColors.surfaceContainerHigh,
-      surfaceContainerHighest: AppColors.surfaceContainerHighest,
-      onSurfaceVariant: AppColors.onSurfaceVariant,
+      surface: colors.surface,
+      onSurface: colors.onSurface,
+      surfaceContainerLowest: colors.surfaceContainerLowest,
+      surfaceContainerLow: colors.surfaceContainerLow,
+      surfaceContainer: colors.surfaceContainer,
+      surfaceContainerHigh: colors.surfaceContainerHigh,
+      surfaceContainerHighest: colors.surfaceContainerHighest,
+      onSurfaceVariant: colors.onSurfaceVariant,
 
       // Outline
-      outline: AppColors.outline,
-      outlineVariant: AppColors.outlineVariant,
+      outline: colors.outline,
+      outlineVariant: colors.outlineVariant,
 
       // Inverse
-      inverseSurface: AppColors.inverseSurface,
-      onInverseSurface: AppColors.inverseOnSurface,
-      inversePrimary: AppColors.inversePrimary,
+      inverseSurface: colors.inverseSurface,
+      onInverseSurface: colors.inverseOnSurface,
+      inversePrimary: colors.inversePrimary,
 
       // Surface tint
-      surfaceTint: AppColors.primary,
+      surfaceTint: colors.primary,
     );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: AppColors.background,
+      extensions: [colors],
+      scaffoldBackgroundColor: colors.background,
 
       // -----------------------------------------------------------------------
       // Typography
       // -----------------------------------------------------------------------
       textTheme: TextTheme(
-        displayLarge: AppTextStyles.displayLg(color: AppColors.onSurface),
-        headlineLarge: AppTextStyles.headlineLg(color: AppColors.onSurface),
-        headlineMedium: AppTextStyles.headlineLgMobile(color: AppColors.onSurface),
-        titleLarge: AppTextStyles.titleMd(color: AppColors.onSurface),
-        bodyLarge: AppTextStyles.bodyLg(color: AppColors.onSurface),
-        bodyMedium: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
-        labelSmall: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
-        labelMedium: AppTextStyles.dataMono(color: AppColors.onSurface),
+        displayLarge: AppTextStyles.displayLg(color: colors.onSurface),
+        headlineLarge: AppTextStyles.headlineLg(color: colors.onSurface),
+        headlineMedium: AppTextStyles.headlineLgMobile(color: colors.onSurface),
+        titleLarge: AppTextStyles.titleMd(color: colors.onSurface),
+        bodyLarge: AppTextStyles.bodyLg(color: colors.onSurface),
+        bodyMedium: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+        labelSmall: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
+        labelMedium: AppTextStyles.dataMono(color: colors.onSurface),
       ),
 
       // -----------------------------------------------------------------------
       // App Bar (glassmorphism blur handled per-screen)
       // -----------------------------------------------------------------------
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.background.withValues(alpha: 0.70),
-        foregroundColor: AppColors.onSurface,
+        backgroundColor: colors.background.withValues(alpha: 0.70),
+        foregroundColor: colors.onSurface,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
-        titleTextStyle: AppTextStyles.headlineLgMobile(color: AppColors.primary),
-        iconTheme: const IconThemeData(color: AppColors.onSurfaceVariant),
+        titleTextStyle: AppTextStyles.headlineLgMobile(color: colors.primary),
+        iconTheme: IconThemeData(color: colors.onSurfaceVariant),
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
       ),
@@ -441,11 +600,11 @@ abstract final class AppTheme {
       // Card (16px radius, outline-variant/30 border, no shadow)
       // -----------------------------------------------------------------------
       cardTheme: CardThemeData(
-        color: AppColors.surfaceContainer,
+        color: colors.surfaceContainer,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.card,
-          side: BorderSide(color: AppColors.cardBorder, width: 1),
+          side: BorderSide(color: colors.cardBorder, width: 1),
         ),
         margin: EdgeInsets.zero,
       ),
@@ -455,11 +614,11 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryContainer,
-          foregroundColor: AppColors.onPrimaryContainer,
+          backgroundColor: colors.primaryContainer,
+          foregroundColor: colors.onPrimaryContainer,
           elevation: 0,
           shadowColor: Colors.transparent,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.button),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
             vertical: 12,
@@ -469,10 +628,10 @@ abstract final class AppTheme {
         ).copyWith(
           overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
             if (states.contains(WidgetState.pressed)) {
-              return AppColors.onPrimaryContainer.withValues(alpha: 0.12);
+              return colors.onPrimaryContainer.withValues(alpha: 0.12);
             }
             if (states.contains(WidgetState.hovered)) {
-              return AppColors.onPrimaryContainer.withValues(alpha: 0.08);
+              return colors.onPrimaryContainer.withValues(alpha: 0.08);
             }
             return null;
           }),
@@ -484,10 +643,10 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primaryContainer,
-          foregroundColor: AppColors.onPrimaryContainer,
+          backgroundColor: colors.primaryContainer,
+          foregroundColor: colors.onPrimaryContainer,
           elevation: 0,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.buttonLarge),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonLarge),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
             vertical: AppSpacing.md,
@@ -502,9 +661,9 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          side: const BorderSide(color: AppColors.primary, width: 1),
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+          foregroundColor: colors.primary,
+          side: BorderSide(color: colors.primary, width: 1),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.button),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
             vertical: 12,
@@ -513,7 +672,7 @@ abstract final class AppTheme {
           textStyle: AppTextStyles.labelCaps(),
         ).copyWith(
           overlayColor: WidgetStateProperty.all(
-            AppColors.primary.withValues(alpha: 0.10),
+            colors.primary.withValues(alpha: 0.10),
           ),
         ),
       ),
@@ -523,9 +682,9 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primary,
+          foregroundColor: colors.primary,
           textStyle: AppTextStyles.labelCaps(),
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.button),
         ),
       ),
 
@@ -536,47 +695,47 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surfaceContainerLowest,
+        fillColor: colors.surfaceContainerLowest,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: 12,
         ),
         border: OutlineInputBorder(
           borderRadius: AppRadius.input,
-          borderSide: BorderSide(color: AppColors.inputBorder, width: 1),
+          borderSide: BorderSide(color: colors.inputBorder, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: AppRadius.input,
-          borderSide: BorderSide(color: AppColors.inputBorder, width: 1),
+          borderSide: BorderSide(color: colors.inputBorder, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.input,
-          borderSide: BorderSide(color: AppColors.inputFocusBorder, width: 1),
+          borderSide: BorderSide(color: colors.inputFocusBorder, width: 1),
         ),
-        errorBorder: const OutlineInputBorder(
+        errorBorder: OutlineInputBorder(
           borderRadius: AppRadius.input,
-          borderSide: BorderSide(color: AppColors.error, width: 1),
+          borderSide: BorderSide(color: colors.error, width: 1),
         ),
-        focusedErrorBorder: const OutlineInputBorder(
+        focusedErrorBorder: OutlineInputBorder(
           borderRadius: AppRadius.input,
-          borderSide: BorderSide(color: AppColors.error, width: 2),
+          borderSide: BorderSide(color: colors.error, width: 2),
         ),
-        labelStyle: AppTextStyles.labelCaps(color: AppColors.onSurfaceVariant),
+        labelStyle: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
         hintStyle: AppTextStyles.bodyLg(
-          color: AppColors.onSurfaceVariant.withValues(alpha: 0.50),
+          color: colors.onSurfaceVariant.withValues(alpha: 0.50),
         ),
-        prefixIconColor: AppColors.onSurfaceVariant,
-        suffixIconColor: AppColors.onSurfaceVariant,
-        floatingLabelStyle: AppTextStyles.labelCaps(color: AppColors.primary),
+        prefixIconColor: colors.onSurfaceVariant,
+        suffixIconColor: colors.onSurfaceVariant,
+        floatingLabelStyle: AppTextStyles.labelCaps(color: colors.primary),
       ),
 
       // -----------------------------------------------------------------------
       // Bottom Navigation Bar
       // -----------------------------------------------------------------------
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: AppColors.surfaceContainerLow.withValues(alpha: 0.80),
-        selectedItemColor: AppColors.onPrimaryContainer,
-        unselectedItemColor: AppColors.outline,
+        backgroundColor: colors.surfaceContainerLow.withValues(alpha: 0.80),
+        selectedItemColor: colors.onPrimaryContainer,
+        unselectedItemColor: colors.outline,
         selectedLabelStyle: AppTextStyles.labelCaps(),
         unselectedLabelStyle: AppTextStyles.labelCaps(),
         showSelectedLabels: true,
@@ -589,27 +748,27 @@ abstract final class AppTheme {
       // Navigation Bar (Material 3 — used for bottom nav shell)
       // -----------------------------------------------------------------------
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.surfaceContainerLow.withValues(alpha: 0.80),
-        indicatorColor: AppColors.primaryContainer,
+        backgroundColor: colors.surfaceContainerLow.withValues(alpha: 0.80),
+        indicatorColor: colors.primaryContainer,
         iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
           if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(
-              color: AppColors.onPrimaryContainer,
+            return IconThemeData(
+              color: colors.onPrimaryContainer,
               size: 24,
             );
           }
-          return const IconThemeData(color: AppColors.outline, size: 24);
+          return IconThemeData(color: colors.outline, size: 24);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
           final base = AppTextStyles.labelCaps();
           if (states.contains(WidgetState.selected)) {
-            return base.copyWith(color: AppColors.onPrimaryContainer);
+            return base.copyWith(color: colors.onPrimaryContainer);
           }
-          return base.copyWith(color: AppColors.outline);
+          return base.copyWith(color: colors.outline);
         }),
         indicatorShape: const StadiumBorder(),
         elevation: 0,
-        shadowColor: AppColors.bottomNavShadow,
+        shadowColor: colors.bottomNavShadow,
         surfaceTintColor: Colors.transparent,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
@@ -618,7 +777,7 @@ abstract final class AppTheme {
       // Divider
       // -----------------------------------------------------------------------
       dividerTheme: DividerThemeData(
-        color: AppColors.outlineVariant.withValues(alpha: 0.20),
+        color: colors.outlineVariant.withValues(alpha: 0.20),
         thickness: 1,
         space: 1,
       ),
@@ -626,8 +785,8 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       // Icon
       // -----------------------------------------------------------------------
-      iconTheme: const IconThemeData(
-        color: AppColors.onSurfaceVariant,
+      iconTheme: IconThemeData(
+        color: colors.onSurfaceVariant,
         size: 24,
       ),
 
@@ -635,16 +794,16 @@ abstract final class AppTheme {
       // Chip (category filter chips)
       // -----------------------------------------------------------------------
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.surfaceContainerHigh,
-        selectedColor: AppColors.primaryContainer,
-        labelStyle: AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
+        backgroundColor: colors.surfaceContainerHigh,
+        selectedColor: colors.primaryContainer,
+        labelStyle: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
         secondaryLabelStyle:
-            AppTextStyles.bodySm(color: AppColors.onPrimaryContainer),
+            AppTextStyles.bodySm(color: colors.onPrimaryContainer),
         side: BorderSide(
-          color: AppColors.outlineVariant.withValues(alpha: 0.30),
+          color: colors.outlineVariant.withValues(alpha: 0.30),
           width: 1,
         ),
-        shape: const RoundedRectangleBorder(borderRadius: AppRadius.chip),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.chip),
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.xs,
@@ -656,17 +815,17 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       listTileTheme: ListTileThemeData(
         tileColor: Colors.transparent,
-        selectedTileColor: AppColors.surfaceVariant.withValues(alpha: 0.30),
+        selectedTileColor: colors.surfaceVariant.withValues(alpha: 0.30),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
         ),
         minVerticalPadding: AppSpacing.sm,
-        iconColor: AppColors.onSurfaceVariant,
-        textColor: AppColors.onSurface,
+        iconColor: colors.onSurfaceVariant,
+        textColor: colors.onSurface,
         subtitleTextStyle:
-            AppTextStyles.bodySm(color: AppColors.onSurfaceVariant),
-        titleTextStyle: AppTextStyles.bodyLg(color: AppColors.onSurface),
+            AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+        titleTextStyle: AppTextStyles.bodyLg(color: colors.onSurface),
         shape: const Border(
           bottom: BorderSide(
             color: Color(0x1A464555), // outlineVariant at 10%
@@ -678,22 +837,22 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       // Floating Action Button
       // -----------------------------------------------------------------------
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: AppColors.primaryContainer,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colors.primaryContainer,
         foregroundColor: Colors.white,
         elevation: 0,
-        shape: CircleBorder(),
+        shape: const CircleBorder(),
       ),
 
       // -----------------------------------------------------------------------
       // Dialog
       // -----------------------------------------------------------------------
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.surfaceContainerHigh,
-        shape: const RoundedRectangleBorder(borderRadius: AppRadius.card),
-        titleTextStyle: AppTextStyles.titleMd(color: AppColors.onSurface),
+        backgroundColor: colors.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+        titleTextStyle: AppTextStyles.titleMd(color: colors.onSurface),
         contentTextStyle:
-            AppTextStyles.bodyLg(color: AppColors.onSurfaceVariant),
+            AppTextStyles.bodyLg(color: colors.onSurfaceVariant),
         elevation: 0,
       ),
 
@@ -702,35 +861,35 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       // ignore: prefer_const_constructors
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: AppColors.surfaceContainerLow,
-        shape: const RoundedRectangleBorder(
+        backgroundColor: colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.only(
             topLeft: AppRadius.lg,
             topRight: AppRadius.lg,
           ),
         ),
         elevation: 0,
-        dragHandleColor: AppColors.outlineVariant,
+        dragHandleColor: colors.outlineVariant,
       ),
 
       // -----------------------------------------------------------------------
       // Progress Indicator (budget bars)
       // -----------------------------------------------------------------------
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.primaryContainer,
-        linearTrackColor: AppColors.surfaceVariant,
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: colors.primaryContainer,
+        linearTrackColor: colors.surfaceVariant,
         linearMinHeight: 8.0,
-        circularTrackColor: AppColors.surfaceVariant,
+        circularTrackColor: colors.surfaceVariant,
       ),
 
       // -----------------------------------------------------------------------
       // Snack Bar
       // -----------------------------------------------------------------------
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.surfaceContainerHighest,
-        contentTextStyle: AppTextStyles.bodyLg(color: AppColors.onSurface),
-        actionTextColor: AppColors.primary,
-        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+        backgroundColor: colors.surfaceContainerHighest,
+        contentTextStyle: AppTextStyles.bodyLg(color: colors.onSurface),
+        actionTextColor: colors.primary,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.button),
         behavior: SnackBarBehavior.floating,
         elevation: 0,
       ),
