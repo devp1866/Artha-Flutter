@@ -45,6 +45,7 @@ dependencies:
   printing: ^5.12.0
   path_provider: ^2.1.6
   timezone: any
+  url_launcher: ^6.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

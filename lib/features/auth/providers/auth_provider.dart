@@ -101,6 +101,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> signUp({
     required String email,
     required String password,
+    Map<String, dynamic>? data,
   }) async {
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
 
@@ -108,6 +109,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final response = await _client.auth.signUp(
         email: email.trim(),
         password: password,
+        data: data,
       );
 
       final user = response.user;
@@ -184,6 +186,42 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> signOut() async {
     await _client.auth.signOut();
     state = const AuthState(status: AuthStatus.unauthenticated);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Delete Account
+  // ---------------------------------------------------------------------------
+  Future<void> deleteAccount() async {
+    state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
+
+    try {
+      final user = _client.auth.currentUser;
+      if (user == null) {
+        throw Exception('User not signed in');
+      }
+
+      // Invoke the edge function to wipe everything
+      final response = await _client.functions.invoke('delete-account');
+
+      if (response.status != 200) {
+        throw Exception('Failed to delete account data');
+      }
+
+      // 3. Complete local sign out
+      await signOut();
+    } on AuthException catch (e) {
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        errorMessage: _friendlyAuthError(e.message),
+      );
+      rethrow; // Rethrow so UI can show specific auth error (e.g. wrong password)
+    } catch (e) {
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        errorMessage: 'An unexpected error occurred during account deletion.',
+      );
+      rethrow;
+    }
   }
 
   // ---------------------------------------------------------------------------

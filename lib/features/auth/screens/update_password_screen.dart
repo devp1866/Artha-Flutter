@@ -69,46 +69,48 @@ class _UpdatePasswordScreenState extends ConsumerState<UpdatePasswordScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Update Password')),
-      body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Icon(Icons.lock_reset_rounded, size: 64, color: context.appColors.primary),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'Reset your password',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.headlineLg(color: context.appColors.onSurface),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            TextField(
-              controller: _passwordCtrl,
-              obscureText: true,
-              style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
-              decoration: const InputDecoration(labelText: 'New Password'),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _confirmPasswordCtrl,
-              obscureText: true,
-              style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
-              decoration: const InputDecoration(labelText: 'Confirm Password'),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            ElevatedButton(
-              onPressed: _isLoading ? null : _updatePassword,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                backgroundColor: context.appColors.primaryContainer,
-                foregroundColor: context.appColors.onPrimaryContainer,
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(Icons.lock_reset_rounded, size: 64, color: context.appColors.primary),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Reset your password',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.headlineLg(color: context.appColors.onSurface),
               ),
-              child: _isLoading
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Update Password'),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.xl),
+              TextField(
+                controller: _passwordCtrl,
+                obscureText: true,
+                style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
+                decoration: const InputDecoration(labelText: 'New Password'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: _confirmPasswordCtrl,
+                obscureText: true,
+                style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
+                decoration: const InputDecoration(labelText: 'Confirm Password'),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              ElevatedButton(
+                onPressed: _isLoading ? null : _updatePassword,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  backgroundColor: context.appColors.primaryContainer,
+                  foregroundColor: context.appColors.onPrimaryContainer,
+                ),
+                child: _isLoading
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Update Password'),
+              ),
+            ],
+          ),
         ),
       ),
     );

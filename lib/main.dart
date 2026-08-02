@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'features/auth/widgets/biometric_lock_overlay.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/recurring_processor_service.dart';
+import 'core/widgets/auto_logout_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -85,8 +86,10 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
       themeMode: ref.watch(themeProvider),
       routerConfig: router,
       builder: (context, child) {
-        return BiometricLockOverlay(
-          child: child ?? const SizedBox.shrink(),
+        return AutoLogoutOverlay(
+          child: BiometricLockOverlay(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
     );

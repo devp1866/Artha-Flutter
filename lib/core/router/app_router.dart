@@ -21,6 +21,11 @@ import '../../features/settings/screens/add_recurring_expense_screen.dart';
 import '../../features/settings/screens/recurring_expenses_screen.dart';
 import '../../features/settings/screens/manage_imports_screen.dart';
 import '../../features/auth/screens/update_password_screen.dart';
+import '../../features/ledger/screens/ledger_shell.dart';
+import '../../features/ledger/screens/add_entry_screen.dart';
+import '../../features/ledger/screens/person_detail_screen.dart';
+import '../../features/ledger/models/ledger_person.dart';
+import '../../features/ledger/models/ledger_entry.dart';
 
 // Route name constants — use these instead of raw strings
 abstract final class AppRoutes {
@@ -41,6 +46,10 @@ abstract final class AppRoutes {
   static const String recurringExpenses = '/settings/recurring-expenses';
   static const String addRecurringExpense = '/settings/add-recurring-expense';
   static const String updatePassword = '/update-password';
+  // Ledger sub-app routes
+  static const String ledger = '/ledger';
+  static const String ledgerAddEntry = '/ledger/add-entry';
+  static const String ledgerPersonDetail = '/ledger/person';
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -104,7 +113,47 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const UpdatePasswordScreen(),
       ),
 
-      // Settings modales
+      // ── Personal Ledger sub-app ─────────────────────────────────────
+      // Uses CustomTransitionPage for a smooth fade+slide effect on entry/exit.
+      GoRoute(
+        path: AppRoutes.ledger,
+        name: 'ledger',
+        pageBuilder: (context, state) => _ledgerFadeSlide(
+          state,
+          const LedgerShell(child: SizedBox.shrink()),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.ledgerAddEntry,
+        name: 'ledgerAddEntry',
+        pageBuilder: (context, state) {
+          final personId = state.uri.queryParameters['personId'];
+          final entry = state.extra as LedgerEntry?;
+          return _ledgerFadeSlide(
+              state,
+              AddEntryScreen(
+                preselectedPersonId: personId,
+                existingEntry: entry,
+              ));
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.ledgerPersonDetail,
+        name: 'ledgerPersonDetail',
+        pageBuilder: (context, state) {
+          final person = state.extra as LedgerPerson;
+          return _ledgerFadeSlide(
+            state,
+            PersonDetailScreen(
+              personId: person.id,
+              personName: person.name,
+              personEmoji: person.avatarEmoji,
+            ),
+          );
+        },
+      ),
+
+      // Settings modals
       GoRoute(
         path: AppRoutes.manageImports,
         name: 'manageImports',
@@ -176,6 +225,37 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Smooth fade + upward-slide transition used for the Personal Ledger sub-app.
+// Duration: 300ms, easeInOutCubic — feels premium, no jitter.
+// ─────────────────────────────────────────────────────────────────────────────
+CustomTransitionPage<void> _ledgerFadeSlide(
+    GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 300),
+    reverseTransitionDuration: const Duration(milliseconds: 250),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final fade = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeInOutCubic,
+      );
+      final slide = Tween<Offset>(
+        begin: const Offset(0, 0.06),
+        end: Offset.zero,
+      ).animate(CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      ));
+      return FadeTransition(
+        opacity: fade,
+        child: SlideTransition(position: slide, child: child),
+      );
+    },
+  );
+}
 
 // ChangeNotifier that fires when Supabase auth state changes,
 // triggering GoRouter to re-evaluate redirects.

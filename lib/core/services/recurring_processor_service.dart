@@ -105,7 +105,7 @@ class RecurringProcessorService {
         }
       }
     } catch (e) {
-      debugPrint('Error processing recurring expenses: $e');
+      debugPrint('Error processing recurring expenses: ${e.runtimeType}');
     }
   }
 

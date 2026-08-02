@@ -81,8 +81,26 @@ class ExpenseRepository {
     }
   }
 
+  /// Helper to clean up orphaned tags
+  Future<void> _cleanupOrphanedTags(List<String> tagIds) async {
+    for (final tagId in tagIds) {
+      final res = await _client
+          .from('expense_tags')
+          .select('expense_id')
+          .eq('tag_id', tagId)
+          .limit(1);
+      if (res.isEmpty) {
+        await _client.from('tags').delete().eq('id', tagId);
+      }
+    }
+  }
+
   /// Update an existing expense.
   Future<Expense> update(Expense expense) async {
+    // 1. Fetch old tags to see what might be removed
+    final oldRow = await _client.from('expenses').select('tags(id)').eq('id', expense.id).maybeSingle();
+    final oldTagIds = (oldRow?['tags'] as List?)?.map((t) => t['id'] as String).toList() ?? [];
+
     final row = await _client
         .from('expenses')
         .update({
@@ -103,16 +121,28 @@ class ExpenseRepository {
         'tag_id': t.id,
       }).toList();
       await _client.from('expense_tags').insert(tagInserts);
-      
-      return Expense.fromMap(row).copyWith(tags: expense.tags);
+    }
+    
+    // Check for orphaned tags
+    final newTagIds = expense.tags.map((t) => t.id).toSet();
+    final removedTagIds = oldTagIds.where((id) => !newTagIds.contains(id)).toList();
+    if (removedTagIds.isNotEmpty) {
+      await _cleanupOrphanedTags(removedTagIds);
     }
 
-    return Expense.fromMap(row);
+    return Expense.fromMap(row).copyWith(tags: expense.tags);
   }
 
   /// Delete an expense by id.
   Future<void> delete(String id) async {
+    final oldRow = await _client.from('expenses').select('tags(id)').eq('id', id).maybeSingle();
+    final oldTagIds = (oldRow?['tags'] as List?)?.map((t) => t['id'] as String).toList() ?? [];
+
     await _client.from('expenses').delete().eq('id', id);
+
+    if (oldTagIds.isNotEmpty) {
+      await _cleanupOrphanedTags(oldTagIds);
+    }
   }
 
   String _fmt(DateTime d) =>

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
 import '../providers/auth_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SignUpScreen extends ConsumerStatefulWidget {
   const SignUpScreen({super.key});
@@ -20,6 +21,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final _confirmCtrl = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
+  bool _agreedToTerms = false;
 
   @override
   void dispose() {
@@ -35,6 +37,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     await ref.read(authProvider.notifier).signUp(
           email: _emailCtrl.text,
           password: _passwordCtrl.text,
+          data: {'consent_timestamp': DateTime.now().toUtc().toIso8601String()},
         );
 
     if (!mounted) return;
@@ -232,14 +235,69 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                               ),
                               const SizedBox(height: AppSpacing.md),
 
+                              // Terms and Privacy Checkbox
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: Checkbox(
+                                      value: _agreedToTerms,
+                                      onChanged: (val) {
+                                        setState(() => _agreedToTerms = val ?? false);
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: RichText(
+                                      text: TextSpan(
+                                        style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+                                        children: [
+                                          const TextSpan(text: 'I agree to the '),
+                                          WidgetSpan(
+                                            alignment: PlaceholderAlignment.baseline,
+                                            baseline: TextBaseline.alphabetic,
+                                            child: GestureDetector(
+                                              onTap: () => launchUrl(Uri.parse('https://example.com/privacy')),
+                                              child: Text(
+                                                'Privacy Policy',
+                                                style: AppTextStyles.bodySm(color: context.appColors.primary)
+                                                    .copyWith(decoration: TextDecoration.underline),
+                                              ),
+                                            ),
+                                          ),
+                                          const TextSpan(text: ' and '),
+                                          WidgetSpan(
+                                            alignment: PlaceholderAlignment.baseline,
+                                            baseline: TextBaseline.alphabetic,
+                                            child: GestureDetector(
+                                              onTap: () => launchUrl(Uri.parse('https://example.com/terms')),
+                                              child: Text(
+                                                'Terms of Service',
+                                                style: AppTextStyles.bodySm(color: context.appColors.primary)
+                                                    .copyWith(decoration: TextDecoration.underline),
+                                              ),
+                                            ),
+                                          ),
+                                          const TextSpan(text: '.'),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+
                               // Sign Up CTA
                               Container(
                                 decoration: BoxDecoration(
                                   borderRadius: AppRadius.button,
-                                  boxShadow: AppTheme.indigoGlowShadow,
+                                  boxShadow: _agreedToTerms ? AppTheme.indigoGlowShadow : null,
                                 ),
                                 child: ElevatedButton(
-                                  onPressed: isLoading ? null : _signUp,
+                                  onPressed: (isLoading || !_agreedToTerms) ? null : _signUp,
                                   child: isLoading
                                       ? SizedBox(
                                           width: 20,

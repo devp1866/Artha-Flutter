@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Statement</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "surface-tint": "#c3c0ff",
+                        "on-primary-fixed-variant": "#3323cc",
+                        "surface": "#13121b",
+                        "on-primary-container": "#dad7ff",
+                        "error": "#ffb4ab",
+                        "surface-variant": "#35343e",
+                        "tertiary-container": "#6f3dd9",
+                        "inverse-primary": "#4d44e3",
+                        "primary-fixed-dim": "#c3c0ff",
+                        "surface-container-high": "#2a2933",
+                        "background": "#13121b",
+                        "secondary-container": "#29a195",
+                        "on-secondary-fixed-variant": "#005049",
+                        "on-error-container": "#ffdad6",
+                        "on-tertiary-fixed": "#23005c",
+                        "on-secondary-container": "#00302b",
+                        "on-error": "#690005",
+                        "inverse-on-surface": "#302f39",
+                        "on-primary-fixed": "#0f0069",
+                        "on-tertiary-fixed-variant": "#5516be",
+                        "tertiary": "#d0bcff",
+                        "secondary-fixed": "#89f5e7",
+                        "surface-container-highest": "#35343e",
+                        "inverse-surface": "#e4e1ee",
+                        "surface-container-low": "#1b1b24",
+                        "tertiary-fixed-dim": "#d0bcff",
+                        "on-surface": "#e4e1ee",
+                        "primary": "#c3c0ff",
+                        "on-secondary": "#003732",
+                        "on-primary": "#1d00a5",
+                        "primary-container": "#4f46e5",
+                        "surface-dim": "#13121b",
+                        "on-surface-variant": "#c7c4d8",
+                        "secondary-fixed-dim": "#6bd8cb",
+                        "outline": "#918fa1",
+                        "outline-variant": "#464555",
+                        "primary-fixed": "#e2dfff",
+                        "on-secondary-fixed": "#00201d",
+                        "tertiary-fixed": "#e9ddff",
+                        "surface-bright": "#393842",
+                        "surface-container-lowest": "#0e0d16",
+                        "error-container": "#93000a",
+                        "surface-container": "#1f1f28",
+                        "secondary": "#6bd8cb",
+                        "on-tertiary": "#3c0091",
+                        "on-tertiary-container": "#e3d5ff",
+                        "on-background": "#e4e1ee"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "unit": "8px",
+                        "container-padding-desktop": "40px",
+                        "stack-gap": "24px",
+                        "container-padding-mobile": "16px",
+                        "grid-gutter": "20px"
+                    },
+                    "fontFamily": {
+                        "title-md": ["Inter"],
+                        "body-sm": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "data-mono": ["JetBrains Mono"],
+                        "body-lg": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "label-caps": ["Inter"]
+                    },
+                    "fontSize": {
+                        "title-md": ["20px", { "lineHeight": "28px", "fontWeight": "600" }],
+                        "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "data-mono": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "label-caps": ["12px", { "lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            background-color: theme('colors.background');
+            color: theme('colors.on-background');
+        }
+        .glow-shadow {
+            box-shadow: 0 4px 20px -2px rgba(79, 70, 229, 0.15);
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col pb-32">
+<!-- TopAppBar -->
+<header class="bg-surface/70 dark:bg-surface/70 text-primary dark:text-primary font-headline-lg-mobile text-headline-lg-mobile fixed top-0 w-full z-50 backdrop-blur-xl border-b border-outline-variant flex justify-between items-center px-container-padding-mobile h-14 w-full">
+<div class="flex items-center gap-2">
+<button class="hover:bg-surface-variant/50 transition-colors active:scale-95 p-2 rounded-full flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="arrow_back">arrow_back</span>
+</button>
+<span class="font-bold text-primary dark:text-primary">Personal Ledger</span>
+</div>
+<button class="hover:bg-surface-variant/50 transition-colors active:scale-95 p-2 rounded-full flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+</header>
+<!-- Main Content -->
+<main class="flex-grow pt-20 px-container-padding-mobile md:px-container-padding-desktop max-w-screen-xl mx-auto w-full flex flex-col gap-stack-gap">
+<!-- Person Header -->
+<section class="flex flex-col items-center justify-center pt-8 pb-4">
+<div class="w-24 h-24 rounded-full overflow-hidden mb-4 border-2 border-outline-variant glow-shadow">
+<img alt="Profile Picture" class="w-full h-full object-cover" data-alt="A professional headshot of a person with a neutral expression, dark background, cinematic lighting, modern and clean aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBwTEDLYTVh-9pARKr4yNiOcXqTaqZCUETOyjLJ0SVYdAFL4KyFeQi5bdAYvmv9v_Ke40qc9aAdNAasRZEiGfJgrVmXQ1fAcafnEe1lejUQtGbhRvXtPFUQXsfDso4uzTDhZjV3versXhTuj1Z7ayLuGFYKBPRyyU6NNgwFNOJpz_lO-dNUTlsThXw5jugKZvBMERHfWU705fCXO38nCOGZR0Qgi2YcOC8jYClkKXnQndOUrw74eK3W"/>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-background mb-1">Alex Chen</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Owes you</p>
+<div class="font-display-lg text-display-lg text-secondary-container mt-2">
+                $450.00
+            </div>
+</section>
+<!-- Statement List -->
+<section class="bg-surface-container-low rounded-xl border border-outline-variant overflow-hidden glow-shadow">
+<div class="px-4 py-3 border-b border-outline-variant bg-surface-container flex justify-between items-center">
+<span class="font-label-caps text-label-caps text-on-surface-variant">Transaction History</span>
+<span class="material-symbols-outlined text-on-surface-variant text-sm" data-icon="filter_list">filter_list</span>
+</div>
+<div class="flex flex-col">
+<!-- Entry 1 -->
+<div class="flex items-center justify-between p-4 border-b border-outline-variant/50 hover:bg-surface-container/50 transition-colors">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-lg bg-secondary-container/20 flex items-center justify-center text-secondary-container">
+<span class="material-symbols-outlined" data-icon="restaurant">restaurant</span>
+</div>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface">Dinner at Nobu</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Oct 12, 2023</div>
+</div>
+</div>
+<div class="flex flex-col items-end gap-1">
+<div class="font-data-mono text-data-mono text-secondary-container">+$125.00</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-variant font-label-caps text-label-caps text-on-surface-variant text-[10px]">Unsettled</span>
+</div>
+</div>
+<!-- Entry 2 -->
+<div class="flex items-center justify-between p-4 border-b border-outline-variant/50 hover:bg-surface-container/50 transition-colors">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-lg bg-error/20 flex items-center justify-center text-error">
+<span class="material-symbols-outlined" data-icon="directions_car">directions_car</span>
+</div>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface">Uber to Airport</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Oct 10, 2023</div>
+</div>
+</div>
+<div class="flex flex-col items-end gap-1">
+<div class="font-data-mono text-data-mono text-error">-$45.00</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-variant font-label-caps text-label-caps text-on-surface-variant text-[10px]">Unsettled</span>
+</div>
+</div>
+<!-- Entry 3 -->
+<div class="flex items-center justify-between p-4 border-b border-outline-variant/50 hover:bg-surface-container/50 transition-colors opacity-60">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-lg bg-secondary-container/20 flex items-center justify-center text-secondary-container">
+<span class="material-symbols-outlined" data-icon="movie">movie</span>
+</div>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface line-through decoration-on-surface-variant">Movie Tickets</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Oct 05, 2023</div>
+</div>
+</div>
+<div class="flex flex-col items-end gap-1">
+<div class="font-data-mono text-data-mono text-secondary-container">+$30.00</div>
+<span class="flex items-center gap-1 text-on-surface-variant text-[10px] font-label-caps">
+<span class="material-symbols-outlined text-[12px]" data-icon="check_circle">check_circle</span> Settled
+                        </span>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- Fixed Bottom Actions -->
+<div class="fixed bottom-0 left-0 w-full p-4 bg-background/90 backdrop-blur-md border-t border-outline-variant z-40 flex gap-4 md:justify-center">
+<button class="flex-1 md:flex-none md:w-48 py-3 rounded-lg border border-primary text-primary font-title-md text-title-md hover:bg-primary/10 transition-colors flex items-center justify-center gap-2">
+<span class="material-symbols-outlined" data-icon="add">add</span>
+            Add Entry
+        </button>
+<button class="flex-1 md:flex-none md:w-48 py-3 rounded-lg bg-primary-container text-white font-title-md text-title-md hover:bg-primary-container/90 transition-colors glow-shadow">
+            Settle Up
+        </button>
+</div>
+</body></html>

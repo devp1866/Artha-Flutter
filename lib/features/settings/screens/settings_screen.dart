@@ -8,11 +8,17 @@ import '../../../core/theme/theme_provider.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 
+import 'delete_account_dialog.dart';
+
+import '../../../core/providers/auto_logout_provider.dart';
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final autoLogoutState = ref.watch(autoLogoutProvider);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
@@ -34,11 +40,24 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.logout, color: context.appColors.error),
-                  title: Text('Sign Out', style: AppTextStyles.bodyLg(color: context.appColors.error)),
+                  leading: Icon(Icons.logout, color: context.appColors.onSurfaceVariant),
+                  title: Text('Sign Out', style: AppTextStyles.bodyLg(color: context.appColors.onSurfaceVariant)),
                   onTap: () {
                     ref.read(authProvider.notifier).signOut();
                     context.go(AppRoutes.login);
+                  },
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.delete_forever_rounded, color: context.appColors.error),
+                  title: Text('Delete Account', style: AppTextStyles.bodyLg(color: context.appColors.error)),
+                  onTap: () {
+                    showDialog(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (context) => const DeleteAccountDialog(),
+                    );
                   },
                 ),
               ],
@@ -79,7 +98,57 @@ class SettingsScreen extends ConsumerWidget {
                     activeTrackColor: context.appColors.primary,
                   ),
                 ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.timer_outlined, color: context.appColors.primary),
+                  title: Text('Auto-Logout', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  subtitle: Text('Require password after inactivity', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                  trailing: Switch(
+                    value: autoLogoutState.isEnabled,
+                    onChanged: (val) {
+                      ref.read(autoLogoutProvider.notifier).setEnabled(val);
+                    },
+                    activeTrackColor: context.appColors.primary,
+                  ),
+                ),
+                if (autoLogoutState.isEnabled)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Timeout Duration', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                    trailing: DropdownButton<int>(
+                      value: autoLogoutState.durationMinutes,
+                      items: const [
+                        DropdownMenuItem(value: 5, child: Text('5 minutes')),
+                        DropdownMenuItem(value: 15, child: Text('15 minutes')),
+                        DropdownMenuItem(value: 30, child: Text('30 minutes')),
+                        DropdownMenuItem(value: 60, child: Text('1 hour')),
+                      ],
+                      onChanged: (minutes) {
+                        if (minutes != null) {
+                          ref.read(autoLogoutProvider.notifier).setDuration(minutes);
+                        }
+                      },
+                    ),
+                  ),
               ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _SectionCard(
+            title: 'Personal',
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.handshake_outlined,
+                  color: context.appColors.secondaryContainer),
+              title: Text('Personal Ledger',
+                  style: AppTextStyles.bodyLg(
+                      color: context.appColors.onSurface)),
+              subtitle: Text('Track who owes whom',
+                  style: AppTextStyles.bodySm(
+                      color: context.appColors.onSurfaceVariant)),
+              trailing: Icon(Icons.chevron_right_rounded,
+                  color: context.appColors.onSurfaceVariant),
+              onTap: () => context.push(AppRoutes.ledger),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -114,6 +183,26 @@ class SettingsScreen extends ConsumerWidget {
                   title: Text('Manage Imports', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
                   onTap: () => context.push(AppRoutes.manageImports),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _SectionCard(
+            title: 'About',
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.support_agent_rounded, color: context.appColors.primary),
+                  title: Text('Contact / Support', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  subtitle: Text('https://devkumarpatel.vercel.app/', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.info_outline_rounded, color: context.appColors.primary),
+                  title: Text('App Version', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  subtitle: Text('1.0.0', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
                 ),
               ],
             ),

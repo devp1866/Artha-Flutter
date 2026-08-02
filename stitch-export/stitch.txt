@@ -15,4 +15,4 @@ Geometry: 16px cards, 8px buttons, generous 24px/16px spacing grid
 Components: Low-elevation soft cards, high-contrast primary CTAs, clean bordered inputs
 
 
-Dev@#Artha2005
+12345678
