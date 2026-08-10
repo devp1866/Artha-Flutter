@@ -119,8 +119,8 @@ class RemindersScreen extends ConsumerWidget {
                   title: '6+ Months Overdue',
                   items: sixMonths,
                   icon: Icons.history_rounded,
-                  iconBgColor: const Color(0xFF3C0091), // Purple from design
-                  iconColor: Colors.white,
+                  iconBgColor: colors.primary,
+                  iconColor: colors.surface,
                 ),
               if (threeMonths.isNotEmpty)
                 _BucketSection(

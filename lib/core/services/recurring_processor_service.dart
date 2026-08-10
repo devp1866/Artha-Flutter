@@ -105,7 +105,7 @@ class RecurringProcessorService {
         }
       }
     } catch (e) {
-      debugPrint('Error processing recurring expenses: ${e.runtimeType}');
+      // Background processor errors handled silently in production
     }
   }
 

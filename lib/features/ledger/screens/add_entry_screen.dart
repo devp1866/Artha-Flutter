@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -180,6 +181,8 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
       ref.invalidate(ledgerEntriesProvider(personId));
       ref.invalidate(unsettledEntriesWithPersonProvider);
 
+      HapticFeedback.lightImpact();
+
       if (mounted) context.pop();
     } catch (e) {
       if (mounted) _showSnack('Error: $e', isError: true);
@@ -311,7 +314,9 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
                   ),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return 'Enter an amount';
-                    if (double.tryParse(v.trim()) == null) return 'Invalid amount';
+                    final val = double.tryParse(v.trim());
+                    if (val == null) return 'Invalid amount';
+                    if (val <= 0) return 'Must be greater than 0';
                     return null;
                   },
                 ),

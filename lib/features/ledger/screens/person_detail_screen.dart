@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
@@ -27,6 +28,7 @@ class PersonDetailScreen extends ConsumerStatefulWidget {
 
 class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   bool _isSettlingAll = false;
+  bool _isProcessing = false;
 
   @override
   Widget build(BuildContext context) {
@@ -397,20 +399,26 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         ],
       ),
     );
-    if (ok == true && mounted) {
-      final repo = ref.read(ledgerRepositoryProvider);
-      await repo.deleteEntry(entry.id);
-      
-      final remaining = await repo.fetchEntriesForPerson(widget.personId);
-      if (remaining.isEmpty && mounted) {
-        // Last entry deleted, delete person too
-        await repo.deletePerson(widget.personId);
-        ref.invalidate(ledgerPeopleProvider);
-        if (mounted) context.pop();
-      } else {
-        ref.invalidate(ledgerEntriesProvider(widget.personId));
-        ref.invalidate(ledgerPeopleProvider);
-        ref.invalidate(unsettledEntriesWithPersonProvider);
+    if (ok == true && mounted && !_isProcessing) {
+      setState(() => _isProcessing = true);
+      try {
+        HapticFeedback.mediumImpact(); // Haptic for delete
+        final repo = ref.read(ledgerRepositoryProvider);
+        await repo.deleteEntry(entry.id);
+        
+        final remaining = await repo.fetchEntriesForPerson(widget.personId);
+        if (remaining.isEmpty && mounted) {
+          // Last entry deleted, delete person too
+          await repo.deletePerson(widget.personId);
+          ref.invalidate(ledgerPeopleProvider);
+          if (mounted) context.pop();
+        } else {
+          ref.invalidate(ledgerEntriesProvider(widget.personId));
+          ref.invalidate(ledgerPeopleProvider);
+          ref.invalidate(unsettledEntriesWithPersonProvider);
+        }
+      } finally {
+        if (mounted) setState(() => _isProcessing = false);
       }
     }
   }
@@ -443,13 +451,25 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         ],
       ),
     );
-    if (ok == true && mounted) {
-      setState(() => _isSettlingAll = true);
-      final repo = ref.read(ledgerRepositoryProvider);
-      await repo.settleAllForPerson(widget.personId);
-      ref.invalidate(ledgerEntriesProvider(widget.personId));
-      ref.invalidate(ledgerPeopleProvider);
-      if (mounted) setState(() => _isSettlingAll = false);
+    if (ok == true && mounted && !_isProcessing) {
+      setState(() {
+        _isSettlingAll = true;
+        _isProcessing = true;
+      });
+      try {
+        HapticFeedback.vibrate(); // Haptic for settle up success
+        final repo = ref.read(ledgerRepositoryProvider);
+        await repo.settleAllForPerson(widget.personId);
+        ref.invalidate(ledgerEntriesProvider(widget.personId));
+        ref.invalidate(ledgerPeopleProvider);
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isSettlingAll = false;
+            _isProcessing = false;
+          });
+        }
+      }
     }
   }
 }

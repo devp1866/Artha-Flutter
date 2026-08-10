@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
@@ -523,6 +524,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
   const _SwipeableTransactionRow({required this.expense, required this.ref});
 
   Future<void> _softDelete(BuildContext context) async {
+    HapticFeedback.mediumImpact(); // Haptic for delete
     // Optimistic remove
     ref.read(allExpensesProvider.notifier).removeOptimistically(expense);
 
@@ -538,6 +540,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
           textColor: context.appColors.primary,
           onPressed: () {
             undoPressed = true;
+            HapticFeedback.lightImpact(); // Haptic for undo
             ref.read(allExpensesProvider.notifier).addOptimistically(expense);
           },
         ),
@@ -589,24 +592,15 @@ class _SwipeableTransactionRow extends StatelessWidget {
 
     return Dismissible(
       key: ValueKey(expense.id),
+      direction: DismissDirection.endToStart,
       background: _SwipeBackground(
-        color: context.appColors.secondaryContainer,
-        icon: Icons.edit_rounded,
-        alignment: Alignment.centerLeft,
-      ),
-      secondaryBackground: _SwipeBackground(
         color: context.appColors.errorContainer,
         icon: Icons.delete_rounded,
         alignment: Alignment.centerRight,
       ),
       confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          _edit(context);
-          return false; // don't dismiss, just open edit
-        } else {
-          await _softDelete(context);
-          return false; // deletion handled inside via optimistic update
-        }
+        await _softDelete(context);
+        return false; // deletion handled inside via optimistic update
       },
       child: InkWell(
         onTap: () => _edit(context),

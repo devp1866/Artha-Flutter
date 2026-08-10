@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +31,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   late DateTime _selectedDate;
   final List<Tag> _selectedTags = [];
   bool _isSaving = false;
+  bool _isAutoSuggested = false;
+  Timer? _debounce;
 
 
   @override
@@ -50,10 +53,66 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       _selectedCategoryId = AppCategories.all.first.id;
       _selectedDate = DateTime.now();
     }
+    
+    _noteCtrl.addListener(_onNoteChanged);
+  }
+
+  void _onNoteChanged() {
+    if (widget.existing != null) return; // Don't auto-suggest if editing
+    
+    final text = _noteCtrl.text.trim().toLowerCase();
+    if (text.length < 3) {
+      if (_isAutoSuggested) setState(() => _isAutoSuggested = false);
+      return;
+    }
+
+    if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () {
+      _runAutoSuggest(text);
+    });
+  }
+
+  void _runAutoSuggest(String currentNote) {
+    final allExpenses = ref.read(allExpensesProvider).value ?? [];
+    if (allExpenses.isEmpty) return;
+
+    final Map<String, int> categoryCounts = {};
+    int matchCount = 0;
+
+    for (final e in allExpenses) {
+      final note = e.note?.toLowerCase() ?? '';
+      if (note.isNotEmpty && (note.contains(currentNote) || currentNote.contains(note))) {
+        categoryCounts[e.categoryId] = (categoryCounts[e.categoryId] ?? 0) + 1;
+        matchCount++;
+      }
+    }
+
+    if (matchCount > 0) {
+      String? bestCategory;
+      int maxCount = 0;
+      categoryCounts.forEach((key, count) {
+        if (count > maxCount) {
+          maxCount = count;
+          bestCategory = key;
+        }
+      });
+
+      // If a clear majority (e.g. > 50% of matches) shares the same category
+      if (bestCategory != null && (maxCount / matchCount) > 0.5) {
+        if (_selectedCategoryId != bestCategory) {
+          setState(() {
+            _selectedCategoryId = bestCategory!;
+            _isAutoSuggested = true;
+          });
+        }
+      }
+    }
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _noteCtrl.removeListener(_onNoteChanged);
     _amountCtrl.dispose();
     _noteCtrl.dispose();
     _customCategoryCtrl.dispose();
@@ -141,6 +200,19 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       ref.invalidate(allExpensesProvider);
 
       if (!mounted) return;
+      
+      final currentMonthExpenses = ref.read(monthlyExpensesProvider).value ?? [];
+      final currentTotal = currentMonthExpenses.fold(0.0, (s, e) => s + e.amount);
+      final newTotal = currentTotal + (widget.existing != null ? (amount - widget.existing!.amount) : amount);
+      
+      if (newTotal >= 3800) {
+        HapticFeedback.heavyImpact(); // Over budget
+      } else if (newTotal >= 3800 * 0.8 && currentTotal < 3800 * 0.8) {
+        HapticFeedback.heavyImpact(); // Crosses 80%
+      } else {
+        HapticFeedback.lightImpact();
+      }
+
       _showSnack(
         widget.existing != null ? 'Expense updated!' : 'Expense saved!',
         isError: false,
@@ -237,9 +309,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   // ── Category grid ────────────────────────────────────
                   _CategoryGrid(
                     selected: _selectedCategoryId,
+                    isAutoSuggested: _isAutoSuggested,
                     onSelect: (id) {
                       setState(() {
                         _selectedCategoryId = id;
+                        _isAutoSuggested = false; // clear badge on manual select
                         if (id != 'other') _customCategoryCtrl.clear();
                       });
                     },
@@ -678,9 +752,14 @@ class _AmountSection extends StatelessWidget {
 
 class _CategoryGrid extends StatelessWidget {
   final String selected;
+  final bool isAutoSuggested;
   final ValueChanged<String> onSelect;
 
-  const _CategoryGrid({required this.selected, required this.onSelect});
+  const _CategoryGrid({
+    required this.selected,
+    required this.onSelect,
+    this.isAutoSuggested = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -694,9 +773,29 @@ class _CategoryGrid extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'CATEGORY',
-            style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'CATEGORY',
+                style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+              ),
+              if (isAutoSuggested)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: context.appColors.primaryContainer.withValues(alpha: 0.3),
+                    borderRadius: AppRadius.smAll,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.auto_awesome_rounded, size: 14, color: context.appColors.primary),
+                      const SizedBox(width: 4),
+                      Text('Auto-suggested', style: AppTextStyles.labelCaps(color: context.appColors.primary).copyWith(fontSize: 10)),
+                    ],
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: AppSpacing.md),
           GridView.builder(

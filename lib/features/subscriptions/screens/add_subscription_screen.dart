@@ -141,7 +141,9 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
                     decoration: const InputDecoration(labelText: 'Amount'),
                     validator: (val) {
                       if (val == null || val.isEmpty) return 'Required';
-                      if (double.tryParse(val) == null) return 'Invalid amount';
+                      final parsed = double.tryParse(val);
+                      if (parsed == null) return 'Invalid amount';
+                      if (parsed <= 0) return 'Must be greater than 0';
                       return null;
                     },
                   ),

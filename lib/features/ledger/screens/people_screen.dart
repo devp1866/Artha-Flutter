@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/empty_state_widget.dart';
 import '../models/ledger_person.dart';
 import '../providers/ledger_provider.dart';
 
@@ -244,6 +245,14 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
             child: Text('Error loading people',
                 style: AppTextStyles.bodyLg(color: colors.onSurface))),
         data: (allPeople) {
+          if (allPeople.isEmpty) {
+            return const EmptyStateWidget(
+              icon: Icons.people_outline_rounded,
+              title: 'No Ledger Entries',
+              subtitle: 'Add a person to keep track of shared expenses.',
+            );
+          }
+
           final displayed = _applySortAndFilter(allPeople);
 
           return Stack(

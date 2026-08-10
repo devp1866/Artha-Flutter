@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -121,7 +122,7 @@ class _HomeContent extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.md,
               ),
-              child: _HeroCard(total: total),
+              child: _RotatingStatCard(total: total, expenses: expenses),
             ),
           ),
 
@@ -196,14 +197,62 @@ class _HomeContent extends StatelessWidget {
 // Hero card — total spent + budget bar
 // =============================================================================
 
-class _HeroCard extends StatelessWidget {
+class _RotatingStatCard extends StatefulWidget {
   final double total;
-  const _HeroCard({required this.total});
+  final List<Expense> expenses;
+  const _RotatingStatCard({required this.total, required this.expenses});
+
+  @override
+  State<_RotatingStatCard> createState() => _RotatingStatCardState();
+}
+
+class _RotatingStatCardState extends State<_RotatingStatCard> {
+  final PageController _pageController = PageController();
+  Timer? _timer;
+  int _currentPage = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 4), (timer) {
+      if (!mounted) return;
+      int nextPage = (_currentPage + 1) % 3;
+      _pageController.animateToPage(
+        nextPage,
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  void _onPageChanged(int index) {
+    setState(() {
+      _currentPage = index;
+    });
+    // Restart timer when manually changed
+    _startTimer();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
+    
+    // Page 1: Total spent
     final fmt = NumberFormat.currency(symbol: '\$');
-    return Column(
+    final totalSpentWidget = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
           'TOTAL SPENT',
@@ -211,15 +260,90 @@ class _HeroCard extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          fmt.format(total),
+          fmt.format(widget.total),
           style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
+        ),
+      ],
+    );
+
+    // Page 2: Days left in month
+    final lastDayOfMonth = DateTime(now.year, now.month + 1, 0);
+    final daysLeft = lastDayOfMonth.day - now.day;
+    final daysLeftWidget = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          'DAYS LEFT IN MONTH',
+          style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          '$daysLeft',
+          style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
+        ),
+      ],
+    );
+
+    // Page 3: Days since last logged expense
+    int daysSince = 0;
+    if (widget.expenses.isNotEmpty) {
+      final mostRecent = widget.expenses.reduce((a, b) => a.date.isAfter(b.date) ? a : b).date;
+      daysSince = now.difference(mostRecent).inDays;
+      if (daysSince < 0) daysSince = 0; // In case of future dates
+    }
+    final daysSinceWidget = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          'DAYS SINCE LAST EXPENSE',
+          style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          widget.expenses.isNotEmpty ? '$daysSince' : 'N/A',
+          style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
+        ),
+      ],
+    );
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 90,
+          child: PageView(
+            controller: _pageController,
+            onPageChanged: _onPageChanged,
+            children: [
+              totalSpentWidget,
+              daysLeftWidget,
+              daysSinceWidget,
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(3, (index) {
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              height: 6,
+              width: _currentPage == index ? 16 : 6,
+              decoration: BoxDecoration(
+                color: _currentPage == index
+                    ? context.appColors.primary
+                    : context.appColors.outlineVariant,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            );
+          }),
         ),
         const SizedBox(height: AppSpacing.md),
         // Budget progress bar (static 3800 budget for now)
         ClipRRect(
           borderRadius: AppRadius.pill,
           child: LinearProgressIndicator(
-            value: (total / 3800).clamp(0.0, 1.0),
+            value: (widget.total / 3800).clamp(0.0, 1.0),
             minHeight: 8,
             color: context.appColors.primaryContainer,
             backgroundColor: context.appColors.surfaceVariant,

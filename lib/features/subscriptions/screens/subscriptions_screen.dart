@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../../core/widgets/empty_state_widget.dart';
 import '../providers/subscription_provider.dart';
 import '../models/subscription.dart';
 import '../../../core/router/app_router.dart';
@@ -77,7 +78,17 @@ class SubscriptionsScreen extends ConsumerWidget {
                 Text('Inactive', style: AppTextStyles.titleMd(color: context.appColors.onSurfaceVariant)),
                 const SizedBox(height: AppSpacing.sm),
                 ...inactiveSubs.map((s) => _SubscriptionCard(subscription: s, ref: ref)),
-              ]
+              ],
+
+              if (activeSubs.isEmpty && inactiveSubs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: AppSpacing.xxl),
+                  child: EmptyStateWidget(
+                    icon: Icons.event_repeat_rounded,
+                    title: 'No Subscriptions',
+                    subtitle: 'Add your recurring subscriptions to keep track of them here.',
+                  ),
+                ),
             ],
           );
         },

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,7 +8,22 @@ import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
+import '../../ledger/models/ledger_entry.dart';
+import '../../ledger/providers/ledger_provider.dart';
+import '../../../core/supabase/supabase_provider.dart';
+
+// Provider to fetch ledger entries for the year
+final yearlyLedgerProvider = FutureProvider.family<List<LedgerEntry>, int>((ref, year) async {
+  final repo = ref.watch(ledgerRepositoryProvider);
+  final client = ref.watch(supabaseClientProvider);
+  final userId = client.auth.currentUser?.id;
+  if (userId == null) return [];
+  
+  final allEntries = await repo.fetchAllEntries(userId);
+  return allEntries.where((e) => e.date.year == year).toList();
+});
 
 class YearInReviewScreen extends ConsumerStatefulWidget {
   final int year;
@@ -19,8 +35,16 @@ class YearInReviewScreen extends ConsumerStatefulWidget {
 }
 
 class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
+  final _pageController = PageController();
   final _screenshotController = ScreenshotController();
+  int _currentPage = 0;
   bool _isSharing = false;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
 
   Future<void> _share() async {
     setState(() => _isSharing = true);
@@ -48,22 +72,22 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final allAsync = ref.watch(allExpensesProvider);
+    final ledgerAsync = ref.watch(yearlyLedgerProvider(widget.year));
 
     return Scaffold(
-      backgroundColor: context.appColors.surface,
+      backgroundColor: context.appColors.surfaceContainerLowest,
       appBar: AppBar(
-        title: Text('${widget.year} in Review'),
-        centerTitle: true,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(Icons.close_rounded, color: context.appColors.onSurface),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _isSharing ? null : _share,
-        icon: _isSharing ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: context.appColors.onPrimaryContainer)) : const Icon(Icons.ios_share_rounded),
-        label: const Text('Share'),
-        backgroundColor: context.appColors.primaryContainer,
-      ),
+      extendBodyBehindAppBar: true,
       body: allAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => Center(child: Text('Error: $e', style: AppTextStyles.bodyLg())),
         data: (expenses) {
           final thisYear = expenses.where((e) => e.date.year == widget.year).toList();
           final lastYear = expenses.where((e) => e.date.year == widget.year - 1).toList();
@@ -74,237 +98,540 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
             );
           }
 
-          // Computations
-          final totalThisYear = thisYear.fold(0.0, (s, e) => s + e.amount);
-          final totalLastYear = lastYear.fold(0.0, (s, e) => s + e.amount);
+          final ledgerEntries = ledgerAsync.valueOrNull ?? [];
+          final cards = _buildNarrativeCards(context, thisYear, lastYear, ledgerEntries);
 
-          double? yoy;
-          if (totalLastYear > 0) {
-            yoy = ((totalThisYear - totalLastYear) / totalLastYear) * 100;
-          }
-
-          // Top Category
-          final catTotals = <String, double>{};
-          for (var e in thisYear) {
-            catTotals[e.categoryId] = (catTotals[e.categoryId] ?? 0) + e.amount;
-          }
-          final topCatEntry = catTotals.entries.reduce((a, b) => a.value > b.value ? a : b);
-          final topCategory = AppCategories.byId(topCatEntry.key);
-
-          // Biggest Expense
-          final biggestExpense = thisYear.reduce((a, b) => a.amount > b.amount ? a : b);
-
-          // Month by month
-          final monthlyTotals = List.filled(12, 0.0);
-          for (var e in thisYear) {
-            monthlyTotals[e.date.month - 1] += e.amount;
-          }
-          final maxMonthVal = monthlyTotals.reduce((a, b) => a > b ? a : b);
-
-          // Additional Stats
-          final avgMonthly = totalThisYear / 12;
-          final totalTransactions = thisYear.length;
-          
-          final monthsWithTransactions = monthlyTotals.asMap().entries.where((e) => e.value > 0).toList();
-          final busiestMonthIdx = monthsWithTransactions.isNotEmpty 
-              ? monthsWithTransactions.reduce((a, b) => a.value > b.value ? a : b).key 
-              : 0;
-          final lowestMonthIdx = monthsWithTransactions.isNotEmpty 
-              ? monthsWithTransactions.reduce((a, b) => a.value < b.value ? a : b).key 
-              : 0;
-          
-          final busiestMonthStr = DateFormat('MMM').format(DateTime(2000, busiestMonthIdx + 1));
-          final lowestMonthStr = DateFormat('MMM').format(DateTime(2000, lowestMonthIdx + 1));
-
-          final fmt = NumberFormat.currency(symbol: '\$');
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: Center(
-              child: Screenshot(
-                controller: _screenshotController,
-                child: Container(
-                  width: double.infinity,
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  decoration: BoxDecoration(
-                    color: context.appColors.surfaceContainerLow,
-                    borderRadius: AppRadius.lgAll,
-                    border: Border.all(color: context.appColors.primary.withValues(alpha: 0.3), width: 2),
-                    boxShadow: AppTheme.indigoGlowShadow,
-                  ),
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Header
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.auto_awesome_rounded, color: context.appColors.primary, size: 28),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text('Artha Review', style: AppTextStyles.headlineLgMobile(color: context.appColors.primary)),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(widget.year.toString(), style: AppTextStyles.headlineLg(color: context.appColors.onSurface).copyWith(fontSize: 48, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: AppSpacing.lg),
-
-                      // Total Spent
-                      Text('Total Spent', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
-                      Text(fmt.format(totalThisYear), style: AppTextStyles.headlineLg(color: context.appColors.onSurface)),
-                      if (yoy != null)
-                        Container(
-                          margin: const EdgeInsets.only(top: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: yoy > 0 ? context.appColors.errorContainer : context.appColors.secondaryContainer,
-                            borderRadius: AppRadius.pill,
-                          ),
-                          child: Text(
-                            '${yoy > 0 ? '▲' : '▼'} ${yoy.abs().toStringAsFixed(1)}% vs last year',
-                            style: AppTextStyles.labelCaps(color: yoy > 0 ? context.appColors.error : context.appColors.primary),
-                          ),
-                        ),
-                      const SizedBox(height: AppSpacing.xl),
-
-                      // Top Category & Biggest Expense
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _StatBox(
-                              label: 'Top Category',
-                              icon: topCategory.icon,
-                              color: topCategory.color,
-                              value: topCategory.name,
-                              subValue: fmt.format(topCatEntry.value),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: _StatBox(
-                              label: 'Biggest Expense',
-                              icon: Icons.receipt_long_rounded,
-                              color: context.appColors.error,
-                              value: fmt.format(biggestExpense.amount),
-                              subValue: biggestExpense.note ?? AppCategories.byId(biggestExpense.categoryId).name,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      
-                      // Quick Stats
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _StatBox(
-                              label: 'Avg Monthly',
-                              icon: Icons.calendar_today_rounded,
-                              color: context.appColors.primary,
-                              value: fmt.format(avgMonthly),
-                              subValue: '$totalTransactions transactions',
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: _StatBox(
-                              label: 'Extremes',
-                              icon: Icons.bar_chart_rounded,
-                              color: context.appColors.secondary,
-                              value: busiestMonthStr,
-                              subValue: 'Lowest: $lowestMonthStr',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-
-                      // Bar Chart
-                      Text('Month by Month', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
-                      const SizedBox(height: AppSpacing.md),
-                      SizedBox(
-                        height: 120,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: List.generate(12, (index) {
-                            final val = monthlyTotals[index];
-                            final pct = maxMonthVal == 0 ? 0.0 : val / maxMonthVal;
-                            return Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                if (pct > 0)
-                                  Container(
-                                    width: 16,
-                                    height: 100 * pct,
-                                    decoration: BoxDecoration(
-                                      color: context.appColors.primary.withValues(alpha: 0.8),
-                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-                                    ),
-                                  ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  ['J','F','M','A','M','J','J','A','S','O','N','D'][index],
-                                  style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant).copyWith(fontSize: 10),
-                                ),
-                              ],
-                            );
-                          }),
-                        ),
-                      ),
-                    ],
+          return SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  child: PageView.builder(
+                    controller: _pageController,
+                    onPageChanged: (idx) => setState(() => _currentPage = idx),
+                    itemCount: cards.length,
+                    itemBuilder: (context, index) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+                        child: Center(child: cards[index]),
+                      );
+                    },
                   ),
                 ),
-              ),
+                // Swipe Indicator
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(cards.length, (index) {
+                      final isActive = index == _currentPage;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 300),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        height: 8,
+                        width: isActive ? 24 : 8,
+                        decoration: BoxDecoration(
+                          color: isActive ? context.appColors.primary : context.appColors.outlineVariant,
+                          borderRadius: AppRadius.pill,
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ],
             ),
           );
-        }
+        },
       ),
     );
   }
+
+  List<Widget> _buildNarrativeCards(BuildContext context, List<Expense> thisYear, List<Expense> lastYear, List<LedgerEntry> ledgerEntries) {
+    final colors = context.appColors;
+    final fmt = NumberFormat.currency(symbol: '₹', decimalDigits: 0);
+    
+    // Total Spent
+    final totalSpent = thisYear.fold(0.0, (s, e) => s + e.amount);
+    final perDay = totalSpent / 365; // Simplify to 365
+
+    // Top Category
+    final catTotals = <String, double>{};
+    for (var e in thisYear) {
+      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? 0) + e.amount;
+    }
+    final topCatEntry = catTotals.entries.reduce((a, b) => a.value > b.value ? a : b);
+    final topCategory = AppCategories.byId(topCatEntry.key);
+    final topCatPct = (topCatEntry.value / totalSpent) * 100;
+
+    // Biggest Expense
+    final biggestExpense = thisYear.reduce((a, b) => a.amount > b.amount ? a : b);
+
+    // Busiest Month
+    final monthlyTotals = List.filled(12, 0.0);
+    final monthlyCatTotals = List.generate(12, (_) => <String, double>{});
+    for (var e in thisYear) {
+      final mIdx = e.date.month - 1;
+      monthlyTotals[mIdx] += e.amount;
+      monthlyCatTotals[mIdx][e.categoryId] = (monthlyCatTotals[mIdx][e.categoryId] ?? 0) + e.amount;
+    }
+    int busiestMonthIdx = 0;
+    double maxMonthVal = 0;
+    for (int i = 0; i < 12; i++) {
+      if (monthlyTotals[i] > maxMonthVal) {
+        maxMonthVal = monthlyTotals[i];
+        busiestMonthIdx = i;
+      }
+    }
+    final busiestMonthStr = DateFormat('MMMM').format(DateTime(2000, busiestMonthIdx + 1));
+    String dominantCatStr = '';
+    if (monthlyCatTotals[busiestMonthIdx].isNotEmpty) {
+      final dom = monthlyCatTotals[busiestMonthIdx].entries.reduce((a, b) => a.value > b.value ? a : b);
+      if (dom.value > maxMonthVal * 0.4) {
+        dominantCatStr = 'driven heavily by ${AppCategories.byId(dom.key).name}';
+      }
+    }
+
+    // YoY
+    final totalLastYear = lastYear.fold(0.0, (s, e) => s + e.amount);
+    double? yoy;
+    if (totalLastYear > 0) {
+      yoy = ((totalSpent - totalLastYear) / totalLastYear) * 100;
+    }
+
+    // Personality (Consistent vs Spontaneous)
+    String mostConsistent = 'Unknown';
+    String mostSpontaneous = 'Unknown';
+    double minCov = double.infinity;
+    int maxUnique = 0;
+
+    catTotals.forEach((catId, total) {
+      // For consistency: find months active and variance
+      final monthValues = <double>[];
+      for (int i = 0; i < 12; i++) {
+        if (monthlyCatTotals[i].containsKey(catId)) {
+          monthValues.add(monthlyCatTotals[i][catId]!);
+        } else {
+          monthValues.add(0);
+        }
+      }
+      final activeMonths = monthValues.where((v) => v > 0).length;
+      if (activeMonths >= 6) {
+        final mean = monthValues.reduce((a, b) => a + b) / 12;
+        final variance = monthValues.map((v) => pow(v - mean, 2)).reduce((a, b) => a + b) / 12;
+        final stdDev = sqrt(variance);
+        final cov = stdDev / mean; // Coefficient of Variation
+        if (cov < minCov) {
+          minCov = cov;
+          mostConsistent = AppCategories.byId(catId).name;
+        }
+      }
+
+      // For spontaneous: count unique amounts
+      final amounts = thisYear.where((e) => e.categoryId == catId).map((e) => e.amount).toSet();
+      if (amounts.length > maxUnique) {
+        maxUnique = amounts.length;
+        mostSpontaneous = AppCategories.byId(catId).name;
+      }
+    });
+    if (mostConsistent == 'Unknown' && catTotals.isNotEmpty) {
+      mostConsistent = AppCategories.byId(catTotals.keys.first).name; // fallback
+    }
+
+    // Ledger Summary
+    double totalLent = 0;
+    double totalBorrowed = 0;
+    for (var e in ledgerEntries) {
+      if (e.direction == LedgerDirection.owedToMe) totalLent += e.amount;
+      else totalBorrowed += e.amount;
+    }
+    final netLedger = totalLent - totalBorrowed;
+
+    // Heatmap (Day of Week)
+    final dowTotals = List.filled(7, 0.0);
+    for (var e in thisYear) {
+      // weekday is 1..7 (Mon..Sun)
+      dowTotals[e.date.weekday - 1] += e.amount;
+    }
+    final maxDow = dowTotals.reduce(max);
+    int maxDowIdx = 0;
+    for(int i=0; i<7; i++) {
+      if(dowTotals[i] == maxDow) maxDowIdx = i;
+    }
+    final dowNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    final topDowName = dowNames[maxDowIdx];
+
+    // Cards list
+    final List<Widget> cards = [];
+
+    // Card 1: Total Spend
+    cards.add(_NarrativeCard(
+      icon: Icons.auto_awesome_rounded,
+      iconColor: colors.primary,
+      title: 'In ${widget.year},\nyou spent',
+      highlightValue: totalSpent,
+      formatHighlight: (v) => fmt.format(v),
+      subtitle: "That's about ${fmt.format(perDay)} per day.",
+    ));
+
+    // Card 2: Top Category
+    cards.add(_NarrativeCard(
+      icon: topCategory.icon,
+      iconColor: topCategory.color,
+      title: 'Your top category was',
+      highlightText: topCategory.name,
+      subtitle: '${topCatPct.toStringAsFixed(1)}% of your total spending.',
+    ));
+
+    // Card 3: Biggest Expense
+    cards.add(_NarrativeCard(
+      icon: Icons.receipt_long_rounded,
+      iconColor: colors.error,
+      title: 'Your single biggest expense',
+      highlightValue: biggestExpense.amount,
+      formatHighlight: (v) => fmt.format(v),
+      subtitle: 'On ${DateFormat('MMMM d').format(biggestExpense.date)} for ${AppCategories.byId(biggestExpense.categoryId).name}.\n${biggestExpense.note ?? ''}',
+    ));
+
+    // Card 4: Busiest Month
+    cards.add(_NarrativeCard(
+      icon: Icons.calendar_today_rounded,
+      iconColor: colors.secondary,
+      title: 'Your busiest month was',
+      highlightText: busiestMonthStr,
+      subtitle: 'You spent ${fmt.format(maxMonthVal)}.\n$dominantCatStr',
+    ));
+
+    // Card 5: YoY
+    if (yoy != null) {
+      final isUp = yoy > 0;
+      cards.add(_NarrativeCard(
+        icon: isUp ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+        iconColor: isUp ? colors.error : colors.primary,
+        title: 'Compared to ${widget.year - 1},',
+        highlightValue: yoy.abs(),
+        formatHighlight: (v) => '${isUp ? 'Up' : 'Down'} ${v.toStringAsFixed(1)}%',
+        subtitle: 'in overall spending.',
+      ));
+    }
+
+    // Card 6: Personality
+    cards.add(Container(
+      padding: const EdgeInsets.all(AppSpacing.xxl),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: AppRadius.lgAll,
+        boxShadow: AppTheme.cardShadow,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.psychology_rounded, size: 48, color: colors.tertiary),
+          const SizedBox(height: AppSpacing.lg),
+          Text('Your Spending Personality', style: AppTextStyles.titleMd(color: colors.onSurface), textAlign: TextAlign.center),
+          const SizedBox(height: AppSpacing.xl),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    Text('Most Consistent', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(mostConsistent, style: AppTextStyles.headlineLgMobile(color: colors.primary), textAlign: TextAlign.center),
+                  ],
+                ),
+              ),
+              Container(width: 1, height: 60, color: colors.outlineVariant),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text('Most Spontaneous', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(mostSpontaneous, style: AppTextStyles.headlineLgMobile(color: colors.secondary), textAlign: TextAlign.center),
+                  ],
+                ),
+              ),
+            ],
+          )
+        ],
+      ),
+    ));
+
+    // Card 7: Heatmap
+    cards.add(Container(
+      padding: const EdgeInsets.all(AppSpacing.xxl),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: AppRadius.lgAll,
+        boxShadow: AppTheme.cardShadow,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.view_week_rounded, size: 48, color: colors.primary),
+          const SizedBox(height: AppSpacing.lg),
+          Text('You spend the most on', style: AppTextStyles.titleMd(color: colors.onSurface), textAlign: TextAlign.center),
+          Text('${topDowName}s', style: AppTextStyles.headlineLg(color: colors.primary), textAlign: TextAlign.center),
+          const SizedBox(height: AppSpacing.xl),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: List.generate(7, (index) {
+              final val = dowTotals[index];
+              final intensity = maxDow == 0 ? 0.0 : (val / maxDow);
+              // Mon=0, Sun=6
+              final dayInitial = ['M','T','W','T','F','S','S'][index];
+              return Column(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: 0.1 + (0.9 * intensity)),
+                      borderRadius: AppRadius.smAll,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(dayInitial, style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
+                ],
+              );
+            }),
+          )
+        ],
+      ),
+    ));
+
+    // Card 8: Ledger
+    if (ledgerEntries.isNotEmpty) {
+      cards.add(Container(
+        padding: const EdgeInsets.all(AppSpacing.xxl),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: AppRadius.lgAll,
+          boxShadow: AppTheme.cardShadow,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.handshake_rounded, size: 48, color: colors.secondary),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Ledger Activity', style: AppTextStyles.titleMd(color: colors.onSurface), textAlign: TextAlign.center),
+            const SizedBox(height: AppSpacing.xl),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                Column(
+                  children: [
+                    Text('You Lent', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
+                    _AnimatedCountText(
+                      value: totalLent,
+                      format: (v) => fmt.format(v),
+                      style: AppTextStyles.headlineLgMobile(color: colors.secondaryContainer),
+                    ),
+                  ],
+                ),
+                Column(
+                  children: [
+                    Text('You Borrowed', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
+                    _AnimatedCountText(
+                      value: totalBorrowed,
+                      format: (v) => fmt.format(v),
+                      style: AppTextStyles.headlineLgMobile(color: colors.tertiaryContainer),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: netLedger >= 0 ? colors.secondaryContainer.withValues(alpha:0.2) : colors.tertiaryContainer.withValues(alpha:0.2),
+                borderRadius: AppRadius.pill,
+              ),
+              child: Text(
+                netLedger >= 0 ? 'Net: +${fmt.format(netLedger)}' : 'Net: -${fmt.format(netLedger.abs())}',
+                style: AppTextStyles.titleMd(color: netLedger >= 0 ? colors.secondaryContainer : colors.tertiaryContainer),
+              ),
+            )
+          ],
+        ),
+      ));
+    }
+
+    // Card 9: Shareable Summary
+    cards.add(Screenshot(
+      controller: _screenshotController,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.xxl),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHigh,
+          borderRadius: AppRadius.lgAll,
+          boxShadow: AppTheme.indigoGlowShadow,
+          border: Border.all(color: colors.primary.withValues(alpha: 0.3), width: 2),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.auto_awesome_rounded, color: colors.primary, size: 28),
+                const SizedBox(width: AppSpacing.sm),
+                Text('Artha Review', style: AppTextStyles.headlineLgMobile(color: colors.primary)),
+              ],
+            ),
+            Text(widget.year.toString(), style: AppTextStyles.displayLg(color: colors.onSurface).copyWith(fontSize: 48, fontWeight: FontWeight.bold)),
+            const SizedBox(height: AppSpacing.xl),
+            
+            _SummaryRow(label: 'Total Spent', value: fmt.format(totalSpent), color: colors.onSurface),
+            const SizedBox(height: AppSpacing.md),
+            _SummaryRow(label: 'Top Category', value: topCategory.name, color: topCategory.color),
+            const SizedBox(height: AppSpacing.md),
+            _SummaryRow(label: 'Biggest Expense', value: fmt.format(biggestExpense.amount), color: colors.error),
+            const SizedBox(height: AppSpacing.md),
+            if (yoy != null)
+              _SummaryRow(label: 'Vs Last Year', value: '${yoy > 0 ? '+' : '-'}${yoy.abs().toStringAsFixed(1)}%', color: yoy > 0 ? colors.error : colors.primary),
+            
+            const SizedBox(height: AppSpacing.xxl),
+            FilledButton.icon(
+              onPressed: _isSharing ? null : _share,
+              icon: _isSharing ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimaryContainer)) : const Icon(Icons.ios_share_rounded),
+              label: const Text('Share Summary'),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.primaryContainer,
+                foregroundColor: colors.onPrimaryContainer,
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ));
+
+    return cards;
+  }
 }
 
-class _StatBox extends StatelessWidget {
-  final String label;
+class _NarrativeCard extends StatelessWidget {
   final IconData icon;
-  final Color color;
-  final String value;
-  final String subValue;
+  final Color iconColor;
+  final String title;
+  final double? highlightValue;
+  final String? highlightText;
+  final String Function(double)? formatHighlight;
+  final String subtitle;
 
-  const _StatBox({
-    required this.label,
+  const _NarrativeCard({
     required this.icon,
-    required this.color,
-    required this.value,
-    required this.subValue,
+    required this.iconColor,
+    required this.title,
+    this.highlightValue,
+    this.highlightText,
+    this.formatHighlight,
+    required this.subtitle,
   });
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.xxl),
       decoration: BoxDecoration(
-        color: context.appColors.surfaceContainerLowest,
+        color: colors.surfaceContainerHigh,
         borderRadius: AppRadius.lgAll,
-        border: Border.all(color: context.appColors.outlineVariant),
+        boxShadow: AppTheme.cardShadow,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Icon(icon, color: color, size: 16),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(label, style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant), overflow: TextOverflow.ellipsis),
-              ),
-            ],
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: iconColor.withValues(alpha: 0.15),
+            ),
+            child: Icon(icon, size: 48, color: iconColor),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(value, style: AppTextStyles.titleMd(color: context.appColors.onSurface), overflow: TextOverflow.ellipsis),
-          Text(subValue, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant), overflow: TextOverflow.ellipsis),
+          const SizedBox(height: AppSpacing.xl),
+          Text(
+            title,
+            style: AppTextStyles.headlineLgMobile(color: colors.onSurface),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (highlightValue != null)
+            _AnimatedCountText(
+              value: highlightValue!,
+              format: formatHighlight!,
+              style: AppTextStyles.displayLg(color: iconColor).copyWith(fontSize: 48),
+            )
+          else if (highlightText != null)
+            Text(
+              highlightText!,
+              style: AppTextStyles.displayLg(color: iconColor).copyWith(fontSize: 48),
+              textAlign: TextAlign.center,
+            ),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            subtitle,
+            style: AppTextStyles.titleMd(color: colors.onSurfaceVariant),
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
   }
 }
+
+class _AnimatedCountText extends StatelessWidget {
+  final double value;
+  final String Function(double) format;
+  final TextStyle style;
+
+  const _AnimatedCountText({
+    required this.value,
+    required this.format,
+    required this.style,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: value),
+      duration: const Duration(seconds: 1),
+      curve: Curves.easeOutQuart,
+      builder: (context, val, child) {
+        return Text(
+          format(val),
+          style: style,
+          textAlign: TextAlign.center,
+        );
+      },
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _SummaryRow({required this.label, required this.value, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: AppTextStyles.titleMd(color: colors.onSurfaceVariant)),
+        Text(value, style: AppTextStyles.headlineLgMobile(color: color)),
+      ],
+    );
+  }
+}
+
