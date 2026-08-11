@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
 
@@ -144,7 +146,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
               decoration: const InputDecoration(labelText: 'Category'),
               items: [
                 const DropdownMenuItem(value: null, child: Text('Overall (All Categories)')),
-                ...AppCategories.all.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
+                ...ref.watch(categoryProvider).map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
               ],
               onChanged: (v) => setState(() => _selectedCategoryId = v),
             ),

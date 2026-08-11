@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../expenses/screens/add_expense_screen.dart';
@@ -42,7 +44,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   bool _matchesFilter(Expense e) {
     // 1. Search Query
     if (_searchQuery.isNotEmpty) {
-      final catName = AppCategories.byId(e.categoryId).name.toLowerCase();
+      final catName = ref.watch(categoryProvider.notifier).byId(e.categoryId).name.toLowerCase();
       final note = (e.note ?? '').toLowerCase();
       final amountStr = e.amount.toString();
       if (!catName.contains(_searchQuery) &&
@@ -196,7 +198,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: AppCategories.all.map((c) {
+                    children: ref.watch(categoryProvider).map((c) {
                       final isSelected = _selectedCategories.contains(c.id);
                       return Padding(
                         padding: const EdgeInsets.only(right: AppSpacing.sm),
@@ -572,6 +574,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (_) => DraggableScrollableSheet(
         initialChildSize: 0.92,
@@ -586,7 +589,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cat = AppCategories.byId(expense.categoryId);
+    final cat = ref.watch(categoryProvider.notifier).byId(expense.categoryId);
     final fmt = NumberFormat.currency(symbol: '\$');
     final dateLabel = DateFormat('MMM d').format(expense.date);
 

@@ -1,4 +1,4 @@
-package com.artha.artha
+package com.artha.app
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 

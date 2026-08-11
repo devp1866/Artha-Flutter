@@ -12,6 +12,7 @@ import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../tags/models/tag.dart';
 import '../../tags/providers/tag_provider.dart';
+import '../../categories/providers/category_provider.dart';
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
   /// If non-null, we're editing an existing expense.
@@ -45,12 +46,12 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       _selectedDate = widget.existing!.date;
       _selectedTags.addAll(widget.existing!.tags);
       // If editing a custom category, pre-fill the custom field
-      if (AppCategories.all.every((c) => c.id != _selectedCategoryId)) {
+      if (ref.read(categoryProvider).every((c) => c.id != _selectedCategoryId)) {
         _customCategoryCtrl.text = _selectedCategoryId;
         _selectedCategoryId = 'other'; // show Other button selected
       }
     } else {
-      _selectedCategoryId = AppCategories.all.first.id;
+      _selectedCategoryId = ref.read(categoryProvider).first.id;
       _selectedDate = DateTime.now();
     }
     
@@ -750,7 +751,7 @@ class _AmountSection extends StatelessWidget {
 // Category grid
 // =============================================================================
 
-class _CategoryGrid extends StatelessWidget {
+class _CategoryGrid extends ConsumerWidget {
   final String selected;
   final bool isAutoSuggested;
   final ValueChanged<String> onSelect;
@@ -762,7 +763,9 @@ class _CategoryGrid extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final categories = ref.watch(categoryProvider);
+    
     return Container(
       decoration: BoxDecoration(
         color: context.appColors.surfaceContainer,
@@ -807,9 +810,9 @@ class _CategoryGrid extends StatelessWidget {
               crossAxisSpacing: AppSpacing.sm,
               childAspectRatio: 0.85,
             ),
-            itemCount: AppCategories.all.length,
+            itemCount: categories.length,
             itemBuilder: (context, i) {
-              final cat = AppCategories.all[i];
+              final cat = categories[i];
               final isSelected = cat.id == selected;
               return _CategoryButton(
                 cat: cat,

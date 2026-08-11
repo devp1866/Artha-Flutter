@@ -8,6 +8,7 @@ import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../ledger/models/ledger_entry.dart';
@@ -159,7 +160,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       catTotals[e.categoryId] = (catTotals[e.categoryId] ?? 0) + e.amount;
     }
     final topCatEntry = catTotals.entries.reduce((a, b) => a.value > b.value ? a : b);
-    final topCategory = AppCategories.byId(topCatEntry.key);
+    final topCategory = ref.read(categoryProvider.notifier).byId(topCatEntry.key);
     final topCatPct = (topCatEntry.value / totalSpent) * 100;
 
     // Biggest Expense
@@ -186,7 +187,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
     if (monthlyCatTotals[busiestMonthIdx].isNotEmpty) {
       final dom = monthlyCatTotals[busiestMonthIdx].entries.reduce((a, b) => a.value > b.value ? a : b);
       if (dom.value > maxMonthVal * 0.4) {
-        dominantCatStr = 'driven heavily by ${AppCategories.byId(dom.key).name}';
+        dominantCatStr = 'driven heavily by ${ref.read(categoryProvider.notifier).byId(dom.key).name}';
       }
     }
 
@@ -221,7 +222,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
         final cov = stdDev / mean; // Coefficient of Variation
         if (cov < minCov) {
           minCov = cov;
-          mostConsistent = AppCategories.byId(catId).name;
+          mostConsistent = ref.read(categoryProvider.notifier).byId(catId).name;
         }
       }
 
@@ -229,11 +230,11 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       final amounts = thisYear.where((e) => e.categoryId == catId).map((e) => e.amount).toSet();
       if (amounts.length > maxUnique) {
         maxUnique = amounts.length;
-        mostSpontaneous = AppCategories.byId(catId).name;
+        mostSpontaneous = ref.read(categoryProvider.notifier).byId(catId).name;
       }
     });
     if (mostConsistent == 'Unknown' && catTotals.isNotEmpty) {
-      mostConsistent = AppCategories.byId(catTotals.keys.first).name; // fallback
+      mostConsistent = ref.read(categoryProvider.notifier).byId(catTotals.keys.first).name; // fallback
     }
 
     // Ledger Summary
@@ -288,7 +289,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       title: 'Your single biggest expense',
       highlightValue: biggestExpense.amount,
       formatHighlight: (v) => fmt.format(v),
-      subtitle: 'On ${DateFormat('MMMM d').format(biggestExpense.date)} for ${AppCategories.byId(biggestExpense.categoryId).name}.\n${biggestExpense.note ?? ''}',
+      subtitle: 'On ${DateFormat('MMMM d').format(biggestExpense.date)} for ${ref.read(categoryProvider.notifier).byId(biggestExpense.categoryId).name}.\n${biggestExpense.note ?? ''}',
     ));
 
     // Card 4: Busiest Month
@@ -629,7 +630,14 @@ class _SummaryRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: AppTextStyles.titleMd(color: colors.onSurfaceVariant)),
-        Text(value, style: AppTextStyles.headlineLgMobile(color: color)),
+        const SizedBox(width: AppSpacing.md),
+        Flexible(
+          child: Text(
+            value, 
+            style: AppTextStyles.headlineLgMobile(color: color),
+            textAlign: TextAlign.end,
+          ),
+        ),
       ],
     );
   }

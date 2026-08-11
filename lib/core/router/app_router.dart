@@ -13,13 +13,15 @@ import '../../features/history/screens/history_screen.dart';
 import '../../features/subscriptions/screens/subscriptions_screen.dart';
 import '../../features/subscriptions/screens/add_subscription_screen.dart';
 import '../../features/subscriptions/models/subscription.dart';
-import '../../features/analytics/screens/analytics_screen.dart';
+import '../../features/insights/screens/insights_screen.dart';
 import '../../features/analytics/screens/year_in_review_screen.dart';
+import '../../features/categories/screens/categories_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
 import '../../features/settings/screens/add_budget_screen.dart';
 import '../../features/settings/screens/add_recurring_expense_screen.dart';
 import '../../features/settings/screens/recurring_expenses_screen.dart';
 import '../../features/settings/screens/manage_imports_screen.dart';
+import '../../features/categories/screens/categories_screen.dart';
 import '../../features/auth/screens/update_password_screen.dart';
 import '../../features/ledger/screens/ledger_shell.dart';
 import '../../features/ledger/screens/add_entry_screen.dart';
@@ -45,6 +47,7 @@ abstract final class AppRoutes {
   static const String addBudget = '/settings/add-budget';
   static const String recurringExpenses = '/settings/recurring-expenses';
   static const String addRecurringExpense = '/settings/add-recurring-expense';
+  static const String categories = '/settings/categories';
   static const String updatePassword = '/update-password';
   // Ledger sub-app routes
   static const String ledger = '/ledger';
@@ -175,6 +178,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AddRecurringExpenseScreen(),
       ),
 
+      GoRoute(
+        path: AppRoutes.categories,
+        name: 'categories',
+        builder: (context, state) => const CategoriesScreen(),
+      ),
+      
       // Main shell (bottom nav)
       ShellRoute(
         builder: (context, state, child) => MainShell(child: child),
@@ -187,7 +196,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.analytics,
             name: 'analytics',
-            builder: (context, state) => const AnalyticsScreen(),
+            builder: (context, state) => const InsightsScreen(),
           ),
           GoRoute(
             path: AppRoutes.history,

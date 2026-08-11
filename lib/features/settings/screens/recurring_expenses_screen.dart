@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../models/recurring_expense.dart';
 import '../providers/recurring_expense_provider.dart';
@@ -99,7 +101,7 @@ class _RecurringExpenseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fmt = NumberFormat.currency(symbol: '\$');
-    final cat = expense.categoryId != null ? AppCategories.byId(expense.categoryId!) : null;
+    final cat = expense.categoryId != null ? ref.watch(categoryProvider.notifier).byId(expense.categoryId!) : null;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),

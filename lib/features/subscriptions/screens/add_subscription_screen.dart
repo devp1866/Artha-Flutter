@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../../core/services/recurring_processor_service.dart';
 import '../providers/subscription_provider.dart';
 import '../models/subscription.dart';
@@ -184,7 +186,7 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
                   Wrap(
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.sm,
-                    children: AppCategories.all.map((c) {
+                    children: ref.watch(categoryProvider).map((c) {
                       final selected = _selectedCategoryId == c.id;
                       return ChoiceChip(
                         label: Text(c.name),

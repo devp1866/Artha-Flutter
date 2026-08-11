@@ -11,6 +11,9 @@ import '../../features/expenses/models/expense.dart';
 import '../../features/expenses/providers/expense_provider.dart';
 import '../../features/settings/models/import_job.dart';
 import '../../features/settings/providers/import_job_provider.dart';
+import '../../core/categories/app_categories.dart';
+import '../../features/categories/providers/category_provider.dart';
+import '../../features/categories/providers/category_provider.dart';
 import '../supabase/supabase_provider.dart';
 
 class ExcelImportService {
@@ -18,7 +21,7 @@ class ExcelImportService {
   ExcelImportService(this._ref);
 
   /// Picks an Excel/CSV file (or multiple CSVs) and returns a preview of the first few parsed expenses and the total row count
-  Future<({String fileName, int totalRows, List<Expense> preview, List<String> filePaths, bool isCsv})?> pickAndPreview() async {
+  Future<({String fileName, int totalRows, List<Expense> preview, List<PlatformFile> files, bool isCsv})?> pickAndPreview() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['xlsx', 'xls', 'csv'],
@@ -40,7 +43,7 @@ class ExcelImportService {
 
     int totalRows = 0;
     final List<Expense> preview = [];
-    final filePaths = result.files.map((f) => f.path!).toList();
+    final files = result.files;
     final fileName = result.files.length == 1 ? result.files.first.name : '${result.files.length} CSV Files';
 
     if (isCsv) {
@@ -125,7 +128,7 @@ class ExcelImportService {
       fileName: fileName,
       totalRows: totalRows,
       preview: preview,
-      filePaths: filePaths,
+      files: files,
       isCsv: isCsv,
     );
   }
@@ -133,7 +136,7 @@ class ExcelImportService {
   /// Performs the actual import
   Future<void> runImport({
     required String fileName,
-    required List<String> filePaths,
+    required List<PlatformFile> files,
     required bool isCsv,
     required Function(double progress) onProgress,
   }) async {
@@ -144,8 +147,8 @@ class ExcelImportService {
     final jobId = const Uuid().v4();
 
     if (isCsv) {
-      for (final path in filePaths) {
-        final bytes = await File(path).readAsBytes();
+      for (final file in files) {
+        final bytes = await File(file.path!).readAsBytes();
         final csvString = utf8.decode(bytes);
         final fields = csv.decode(csvString);
         
@@ -176,7 +179,7 @@ class ExcelImportService {
           allExpenses.add(Expense(
             id: '',
             userId: userId,
-            categoryId: categoryStr.trim(),
+            categoryId: _parseCategory(categoryStr),
             amount: amount,
             date: date,
             importJobId: jobId,
@@ -186,7 +189,7 @@ class ExcelImportService {
         }
       }
     } else {
-      final bytes = await File(filePaths.first).readAsBytes();
+      final bytes = await File(files.first.path!).readAsBytes();
       final excel = Excel.decodeBytes(bytes);
       for (final table in excel.tables.keys) {
         final sheet = excel.tables[table]!;
@@ -217,7 +220,7 @@ class ExcelImportService {
             allExpenses.add(Expense(
               id: '',
               userId: userId,
-              categoryId: categoryStr.trim(),
+              categoryId: _parseCategory(categoryStr),
               amount: amount,
               date: date,
               importJobId: jobId,
@@ -277,7 +280,20 @@ class ExcelImportService {
       createdAt: DateTime.now(),
     );
   }
+
+  String _parseCategory(String raw) {
+    final search = raw.trim().toLowerCase();
+    if (search.isEmpty) return 'other';
+    for (final cat in _ref.read(categoryProvider)) {
+      if (cat.id.toLowerCase() == search || cat.name.toLowerCase() == search) {
+        return cat.id;
+      }
+    }
+    // Return original raw string trimmed for custom categories to stay custom
+    return raw.trim();
+  }
 }
+
 
 final excelImportServiceProvider = Provider<ExcelImportService>((ref) {
   return ExcelImportService(ref);

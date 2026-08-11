@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../categories/providers/category_provider.dart';
 
 import '../../../core/services/recurring_processor_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
@@ -149,7 +151,7 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
               decoration: const InputDecoration(labelText: 'Category (Optional)'),
               items: [
                 const DropdownMenuItem(value: null, child: Text('None')),
-                ...AppCategories.all.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
+                ...ref.watch(categoryProvider).map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
               ],
               onChanged: (v) => setState(() => _selectedCategoryId = v),
             ),

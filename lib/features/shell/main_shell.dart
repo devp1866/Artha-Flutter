@@ -25,12 +25,6 @@ class _MainShellState extends ConsumerState<MainShell> {
       activeIcon: Icons.home_rounded,
     ),
     _TabItem(
-      route: AppRoutes.settings,
-      label: 'Settings',
-      icon: Icons.settings_outlined,
-      activeIcon: Icons.settings_rounded,
-    ),
-    _TabItem(
       route: AppRoutes.analytics,
       label: 'Insights',
       icon: Icons.query_stats_outlined,
@@ -41,6 +35,12 @@ class _MainShellState extends ConsumerState<MainShell> {
       label: 'History',
       icon: Icons.account_balance_wallet_outlined,
       activeIcon: Icons.account_balance_wallet_rounded,
+    ),
+    _TabItem(
+      route: AppRoutes.settings,
+      label: 'Settings',
+      icon: Icons.settings_outlined,
+      activeIcon: Icons.settings_rounded,
     ),
   ];
 

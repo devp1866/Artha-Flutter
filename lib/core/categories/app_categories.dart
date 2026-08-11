@@ -79,12 +79,13 @@ abstract final class AppCategories {
   ];
 
   static AppCategory byId(String id) {
-    final match = all.firstWhere((c) => c.id == id, orElse: () => _custom(id));
+    final search = id.trim().toLowerCase();
+    final match = all.firstWhere((c) => c.id.toLowerCase() == search || c.name.toLowerCase() == search, orElse: () => customFallback(id));
     return match;
   }
 
   /// Builds an ad-hoc category for custom user-defined labels.
-  static AppCategory _custom(String label) => AppCategory(
+  static AppCategory customFallback(String label) => AppCategory(
         id: label,
         name: label.isEmpty ? 'Other' : label,
         icon: Icons.category_rounded,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:file_picker/file_picker.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/excel_import_service.dart';
@@ -31,16 +32,19 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
 
       // Show preview dialog
       if (!mounted) return;
-      final confirm = await showDialog<bool>(
+      final confirmFiles = await showDialog<List<PlatformFile>>(
         context: context,
         builder: (ctx) => _PreviewDialog(
           fileName: result.fileName,
           totalRows: result.totalRows,
           preview: result.preview,
+          files: result.files,
         ),
       );
 
-      if (confirm != true) return;
+      if (confirmFiles == null || confirmFiles.isEmpty) return;
+
+      final updatedFileName = confirmFiles.length == 1 ? confirmFiles.first.name : '${confirmFiles.length} CSV Files';
 
       setState(() {
         _isImporting = true;
@@ -49,8 +53,8 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
       });
 
       await service.runImport(
-        fileName: result.fileName,
-        filePaths: result.filePaths,
+        fileName: updatedFileName,
+        files: confirmFiles,
         isCsv: result.isCsv,
         onProgress: (prog) {
           if (mounted) setState(() => _progress = prog);
@@ -212,16 +216,37 @@ class _ImportJobTile extends StatelessWidget {
   }
 }
 
-class _PreviewDialog extends StatelessWidget {
+class _PreviewDialog extends StatefulWidget {
   final String fileName;
   final int totalRows;
   final List<Expense> preview;
+  final List<PlatformFile> files;
 
   const _PreviewDialog({
     required this.fileName,
     required this.totalRows,
     required this.preview,
+    required this.files,
   });
+
+  @override
+  State<_PreviewDialog> createState() => _PreviewDialogState();
+}
+
+class _PreviewDialogState extends State<_PreviewDialog> {
+  late List<PlatformFile> _selectedFiles;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedFiles = List.from(widget.files);
+  }
+
+  void _removeFile(PlatformFile file) {
+    setState(() {
+      _selectedFiles.remove(file);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -233,25 +258,45 @@ class _PreviewDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('File: $fileName', style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
-            Text('Found $totalRows valid rows.', style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
-            const SizedBox(height: AppSpacing.md),
-            Text('Preview:', style: AppTextStyles.titleMd(color: context.appColors.primary)),
-            const SizedBox(height: 8),
-            ...preview.map((e) => Padding(
-              padding: const EdgeInsets.only(bottom: 4.0),
-              child: Text(
-                '${DateFormat('dd/MM/yy').format(e.date)} - \$${e.amount} - ${e.categoryId}',
-                style: AppTextStyles.dataMono(color: context.appColors.onSurfaceVariant).copyWith(fontSize: 12),
-              ),
-            )),
+            if (_selectedFiles.length > 1) ...[
+              Text('Selected Files:', style: AppTextStyles.titleMd(color: context.appColors.primary)),
+              const SizedBox(height: 8),
+              ..._selectedFiles.map((f) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(f.name, style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
+                trailing: IconButton(
+                  icon: Icon(Icons.close_rounded, color: context.appColors.error),
+                  onPressed: () => _removeFile(f),
+                  visualDensity: VisualDensity.compact,
+                ),
+              )),
+              const SizedBox(height: AppSpacing.md),
+            ] else ...[
+              Text('File: ${_selectedFiles.isNotEmpty ? _selectedFiles.first.name : "None"}', style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
+              Text('Found ${widget.totalRows} valid rows.', style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            
+            if (_selectedFiles.isNotEmpty) ...[
+              Text('Preview (First 5):', style: AppTextStyles.titleMd(color: context.appColors.primary)),
+              const SizedBox(height: 8),
+              ...widget.preview.map((e) => Padding(
+                padding: const EdgeInsets.only(bottom: 4.0),
+                child: Text(
+                  '${DateFormat('dd/MM/yy').format(e.date)} - \$${e.amount} - ${e.categoryId}',
+                  style: AppTextStyles.dataMono(color: context.appColors.onSurfaceVariant).copyWith(fontSize: 12),
+                ),
+              )),
+            ] else
+              Text('No files selected.', style: AppTextStyles.bodySm(color: context.appColors.error)),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => context.pop(false), child: const Text('Cancel')),
+        TextButton(onPressed: () => context.pop<List<PlatformFile>>(), child: const Text('Cancel')),
         ElevatedButton(
-          onPressed: () => context.pop(true),
+          onPressed: _selectedFiles.isEmpty ? null : () => context.pop(_selectedFiles),
           style: ElevatedButton.styleFrom(backgroundColor: context.appColors.primaryContainer, foregroundColor: context.appColors.onPrimaryContainer),
           child: const Text('Start Import'),
         ),

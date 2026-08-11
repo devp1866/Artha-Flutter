@@ -165,6 +165,14 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.category_rounded, color: context.appColors.primary),
+                  title: Text('Categories', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
+                  onTap: () => context.push(AppRoutes.categories),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.repeat_rounded, color: context.appColors.primary),
                   title: Text('Recurring Expenses', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),

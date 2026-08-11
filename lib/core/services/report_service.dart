@@ -2,11 +2,14 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../features/expenses/models/expense.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../features/categories/providers/category_provider.dart';
+import '../../features/categories/providers/category_provider.dart';
 
 class ReportService {
-  static Future<void> generateAndPrintReport(List<Expense> expenses, String title) async {
+  static Future<void> generateAndPrintReport(List<Expense> expenses, String title, WidgetRef ref) async {
     final pdf = pw.Document();
 
     final totalSpent = expenses.fold(0.0, (s, e) => s + e.amount);
@@ -69,7 +72,7 @@ class ReportService {
                   ],
                 ),
                 ...sortedCats.map((e) {
-                  final cat = AppCategories.byId(e.key);
+                  final cat = ref.read(categoryProvider.notifier).byId(e.key);
                   return pw.TableRow(
                     children: [
                       pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text(cat.name)),
@@ -97,7 +100,7 @@ class ReportService {
                   ],
                 ),
                 ...expenses.map((e) {
-                  final cat = AppCategories.byId(e.categoryId);
+                  final cat = ref.read(categoryProvider.notifier).byId(e.categoryId);
                   return pw.TableRow(
                     children: [
                       pw.Padding(padding: const pw.EdgeInsets.all(8), child: pw.Text(DateFormat('MMM d, yyyy').format(e.date))),

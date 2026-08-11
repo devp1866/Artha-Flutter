@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/month_year_picker.dart';
 import '../../expenses/models/expense.dart';
@@ -63,17 +64,6 @@ class HomeScreen extends ConsumerWidget {
         data: (expenses) => expenses.isEmpty
             ? _EmptyState(onAdd: () => context.push(AppRoutes.addExpense))
             : _HomeContent(expenses: expenses, onAdd: () => context.push(AppRoutes.addExpense)),
-      ),
-      floatingActionButton: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: AppTheme.indigoGlowShadow,
-        ),
-        child: FloatingActionButton(
-          heroTag: 'home_fab',
-          onPressed: () => context.push(AppRoutes.addExpense),
-          child: const Icon(Icons.add_rounded, size: 28),
-        ),
       ),
     );
   }
@@ -139,7 +129,7 @@ class _HomeContent extends StatelessWidget {
                   final entry = topCategories[i];
                   return _CategoryChip(
                     categoryId: entry.key,
-                    total: entry.value,
+                    amount: entry.value,
                   );
                 },
               ),
@@ -369,15 +359,15 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
 // Category chip (horizontal scroll card)
 // =============================================================================
 
-class _CategoryChip extends StatelessWidget {
+class _CategoryChip extends ConsumerWidget {
   final String categoryId;
-  final double total;
+  final double amount;
 
-  const _CategoryChip({required this.categoryId, required this.total});
+  const _CategoryChip({required this.categoryId, required this.amount});
 
   @override
-  Widget build(BuildContext context) {
-    final cat = AppCategories.byId(categoryId);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cat = ref.watch(categoryProvider.notifier).byId(categoryId);
     final fmt = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
 
     return Container(
@@ -409,7 +399,7 @@ class _CategoryChip extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            fmt.format(total),
+            fmt.format(amount),
             style: AppTextStyles.titleMd(color: context.appColors.onSurface),
           ),
         ],
@@ -446,17 +436,19 @@ class _DateHeader extends StatelessWidget {
 // Transaction tile
 // =============================================================================
 
-class _TransactionTile extends StatelessWidget {
+class _TransactionTile extends ConsumerWidget {
   final Expense expense;
-  const _TransactionTile({required this.expense});
+  final VoidCallback? onTap;
+
+  const _TransactionTile({required this.expense, this.onTap});
 
   @override
-  Widget build(BuildContext context) {
-    final cat = AppCategories.byId(expense.categoryId);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cat = ref.watch(categoryProvider.notifier).byId(expense.categoryId);
     final fmt = NumberFormat.currency(symbol: '\$');
 
     return InkWell(
-      onTap: () {},
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,

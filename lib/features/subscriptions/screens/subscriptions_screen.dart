@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../providers/subscription_provider.dart';
 import '../models/subscription.dart';
@@ -105,7 +107,7 @@ class _SubscriptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cat = AppCategories.byId(subscription.categoryId);
+    final cat = ref.watch(categoryProvider.notifier).byId(subscription.categoryId);
     final fmt = NumberFormat.currency(symbol: '\$');
     
     final daysUntil = subscription.nextRenewalDate.difference(DateTime.now()).inDays;
