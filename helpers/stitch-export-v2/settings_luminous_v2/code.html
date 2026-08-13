@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Settings - Luminous Finance</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "tertiary-fixed": "#e9ddff",
+                      "on-tertiary-fixed": "#210f48",
+                      "surface-container-highest": "#35343e",
+                      "primary-fixed": "#e3dfff",
+                      "surface-container-high": "#2a2933",
+                      "outline": "#928f9a",
+                      "on-primary-fixed": "#161349",
+                      "on-secondary-fixed": "#00201d",
+                      "on-secondary": "#003732",
+                      "surface-bright": "#393842",
+                      "glass-stroke": "rgba(255, 255, 255, 0.12)",
+                      "primary-fixed-dim": "#c3c0ff",
+                      "secondary-fixed": "#89f5e7",
+                      "secondary": "#6bd8cb",
+                      "surface-container": "#1f1f28",
+                      "surface-tint": "#c3c0ff",
+                      "on-background": "#e5e0ee",
+                      "on-secondary-container": "#00302b",
+                      "on-tertiary": "#37265e",
+                      "surface-container-low": "#1c1a24",
+                      "inverse-on-surface": "#312f39",
+                      "tertiary": "#e9ddff",
+                      "error": "#ffb4ab",
+                      "primary": "#e2dfff",
+                      "primary-container": "#c3c0ff",
+                      "secondary-container": "#29a195",
+                      "inverse-primary": "#5a5890",
+                      "on-error-container": "#ffdad6",
+                      "surface": "#13121b",
+                      "tertiary-fixed-dim": "#d0bcff",
+                      "inverse-surface": "#e5e0ee",
+                      "surface-variant": "#35343e",
+                      "on-tertiary-fixed-variant": "#4d3d76",
+                      "on-tertiary-container": "#594983",
+                      "on-secondary-fixed-variant": "#005049",
+                      "background": "#13121b",
+                      "tertiary-container": "#d0bcff",
+                      "outline-variant": "#47464f",
+                      "on-error": "#690005",
+                      "on-surface-variant": "#c8c5d0",
+                      "on-surface": "#e5e0ee",
+                      "surface-container-lowest": "#0e0d16",
+                      "surface-dim": "#13121b",
+                      "secondary-fixed-dim": "#6bd8cb",
+                      "ledger-green": "#29a195",
+                      "on-primary": "#2c2a5e",
+                      "error-container": "#93000a",
+                      "on-primary-container": "#4e4c83",
+                      "on-primary-fixed-variant": "#434176"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "hero-gap": "48px",
+                      "unit": "8px",
+                      "card-padding": "24px",
+                      "gutter-desktop": "32px",
+                      "gutter-mobile": "16px"
+              },
+              "fontFamily": {
+                      "label-caps": [
+                              "Inter"
+                      ],
+                      "display-hero-mobile": [
+                              "Inter"
+                      ],
+                      "data-mono": [
+                              "JetBrains Mono"
+                      ],
+                      "body-lg": [
+                              "Inter"
+                      ],
+                      "headline-lg": [
+                              "Inter"
+                      ],
+                      "display-hero": [
+                              "Inter"
+                      ]
+              },
+              "fontSize": {
+                      "label-caps": [
+                              "12px",
+                              {
+                                      "lineHeight": "16px",
+                                      "letterSpacing": "0.06em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "display-hero-mobile": [
+                              "40px",
+                              {
+                                      "lineHeight": "48px",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "data-mono": [
+                              "14px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "body-lg": [
+                              "16px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "40px",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "display-hero": [
+                              "56px",
+                              {
+                                      "lineHeight": "64px",
+                                      "letterSpacing": "-0.03em",
+                                      "fontWeight": "700"
+                              }
+                      ]
+              }
+            },
+          },
+        }
+      </script>
+<style>
+        .glass-panel {
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+        }
+      </style>
+</head>
+<body class="bg-background text-on-surface antialiased flex flex-col min-h-screen">
+<!-- TopAppBar -->
+<header class="bg-surface/80 dark:bg-surface/80 backdrop-blur-xl fixed top-0 w-full z-50 border-b border-glass-stroke shadow-sm flex items-center justify-between px-gutter-mobile h-16 md:hidden">
+<div class="flex items-center gap-4">
+<div class="w-8 h-8 rounded-full overflow-hidden border border-outline/30">
+<img alt="User profile photo" class="w-full h-full object-cover" data-alt="A macro shot of a sleek, abstract metallic sphere glowing with a soft, bioluminescent indigo light against a dark obsidian background, conveying a sense of premium futuristic technology." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAXQNQ9OqIeVdrESwBwmEwzhi49qCiMFtuRnCUfQbfZwqCI4sT1IRp0aGT_8Og9dOSz-ot5_E3ZLF031WQDPvapNjo2B9XyE7sDcx2gvayIJmwS37uPMPuoSlVk-oxzp4Wqabe9Tz9mM1kzJOuVutbdHYO-qIPnot-9XvgizYPy_YCCMbx5gaFpCaLx5kY3zlM2ezrKqQOa1bik63MbVaf7Sm3GnWhsEZEsmS-AT4M813j42su1DEDX"/>
+</div>
+<span class="font-headline-lg-mobile text-headline-lg-mobile tracking-tighter text-primary dark:text-primary">Luminous Finance</span>
+</div>
+<button aria-label="notifications" class="text-primary dark:text-primary hover:opacity-80 transition-opacity active:scale-95 duration-200">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+</header>
+<!-- Top Nav Desktop (Hidden on mobile) -->
+<header class="hidden md:flex bg-surface/80 dark:bg-surface/80 backdrop-blur-xl fixed top-0 w-full z-50 border-b border-glass-stroke shadow-sm items-center justify-between px-gutter-desktop h-20">
+<div class="flex items-center gap-6">
+<span class="font-display-hero-mobile text-display-hero-mobile tracking-tighter text-primary dark:text-primary">Luminous Finance</span>
+</div>
+<nav class="flex gap-8">
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary transition-colors" href="#">Vault</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary transition-colors" href="#">Trends</a>
+<a class="font-label-caps text-label-caps text-on-surface-variant hover:text-primary transition-colors" href="#">Markets</a>
+<a class="font-label-caps text-label-caps text-primary hover:opacity-80 transition-opacity" href="#">Account</a>
+</nav>
+<div class="flex items-center gap-4">
+<button aria-label="notifications" class="text-primary dark:text-primary hover:opacity-80 transition-opacity active:scale-95 duration-200">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+<div class="w-10 h-10 rounded-full overflow-hidden border border-outline/30">
+<img alt="User profile photo" class="w-full h-full object-cover" data-alt="A portrait of a confident young professional bathed in soft, cool studio lighting, looking directly at the camera, conveying trust and modern financial acumen." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBquxwzv5RgKdeyDCjrHX3hqgXvOMw7ahgfRvqVUgMEAqaEysu4LqTe_J_lqLdjr3hjrCyqdfFjh_wJocaItuYeALN9PGG3aEy25RYG5PldxgEGsQU7j321xg59H2urqLwwLuUO5BFBi2sp5ADFmVeg6eVe73nfrUfshENtUN2CoapT4QDUMoYfXunrnWn1D-13zys3LdpbQkZZCaZJQDAA8EZCtV6r_T9uULKPTWc5KvC_k7QpUsD6"/>
+</div>
+</div>
+</header>
+<main class="flex-1 w-full max-w-[1200px] mx-auto px-gutter-mobile md:px-gutter-desktop pt-[100px] md:pt-[120px] pb-[120px]">
+<!-- Profile Header -->
+<section class="flex flex-col items-center mb-hero-gap text-center">
+<div class="w-24 h-24 rounded-full overflow-hidden border-2 border-primary-container p-1 mb-4 shadow-[0_0_40px_rgba(195,192,255,0.1)] relative group">
+<div class="w-full h-full rounded-full overflow-hidden">
+<img alt="Alex Luminous" class="w-full h-full object-cover" data-alt="A high fashion editorial portrait of a person with glowing skin in a futuristic dark room, illuminated by neon indigo and teal streaks of light, looking focused and calm." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAAEuvCzSuo_3BYJsxga5obw4tQs4NoyjSac2nWHzME_Zemb5r8sSsCi266pZGGeokaO-WAsN7XF_mQcvTWgbLZuYwurvy6oZMyHDDzXQVbEeroeePn3__7q6mzcUeWUT9teU6uIy4XtsIS5nZoMs-eVT17U091o69efudmTSW3QIpPmClh54qZ1p_BqS1xdeaOprFE1rfG44fPCWHrQ5ExsZ9GJlGeGnaPPwZdaqSLgfl62oic2hlY"/>
+</div>
+<div class="absolute inset-0 bg-surface/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity cursor-pointer rounded-full backdrop-blur-sm">
+<span class="material-symbols-outlined text-primary">edit</span>
+</div>
+</div>
+<h1 class="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-on-surface mb-2">Alex Luminous</h1>
+<div class="flex items-center gap-2 bg-tertiary-fixed/10 px-4 py-1.5 rounded-full border border-tertiary-fixed/20">
+<span class="material-symbols-outlined text-tertiary-fixed text-[18px]" data-weight="fill">verified</span>
+<span class="font-label-caps text-label-caps text-tertiary-fixed">Premium Member</span>
+</div>
+</section>
+<div class="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8">
+<!-- Account Section -->
+<div class="md:col-span-8 md:col-start-3 flex flex-col gap-4">
+<h2 class="font-label-caps text-label-caps text-on-surface-variant ml-2">ACCOUNT</h2>
+<div class="bg-surface-container rounded-xl border border-outline/10 p-2 overflow-hidden shadow-sm">
+<button class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-primary-container/20 flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined">person</span>
+</div>
+<div class="flex flex-col items-start">
+<span class="font-body-lg text-body-lg text-on-surface">Personal Info</span>
+<span class="font-data-mono text-data-mono text-on-surface-variant text-[12px]">alex@luminous.com</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</button>
+<div class="h-px bg-outline/10 mx-4"></div>
+<button class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-primary-container/20 flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined">shield_lock</span>
+</div>
+<div class="flex flex-col items-start">
+<span class="font-body-lg text-body-lg text-on-surface">Security</span>
+<span class="font-data-mono text-data-mono text-on-surface-variant text-[12px]">2FA Enabled</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</button>
+<div class="h-px bg-outline/10 mx-4"></div>
+<button class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-primary-container/20 flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined">notifications_active</span>
+</div>
+<span class="font-body-lg text-body-lg text-on-surface">Notifications</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Preferences Section -->
+<div class="md:col-span-8 md:col-start-3 flex flex-col gap-4 mt-4">
+<h2 class="font-label-caps text-label-caps text-on-surface-variant ml-2">PREFERENCES</h2>
+<div class="bg-surface-container rounded-xl border border-outline/10 p-2 overflow-hidden shadow-sm">
+<button class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-secondary-container/20 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined">currency_exchange</span>
+</div>
+<span class="font-body-lg text-body-lg text-on-surface">Currency</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-data-mono text-data-mono text-on-surface-variant">USD ($)</span>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</div>
+</button>
+<div class="h-px bg-outline/10 mx-4"></div>
+<button class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-secondary-container/20 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined">language</span>
+</div>
+<span class="font-body-lg text-body-lg text-on-surface">Language</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-data-mono text-data-mono text-on-surface-variant">English</span>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</div>
+</button>
+<div class="h-px bg-outline/10 mx-4"></div>
+<div class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-secondary-container/20 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined">dark_mode</span>
+</div>
+<span class="font-body-lg text-body-lg text-on-surface">Dark Mode</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox" value=""/>
+<div class="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-on-primary after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container"></div>
+</label>
+</div>
+</div>
+</div>
+<!-- Support Section -->
+<div class="md:col-span-8 md:col-start-3 flex flex-col gap-4 mt-4">
+<h2 class="font-label-caps text-label-caps text-on-surface-variant ml-2">SUPPORT</h2>
+<div class="bg-surface-container rounded-xl border border-outline/10 p-2 overflow-hidden shadow-sm">
+<button class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-tertiary-container/20 flex items-center justify-center text-tertiary-fixed-dim">
+<span class="material-symbols-outlined">help</span>
+</div>
+<span class="font-body-lg text-body-lg text-on-surface">Help Center</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</button>
+<div class="h-px bg-outline/10 mx-4"></div>
+<button class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-tertiary-container/20 flex items-center justify-center text-tertiary-fixed-dim">
+<span class="material-symbols-outlined">info</span>
+</div>
+<span class="font-body-lg text-body-lg text-on-surface">About</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</button>
+<div class="h-px bg-outline/10 mx-4"></div>
+<button class="w-full flex items-center justify-between p-4 rounded-lg hover:bg-surface-container-high transition-colors group">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full bg-tertiary-container/20 flex items-center justify-center text-tertiary-fixed-dim">
+<span class="material-symbols-outlined">policy</span>
+</div>
+<span class="font-body-lg text-body-lg text-on-surface">Privacy Policy</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</button>
+</div>
+</div>
+<div class="md:col-span-8 md:col-start-3 mt-8">
+<button class="w-full bg-error-container/20 text-error hover:bg-error-container/30 border border-error/20 py-4 rounded-xl font-label-caps text-label-caps transition-colors flex items-center justify-center gap-2">
+<span class="material-symbols-outlined">logout</span>
+                    LOGOUT
+                </button>
+</div>
+</div>
+</main>
+<!-- BottomNavBar -->
+<nav class="bg-surface/80 dark:bg-surface/80 backdrop-blur-xl fixed bottom-0 w-full z-50 pb-safe border-t border-glass-stroke shadow-2xl flex justify-around items-center h-20 px-gutter-mobile md:hidden">
+<button class="flex flex-col items-center gap-1 text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-300 ease-out">
+<span class="material-symbols-outlined" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="font-label-caps text-label-caps">Vault</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-300 ease-out">
+<span class="material-symbols-outlined" data-icon="query_stats">query_stats</span>
+<span class="font-label-caps text-label-caps">Trends</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-300 ease-out">
+<span class="material-symbols-outlined" data-icon="show_chart">show_chart</span>
+<span class="font-label-caps text-label-caps">Markets</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-secondary dark:text-secondary-fixed bg-secondary/10 rounded-full px-4 py-1 hover:text-primary transition-colors active:scale-90 duration-300 ease-out">
+<span class="material-symbols-outlined" data-icon="person">person</span>
+<span class="font-label-caps text-label-caps">Account</span>
+</button>
+</nav>
+</body></html>

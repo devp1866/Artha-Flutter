@@ -4,8 +4,6 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../features/expenses/models/expense.dart';
-import '../../../core/categories/app_categories.dart';
-import '../../features/categories/providers/category_provider.dart';
 import '../../features/categories/providers/category_provider.dart';
 
 class ReportService {

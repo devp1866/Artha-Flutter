@@ -7,7 +7,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/categories/app_categories.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
@@ -241,8 +240,11 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
     double totalLent = 0;
     double totalBorrowed = 0;
     for (var e in ledgerEntries) {
-      if (e.direction == LedgerDirection.owedToMe) totalLent += e.amount;
-      else totalBorrowed += e.amount;
+      if (e.direction == LedgerDirection.owedToMe) {
+        totalLent += e.amount;
+      } else {
+        totalBorrowed += e.amount;
+      }
     }
     final netLedger = totalLent - totalBorrowed;
 

@@ -158,6 +158,13 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.account_balance_wallet_rounded, color: context.appColors.primary),
+                  title: Text('Monthly Budgets', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
+                  onTap: () => context.push(AppRoutes.addBudget),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.event_repeat_rounded, color: context.appColors.primary),
                   title: Text('Subscriptions', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),

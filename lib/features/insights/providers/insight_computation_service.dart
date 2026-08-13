@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:intl/intl.dart';
 
 import '../../analytics/models/budget.dart';
 import '../../analytics/providers/budget_provider.dart';

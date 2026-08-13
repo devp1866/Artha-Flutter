@@ -21,7 +21,6 @@ import '../../features/settings/screens/add_budget_screen.dart';
 import '../../features/settings/screens/add_recurring_expense_screen.dart';
 import '../../features/settings/screens/recurring_expenses_screen.dart';
 import '../../features/settings/screens/manage_imports_screen.dart';
-import '../../features/categories/screens/categories_screen.dart';
 import '../../features/auth/screens/update_password_screen.dart';
 import '../../features/ledger/screens/ledger_shell.dart';
 import '../../features/ledger/screens/add_entry_screen.dart';

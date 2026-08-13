@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/categories/app_categories.dart';
-import '../../categories/providers/category_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../models/recurring_expense.dart';

@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/theme/theme_provider.dart';
-import 'insight_computation_service.dart';
 import 'insight_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/insight_data.dart';
@@ -31,7 +30,6 @@ final geminiTipProvider = FutureProvider.autoDispose.family<List<String>, DateTi
   );
 
   final service = ref.watch(geminiServiceProvider);
-  final cats = ref.watch(categoryProvider);
 
   String topCatName = 'General';
   if (insightData.spendingPatterns.mostFrequentCategoryId != null) {

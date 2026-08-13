@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/expenses/models/expense.dart';
 import '../../features/expenses/providers/expense_provider.dart';

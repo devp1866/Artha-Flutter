@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Analytics &amp; Insights - Luminous V2</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-background": "#e5e0ee",
+                        "on-secondary-fixed": "#00201d",
+                        "surface-container-low": "#1c1a24",
+                        "on-surface": "#e5e0ee",
+                        "tertiary-fixed-dim": "#d0bcff",
+                        "inverse-primary": "#5a5890",
+                        "secondary-container": "#29a195",
+                        "tertiary-container": "#d0bcff",
+                        "on-primary-fixed": "#161349",
+                        "surface-tint": "#c3c0ff",
+                        "glass-stroke": "rgba(255, 255, 255, 0.12)",
+                        "on-tertiary-fixed-variant": "#4d3d76",
+                        "surface-bright": "#3a3842",
+                        "on-primary": "#2c2a5e",
+                        "surface-variant": "#35343e",
+                        "tertiary": "#e9ddff",
+                        "on-tertiary": "#37265e",
+                        "surface-container-high": "#2a2933",
+                        "ledger-green": "#29a195",
+                        "surface-dim": "#13121b",
+                        "inverse-surface": "#e5e0ee",
+                        "on-surface-variant": "#c8c5d0",
+                        "primary-fixed": "#e3dfff",
+                        "on-error-container": "#ffdad6",
+                        "secondary-fixed": "#89f5e7",
+                        "primary": "#e2dfff",
+                        "error-container": "#93000a",
+                        "primary-fixed-dim": "#c3c0ff",
+                        "surface-container": "#1f1f28",
+                        "background": "#13121b",
+                        "surface": "#13121b",
+                        "outline": "#928f9a",
+                        "on-error": "#690005",
+                        "inverse-on-surface": "#312f39",
+                        "on-tertiary-container": "#594983",
+                        "on-primary-fixed-variant": "#434176",
+                        "outline-variant": "#47464f",
+                        "on-primary-container": "#4e4c83",
+                        "error": "#ffb4ab",
+                        "secondary": "#6bd8cb",
+                        "primary-container": "#c3c0ff",
+                        "on-secondary": "#003732",
+                        "on-secondary-container": "#00302b",
+                        "on-secondary-fixed-variant": "#005049",
+                        "secondary-fixed-dim": "#6bd8cb",
+                        "tertiary-fixed": "#e9ddff",
+                        "surface-container-lowest": "#0e0d16",
+                        "surface-container-highest": "#35343e",
+                        "on-tertiary-fixed": "#210f48"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "gutter-desktop": "32px",
+                        "unit": "8px",
+                        "card-padding": "24px",
+                        "hero-gap": "48px",
+                        "gutter-mobile": "16px"
+                    },
+                    "fontFamily": {
+                        "display-hero": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "data-mono": ["jetbrainsMono"],
+                        "display-hero-mobile": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "headline-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "display-hero": ["56px", { "lineHeight": "64px", "letterSpacing": "-0.03em", "fontWeight": "700" }],
+                        "label-caps": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
+                        "data-mono": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+                        "display-hero-mobile": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .glass-highlight {
+            box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+        }
+        
+        .smooth-scroll {
+            scroll-behavior: smooth;
+        }
+
+        /* Chart Animations */
+        @keyframes drawLine {
+            from { stroke-dashoffset: 1000; }
+            to { stroke-dashoffset: 0; }
+        }
+        .animate-chart-line {
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+            animation: drawLine 1.5s ease-out forwards;
+        }
+
+        @keyframes fillDonut {
+            from { stroke-dashoffset: 283; }
+            to { stroke-dashoffset: 0; }
+        }
+        .animate-donut {
+            stroke-dasharray: 283;
+            animation: fillDonut 1.5s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background antialiased min-h-screen pb-32 font-body-lg">
+<!-- Floating Chrome: Top App Bar -->
+<header class="sticky top-0 w-full z-50 bg-background/70 dark:bg-background/70 backdrop-blur-xl border-b border-outline-variant/20 glass-highlight shadow-sm">
+<div class="flex justify-between items-center px-gutter-mobile md:px-gutter-desktop h-16 w-full max-w-7xl mx-auto">
+<button class="text-primary dark:text-primary active:scale-95 transition-transform hover:bg-surface-variant/50 p-2 rounded-full flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="menu">menu</span>
+</button>
+<div class="flex items-center space-x-2 bg-surface-container-high rounded-full px-4 py-1.5 glass-highlight">
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-sm" data-icon="chevron_left">chevron_left</span>
+</button>
+<span class="font-headline-lg-mobile text-headline-lg-mobile text-primary px-2">June 2024</span>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-sm" data-icon="chevron_right">chevron_right</span>
+</button>
+</div>
+<button class="text-primary dark:text-primary active:scale-95 transition-transform hover:bg-surface-variant/50 p-2 rounded-full flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="account_circle">account_circle</span>
+</button>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="max-w-4xl mx-auto px-gutter-mobile md:px-gutter-desktop pt-hero-gap space-y-hero-gap pb-hero-gap smooth-scroll">
+<!-- Hero Balance Section -->
+<section class="flex flex-col items-center justify-center text-center space-y-4">
+<h2 class="font-label-caps text-label-caps text-on-surface-variant tracking-widest uppercase">Total Spent</h2>
+<div class="font-display-hero-mobile md:font-display-hero text-display-hero-mobile md:text-display-hero text-primary font-bold">
+                $2,450.80
+            </div>
+<div class="flex items-center space-x-2 text-ledger-green bg-ledger-green/10 px-3 py-1 rounded-full text-sm font-medium">
+<span class="material-symbols-outlined text-sm" data-icon="trending_down">trending_down</span>
+<span>12% less than May</span>
+</div>
+</section>
+<!-- Floating Card: Spending Trend -->
+<section class="bg-surface-container rounded-xl p-card-padding shadow-lg ring-1 ring-white/5 relative overflow-hidden">
+<div class="flex justify-between items-center mb-6">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">Spending Trend</h3>
+<button class="text-primary hover:text-primary-container transition-colors">
+<span class="material-symbols-outlined" data-icon="more_horiz">more_horiz</span>
+</button>
+</div>
+<div class="h-48 w-full relative flex items-end justify-between px-2">
+<!-- SVG Line Chart Mockup -->
+<svg class="absolute inset-0 w-full h-full" preserveaspectratio="none" viewbox="0 0 100 100">
+<path class="text-primary animate-chart-line" d="M0,80 Q25,60 50,70 T100,30" fill="none" stroke="currentColor" stroke-width="2"></path>
+<!-- Gradient under line -->
+<path d="M0,80 Q25,60 50,70 T100,30 L100,100 L0,100 Z" fill="url(#chart-gradient)" opacity="0.2"></path>
+<defs>
+<lineargradient id="chart-gradient" x1="0" x2="0" y1="0" y2="1">
+<stop class="text-primary" offset="0%" stop-color="currentColor"></stop>
+<stop class="text-primary" offset="100%" stop-color="currentColor" stop-opacity="0"></stop>
+</lineargradient>
+</defs>
+</svg>
+<!-- X-Axis Labels -->
+<div class="absolute bottom-0 left-0 w-full flex justify-between text-xs text-on-surface-variant font-data-mono text-data-mono z-10 pt-4">
+<span>Jun 1</span>
+<span>Jun 10</span>
+<span>Jun 20</span>
+<span>Jun 30</span>
+</div>
+</div>
+</section>
+<!-- Bento Grid: Budget & Breakdown -->
+<section class="grid grid-cols-1 md:grid-cols-2 gap-gutter-mobile md:gap-gutter-desktop">
+<!-- Left Card: Category Breakdown (Donut) -->
+<div class="bg-surface-container rounded-xl p-card-padding shadow-lg ring-1 ring-white/5 flex flex-col justify-between">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface mb-6">Distribution</h3>
+<div class="relative w-48 h-48 mx-auto flex items-center justify-center">
+<svg class="w-full h-full transform -rotate-90" viewbox="0 0 100 100">
+<!-- Background ring -->
+<circle class="text-surface-container-high" cx="50" cy="50" fill="none" r="45" stroke="currentColor" stroke-width="10"></circle>
+<!-- Segments (Mockup) -->
+<circle class="text-primary animate-donut" cx="50" cy="50" fill="none" r="45" stroke="currentColor" stroke-dasharray="100 183" stroke-dashoffset="0" stroke-width="10" style="animation-delay: 0.1s;"></circle>
+<circle class="text-secondary animate-donut" cx="50" cy="50" fill="none" r="45" stroke="currentColor" stroke-dasharray="80 203" stroke-dashoffset="-100" stroke-width="10" style="animation-delay: 0.3s;"></circle>
+<circle class="text-tertiary-container animate-donut" cx="50" cy="50" fill="none" r="45" stroke="currentColor" stroke-dasharray="40 243" stroke-dashoffset="-180" stroke-width="10" style="animation-delay: 0.5s;"></circle>
+</svg>
+<!-- Center Text -->
+<div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+<span class="text-on-surface-variant text-sm">Top</span>
+<span class="text-on-surface font-bold text-lg">Housing</span>
+</div>
+</div>
+</div>
+<!-- Right Card: Breakdown List -->
+<div class="bg-surface-container rounded-xl p-card-padding shadow-lg ring-1 ring-white/5 flex flex-col space-y-6">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">Top Categories</h3>
+<div class="space-y-4">
+<!-- Category Item 1 -->
+<div class="flex items-center justify-between">
+<div class="flex items-center space-x-4">
+<div class="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined" data-icon="home">home</span>
+</div>
+<div>
+<div class="text-on-surface font-medium">Housing</div>
+<div class="text-on-surface-variant text-sm">35% of total</div>
+</div>
+</div>
+<div class="font-data-mono text-data-mono text-on-surface">$850.00</div>
+</div>
+<!-- Category Item 2 -->
+<div class="flex items-center justify-between">
+<div class="flex items-center space-x-4">
+<div class="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined" data-icon="restaurant">restaurant</span>
+</div>
+<div>
+<div class="text-on-surface font-medium">Dining</div>
+<div class="text-on-surface-variant text-sm">25% of total</div>
+</div>
+</div>
+<div class="font-data-mono text-data-mono text-on-surface">$612.70</div>
+</div>
+<!-- Category Item 3 -->
+<div class="flex items-center justify-between">
+<div class="flex items-center space-x-4">
+<div class="w-10 h-10 rounded-full bg-tertiary-container/20 flex items-center justify-center text-tertiary-container">
+<span class="material-symbols-outlined" data-icon="directions_car">directions_car</span>
+</div>
+<div>
+<div class="text-on-surface font-medium">Transport</div>
+<div class="text-on-surface-variant text-sm">15% of total</div>
+</div>
+</div>
+<div class="font-data-mono text-data-mono text-on-surface">$367.62</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Floating Card: Budget Progress -->
+<section class="bg-surface-container rounded-xl p-card-padding shadow-lg ring-1 ring-white/5">
+<div class="flex justify-between items-end mb-4">
+<div>
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">Monthly Budget</h3>
+<p class="text-on-surface-variant mt-1">You've spent 75% of your $3,200 budget.</p>
+</div>
+<div class="text-right">
+<span class="font-data-mono text-data-mono text-on-surface block">$749.20</span>
+<span class="text-on-surface-variant text-sm">Remaining</span>
+</div>
+</div>
+<!-- V2 Pill-shaped Progress Bar -->
+<div class="h-4 w-full bg-surface-variant rounded-full overflow-hidden shadow-inner">
+<div class="h-full bg-primary rounded-full transition-all duration-1000 ease-out" style="width: 75%;"></div>
+</div>
+</section>
+</main>
+<!-- Floating Chrome: Bottom Navigation Bar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pt-2 pb-6 bg-surface-container-low/80 dark:bg-surface-container-low/80 backdrop-blur-md rounded-t-xl border-t border-outline-variant/30 glass-highlight shadow-[0_-4px_12px_rgba(79,70,229,0.08)] md:hidden">
+<button class="flex flex-col items-center justify-center text-outline hover:text-on-surface active:scale-90 transition-all">
+<span class="material-symbols-outlined mb-1" data-icon="home_app_logo">home_app_logo</span>
+<span class="font-label-caps text-label-caps">Home</span>
+</button>
+<button class="flex flex-col items-center justify-center bg-primary-container text-on-primary-container rounded-full px-4 py-1 active:scale-90 transition-all">
+<span class="material-symbols-outlined mb-1" data-icon="query_stats" style="font-variation-settings: 'FILL' 1;">query_stats</span>
+<span class="font-label-caps text-label-caps">Insights</span>
+</button>
+<button class="flex flex-col items-center justify-center text-outline hover:text-on-surface active:scale-90 transition-all">
+<span class="material-symbols-outlined mb-1" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="font-label-caps text-label-caps">Wallets</span>
+</button>
+<button class="flex flex-col items-center justify-center text-outline hover:text-on-surface active:scale-90 transition-all">
+<span class="material-symbols-outlined mb-1" data-icon="settings">settings</span>
+<span class="font-label-caps text-label-caps">Settings</span>
+</button>
+</nav>
+<!-- Desktop Side Nav Placeholder (Hidden on Mobile) -->
+<aside class="hidden md:flex flex-col h-full p-stack-gap fixed left-0 top-16 w-64 bg-surface-container-high border-r border-outline-variant/20 pt-8 z-40">
+<!-- Simplified for visual balance on desktop -->
+<div class="px-6 mb-8">
+<div class="font-headline-lg text-headline-lg text-primary">Luminous</div>
+</div>
+<nav class="flex-1 px-4 space-y-2">
+<a class="flex items-center space-x-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-bright transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center space-x-3 px-4 py-3 rounded-lg bg-tertiary-container text-on-tertiary-container font-bold transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="assessment" style="font-variation-settings: 'FILL' 1;">assessment</span>
+<span>Monthly Report</span>
+</a>
+<a class="flex items-center space-x-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-bright transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="payments">payments</span>
+<span>Budget Planner</span>
+</a>
+</nav>
+</aside>
+<!-- Adjust main content layout on desktop to account for side nav -->
+<style>
+        @media (min-width: 768px) {
+            main {
+                margin-left: 16rem; /* 64px * 4 = 256px */
+                max-width: calc(100% - 16rem - 4rem); /* accounting for margins */
+            }
+        }
+    </style>
+</body></html>

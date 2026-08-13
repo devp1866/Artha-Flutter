@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/categories/app_categories.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/month_year_picker.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
+import '../../analytics/providers/budget_provider.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -112,7 +112,19 @@ class _HomeContent extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.md,
               ),
-              child: _RotatingStatCard(total: total, expenses: expenses),
+              child: Consumer(
+                builder: (context, ref, child) {
+                  final budgetsAsync = ref.watch(homeBudgetsProvider);
+                  return budgetsAsync.when(
+                    data: (budgets) {
+                      final overallBudget = budgets.where((b) => b.categoryId == null).fold(0.0, (s, b) => s + b.amount);
+                      return _RotatingStatCard(total: total, expenses: expenses, budget: overallBudget);
+                    },
+                    loading: () => const Center(child: CircularProgressIndicator()),
+                    error: (_, __) => _RotatingStatCard(total: total, expenses: expenses, budget: 0),
+                  );
+                },
+              ),
             ),
           ),
 
@@ -190,7 +202,8 @@ class _HomeContent extends StatelessWidget {
 class _RotatingStatCard extends StatefulWidget {
   final double total;
   final List<Expense> expenses;
-  const _RotatingStatCard({required this.total, required this.expenses});
+  final double budget;
+  const _RotatingStatCard({required this.total, required this.expenses, required this.budget});
 
   @override
   State<_RotatingStatCard> createState() => _RotatingStatCardState();
@@ -329,27 +342,35 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
           }),
         ),
         const SizedBox(height: AppSpacing.md),
-        // Budget progress bar (static 3800 budget for now)
-        ClipRRect(
-          borderRadius: AppRadius.pill,
-          child: LinearProgressIndicator(
-            value: (widget.total / 3800).clamp(0.0, 1.0),
-            minHeight: 8,
-            color: context.appColors.primaryContainer,
-            backgroundColor: context.appColors.surfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('0', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
-            Text(
-              'Budget: \$3,800',
-              style: AppTextStyles.labelCaps(color: context.appColors.outline),
+        // Budget progress bar
+        if (widget.budget > 0) ...[
+          ClipRRect(
+            borderRadius: AppRadius.pill,
+            child: LinearProgressIndicator(
+              value: (widget.total / widget.budget).clamp(0.0, 1.0),
+              minHeight: 8,
+              color: widget.total > widget.budget ? context.appColors.error : context.appColors.primaryContainer,
+              backgroundColor: context.appColors.surfaceVariant,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(fmt.format(0), style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+              Text(
+                'Budget: ${fmt.format(widget.budget)}',
+                style: AppTextStyles.labelCaps(color: widget.total > widget.budget ? context.appColors.error : context.appColors.outline),
+              ),
+            ],
+          ),
+        ] else ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'No overall budget set for this month',
+            style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+          ),
+        ],
       ],
     );
   }
@@ -440,7 +461,7 @@ class _TransactionTile extends ConsumerWidget {
   final Expense expense;
   final VoidCallback? onTap;
 
-  const _TransactionTile({required this.expense, this.onTap});
+  const _TransactionTile({required this.expense}) : onTap = null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 
 class CustomCategory {
   final String id;

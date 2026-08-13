@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Reminders - Luminous V2</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "inverse-on-surface": "#312f39",
+                        "on-secondary-container": "#00302b",
+                        "inverse-primary": "#5a5890",
+                        "on-tertiary-fixed-variant": "#4d3d76",
+                        "secondary-fixed-dim": "#6bd8cb",
+                        "on-background": "#e5e0ee",
+                        "surface-container": "#201e28",
+                        "surface-container-low": "#1c1a24",
+                        "primary": "#e2dfff",
+                        "on-error-container": "#ffdad6",
+                        "primary-fixed-dim": "#c3c0ff",
+                        "surface-tint": "#c3c0ff",
+                        "tertiary-fixed-dim": "#d0bcff",
+                        "error-container": "#93000a",
+                        "secondary-fixed": "#89f5e7",
+                        "on-primary": "#2c2a5e",
+                        "on-error": "#690005",
+                        "tertiary-fixed": "#e9ddff",
+                        "surface-bright": "#3a3842",
+                        "surface-dim": "#13121b",
+                        "error": "#ffb4ab",
+                        "surface-container-high": "#2a2933",
+                        "surface-variant": "#35343e",
+                        "on-primary-fixed": "#161349",
+                        "on-primary-container": "#4e4c83",
+                        "surface-container-lowest": "#0e0d16",
+                        "on-surface-variant": "#c8c5d0",
+                        "on-surface": "#e5e0ee",
+                        "outline": "#928f9a",
+                        "secondary": "#6bd8cb",
+                        "on-tertiary-fixed": "#210f48",
+                        "on-secondary-fixed-variant": "#005049",
+                        "secondary-container": "#29a195",
+                        "tertiary-container": "#d0bcff",
+                        "on-primary-fixed-variant": "#434176",
+                        "outline-variant": "#47464f",
+                        "glass-stroke": "rgba(255, 255, 255, 0.12)",
+                        "surface-container-highest": "#35343e",
+                        "inverse-surface": "#e5e0ee",
+                        "primary-container": "#c3c0ff",
+                        "primary-fixed": "#e3dfff",
+                        "tertiary": "#e9ddff",
+                        "surface": "#13121b",
+                        "on-secondary": "#003732",
+                        "ledger-green": "#29a195",
+                        "on-tertiary": "#37265e",
+                        "background": "#13121b",
+                        "on-secondary-fixed": "#00201d",
+                        "on-tertiary-container": "#594983"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "card-padding": "24px",
+                        "unit": "8px",
+                        "gutter-mobile": "16px",
+                        "gutter-desktop": "32px",
+                        "hero-gap": "48px"
+                    },
+                    "fontFamily": {
+                        "display-hero-mobile": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "display-hero": ["Inter"],
+                        "data-mono": ["JetBrains Mono"],
+                        "body-lg": ["Inter"],
+                        "label-caps": ["Inter"]
+                    },
+                    "fontSize": {
+                        "display-hero-mobile": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "display-hero": ["56px", { "lineHeight": "64px", "letterSpacing": "-0.03em", "fontWeight": "700" }],
+                        "data-mono": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "label-caps": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            -webkit-tap-highlight-color: transparent;
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .pb-safe-bottom {
+            padding-bottom: env(safe-area-inset-bottom, 24px);
+        }
+        
+        /* Floating Card Style */
+        .card-floating {
+            @apply bg-surface-container rounded-xl p-card-padding border-t border-glass-stroke shadow-sm relative overflow-hidden;
+        }
+        
+        /* Spring Animation for Interactions */
+        .spring-active:active {
+            transform: scale(0.97);
+            transition: transform 0.1s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        
+        /* Glass Panel */
+        .glass-panel {
+            @apply bg-surface-container/60 backdrop-blur-xl border-b border-glass-stroke;
+        }
+        
+        .collapsible-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .collapsible-content.expanded {
+            max-height: 1000px;
+        }
+        
+        .collapse-icon {
+            transition: transform 0.3s ease;
+        }
+        .expanded .collapse-icon {
+            transform: rotate(180deg);
+        }
+    </style>
+</head>
+<body class="bg-background text-on-surface font-body-lg antialiased min-h-screen flex flex-col pt-[72px] pb-[96px]">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 bg-surface-container/60 dark:bg-surface-container/60 backdrop-blur-xl border-b border-glass-stroke shadow-sm flex justify-between items-center px-gutter-mobile py-4">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-full overflow-hidden border border-outline/20">
+<img class="w-full h-full object-cover" data-alt="A macro photograph of a textured dark grey metallic sphere reflecting soft blue studio lighting. The style is ultra-high resolution, hyper-realistic, conveying a premium and secure digital asset feeling. High contrast between the dark metallic surface and the precise, smooth bright blue reflection, matching the Luminous V2 dark mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCPnqgpdOKS7N7i0Pw7QhQoG2y3BcRvU4nheFNr5uh6WfgrtaE-eUM0DUv04xpX7cWFvxSlCetxZJC0-gZz_Xt3uBpcbODRXNi7NAOu2mj4RUy3QvYSDSNgtXLNeQ2aa1hm3oxGQc9PgmcKaaUiZERHcErkoshYYY6vl3kcY3kfFG4jHWhVA_gxoJzRbSvA0XDpcuBmq_8dgT3GWeBEN1FhYi4kMBwHfmQ4YFifPxSUjWz4HSawA2FS"/>
+</div>
+<span class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-primary tracking-tight md:font-headline-lg md:text-headline-lg">Luminous V2</span>
+</div>
+<button class="active:scale-95 duration-200 hover:bg-surface-bright/20 transition-colors p-2 rounded-full text-on-surface-variant flex items-center justify-center">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">notifications</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 w-full max-w-[1200px] mx-auto px-gutter-mobile md:px-gutter-desktop grid grid-cols-4 md:grid-cols-12 gap-gutter-mobile md:gap-gutter-desktop pt-unit">
+<!-- Hero Title -->
+<div class="col-span-4 md:col-span-12 mb-unit">
+<h1 class="font-display-hero-mobile text-display-hero-mobile md:font-display-hero md:text-display-hero text-on-surface">Overdue</h1>
+</div>
+<!-- Summary Stats (Side-by-Side Cards) -->
+<div class="col-span-4 md:col-span-12 grid grid-cols-2 gap-4 mb-hero-gap">
+<!-- Total Outstanding (Pay) -->
+<div class="card-floating bg-error-container/10 border-t border-error/20 flex flex-col justify-center items-center py-6">
+<span class="text-on-surface-variant text-sm mb-1">Total Outstanding</span>
+<span class="font-data-mono text-data-mono text-error text-2xl font-bold">-$4,200.00</span>
+<div class="mt-2 bg-error/20 text-error px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">arrow_outward</span>
+                    You Pay
+                </div>
+</div>
+<!-- Total Owed to You (Receive) -->
+<div class="card-floating bg-secondary-container/10 border-t border-secondary/20 flex flex-col justify-center items-center py-6">
+<span class="text-on-surface-variant text-sm mb-1">Total Owed to You</span>
+<span class="font-data-mono text-data-mono text-secondary text-2xl font-bold">+$1,500.00</span>
+<div class="mt-2 bg-secondary/20 text-secondary px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">south_east</span>
+                    You Receive
+                </div>
+</div>
+</div>
+<!-- Sections Container -->
+<div class="col-span-4 md:col-span-12 space-y-6">
+<!-- 1+ Year Section -->
+<div class="collapsible-group">
+<button class="w-full flex items-center justify-between py-4 border-b border-surface-variant group focus:outline-none" onclick="toggleCollapse(this)">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">1+ Year</h2>
+<span class="material-symbols-outlined text-on-surface-variant collapse-icon">expand_more</span>
+</button>
+<div class="collapsible-content expanded mt-4 space-y-4">
+<!-- Marcus Johnson Item -->
+<div class="card-floating flex items-center justify-between spring-active cursor-pointer group hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full overflow-hidden bg-primary/20 flex items-center justify-center shrink-0 border border-primary/30">
+<img class="w-full h-full object-cover" data-alt="A professional studio portrait of a man in his 30s, dramatic high-key lighting, soft shadows, sharp focus, wearing dark minimalist clothing against a deep black background. The overall tone is sophisticated and modern, fitting the Luminous V2 dark mode aesthetic perfectly." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD6iMNXgR33Sf2qByjlJvoikP1gO3zE_aVZ3wHO70IOAbgKQZM0kbXV5JeQWaZetfAhTv0nKOsuN6q6OzXobcZ-jeY7dzvpEv2cE3_tl_Tjr_aZq_K7Z4Wi5lO-dZSqSdILBtWy6HVl0L9JENy5n2NrEn7dZ9jVDHYVuXXfPdSm3tsH2bAv3ZCRUdDt2TkPh22woSBM_iGktrEv-gbsnMuwTfsugVUq4bVPPz7rdY-9zQ5QBLyxWlYI"/>
+</div>
+<div class="flex flex-col">
+<span class="font-semibold text-on-surface">Marcus Johnson</span>
+<span class="text-on-surface-variant text-sm">Rent Share - Dec 2022</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-data-mono text-data-mono text-secondary font-bold">+$1,200.00</span>
+<span class="text-xs text-on-surface-variant opacity-70">412 days overdue</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 6+ Months Section -->
+<div class="collapsible-group">
+<button class="w-full flex items-center justify-between py-4 border-b border-surface-variant group focus:outline-none" onclick="toggleCollapse(this)">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">6+ Months</h2>
+<span class="material-symbols-outlined text-on-surface-variant collapse-icon">expand_more</span>
+</button>
+<div class="collapsible-content mt-4 space-y-4">
+<!-- Apex Properties Item -->
+<div class="card-floating flex items-center justify-between spring-active cursor-pointer group hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full overflow-hidden bg-error/20 flex items-center justify-center shrink-0 border border-error/30 text-error">
+<span class="material-symbols-outlined">apartment</span>
+</div>
+<div class="flex flex-col">
+<span class="font-semibold text-on-surface">Apex Properties</span>
+<span class="text-on-surface-variant text-sm">Deposit Dispute</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-data-mono text-data-mono text-error font-bold">-$3,500.00</span>
+<span class="text-xs text-on-surface-variant opacity-70">195 days overdue</span>
+</div>
+</div>
+<!-- Sarah Chen Item -->
+<div class="card-floating flex items-center justify-between spring-active cursor-pointer group hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full overflow-hidden bg-primary/20 flex items-center justify-center shrink-0 border border-primary/30">
+<img class="w-full h-full object-cover" data-alt="A portrait of a young woman with a serene expression, illuminated by soft cinematic rim lighting, crisp and highly detailed, against a deep indigo backdrop. The lighting creates a subtle depth, echoing the dark glassmorphic UI of Luminous V2." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDGfmxDUD4DkCZ9051FwD1e0XdW1BLmVq7ky41nTOVV2qM2-Va32h8CwXdRv3VETlspZ2KiEeoGeLZlqN4pO5dSurzeLaveHP5Vz0EGVGp8KdI0hbnLZXXd-KO3VsfbJbN4pzG9hx8C3Gpxef5C5q7_QdE8M0VYvTN_tXHD9eeeMnWqm5vwVoAa2HPz8SFfFNlucmQtyOw8R4P2_fhRwTa9El4UCr9rr84A43l5WSuhe-AE8SG6_aQF"/>
+</div>
+<div class="flex flex-col">
+<span class="font-semibold text-on-surface">Sarah Chen</span>
+<span class="text-on-surface-variant text-sm">Flight Tickets</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-data-mono text-data-mono text-secondary font-bold">+$300.00</span>
+<span class="text-xs text-on-surface-variant opacity-70">182 days overdue</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 1+ Month Section -->
+<div class="collapsible-group mb-hero-gap">
+<button class="w-full flex items-center justify-between py-4 border-b border-surface-variant group focus:outline-none" onclick="toggleCollapse(this)">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">1+ Month</h2>
+<span class="material-symbols-outlined text-on-surface-variant collapse-icon">expand_more</span>
+</button>
+<div class="collapsible-content mt-4 space-y-4">
+<!-- City Utilities Item -->
+<div class="card-floating flex items-center justify-between spring-active cursor-pointer group hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full overflow-hidden bg-error/20 flex items-center justify-center shrink-0 border border-error/30 text-error">
+<span class="material-symbols-outlined">bolt</span>
+</div>
+<div class="flex flex-col">
+<span class="font-semibold text-on-surface">City Utilities</span>
+<span class="text-on-surface-variant text-sm">Power Bill - Oct</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-data-mono text-data-mono text-error font-bold">-$145.00</span>
+<span class="text-xs text-on-surface-variant opacity-70">45 days overdue</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 w-full z-50 rounded-t-xl bg-surface-container-highest/40 dark:bg-surface-container-highest/40 backdrop-blur-xl border-t border-glass-stroke shadow-[0_-8px_32px_rgba(0,0,0,0.4)] flex justify-around items-center pt-3 pb-safe-bottom px-4 md:hidden">
+<button class="flex flex-col items-center justify-center text-on-surface-variant opacity-70 hover:opacity-100 transition-opacity active:scale-90 duration-300 ease-out">
+<span class="material-symbols-outlined mb-1">account_balance_wallet</span>
+<span class="font-label-caps text-label-caps">Wealth</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant opacity-70 hover:opacity-100 transition-opacity active:scale-90 duration-300 ease-out">
+<span class="material-symbols-outlined mb-1">swap_horiz</span>
+<span class="font-label-caps text-label-caps">Trade</span>
+</button>
+<button class="flex flex-col items-center justify-center bg-secondary-container text-on-secondary-container rounded-full px-6 py-1.5 transition-all duration-300 active:scale-90 duration-300 ease-out">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 1;">monitoring</span>
+<span class="font-label-caps text-label-caps">Insight</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant opacity-70 hover:opacity-100 transition-opacity active:scale-90 duration-300 ease-out">
+<span class="material-symbols-outlined mb-1">lock</span>
+<span class="font-label-caps text-label-caps">Vault</span>
+</button>
+</nav>
+<script>
+        function toggleCollapse(btn) {
+            const content = btn.nextElementSibling;
+            const isExpanded = content.classList.contains('expanded');
+            
+            if (isExpanded) {
+                content.classList.remove('expanded');
+                btn.querySelector('.collapse-icon').style.transform = 'rotate(0deg)';
+            } else {
+                content.classList.add('expanded');
+                btn.querySelector('.collapse-icon').style.transform = 'rotate(180deg)';
+            }
+        }
+    </script>
+</body></html>

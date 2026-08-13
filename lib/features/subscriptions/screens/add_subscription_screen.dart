@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/categories/app_categories.dart';
-import '../../categories/providers/category_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/services/recurring_processor_service.dart';
 import '../providers/subscription_provider.dart';
@@ -208,8 +206,14 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
                   const SizedBox(height: AppSpacing.xxl),
 
                   ElevatedButton(
-                    onPressed: _save,
-                    child: const Text('Save Subscription'),
+                    onPressed: _isLoading ? null : _save,
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Save Subscription'),
                   ),
                 ],
               ),

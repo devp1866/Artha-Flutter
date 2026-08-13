@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Luminous - Subscriptions</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-secondary-fixed-variant": "#005049",
+                        "surface-bright": "#3a3842",
+                        "primary-fixed": "#e3dfff",
+                        "inverse-surface": "#e5e0ee",
+                        "on-secondary-container": "#00302b",
+                        "secondary": "#6bd8cb",
+                        "on-primary-container": "#4e4c83",
+                        "surface-dim": "#13121b",
+                        "error": "#ffb4ab",
+                        "on-surface-variant": "#c8c5d0",
+                        "on-error-container": "#ffdad6",
+                        "glass-stroke": "rgba(255, 255, 255, 0.12)",
+                        "primary": "#e2dfff",
+                        "secondary-fixed": "#89f5e7",
+                        "primary-fixed-dim": "#c3c0ff",
+                        "inverse-primary": "#5a5890",
+                        "outline": "#928f9a",
+                        "surface-variant": "#35343e",
+                        "on-tertiary-fixed-variant": "#4d3d76",
+                        "on-error": "#690005",
+                        "on-secondary": "#003732",
+                        "tertiary-fixed": "#e9ddff",
+                        "surface-container-high": "#2a2933",
+                        "on-secondary-fixed": "#00201d",
+                        "surface-container": "#1f1f28",
+                        "secondary-container": "#29a195",
+                        "outline-variant": "#47464f",
+                        "tertiary": "#e9ddff",
+                        "on-primary-fixed": "#161349",
+                        "inverse-on-surface": "#312f39",
+                        "surface-container-low": "#1c1a24",
+                        "surface": "#13121b",
+                        "error-container": "#93000a",
+                        "surface-container-lowest": "#0e0d16",
+                        "tertiary-fixed-dim": "#d0bcff",
+                        "on-tertiary": "#37265e",
+                        "ledger-green": "#29a195",
+                        "on-tertiary-container": "#594983",
+                        "on-surface": "#e5e0ee",
+                        "surface-container-highest": "#35343e",
+                        "on-background": "#e5e0ee",
+                        "secondary-fixed-dim": "#6bd8cb",
+                        "on-tertiary-fixed": "#210f48",
+                        "surface-tint": "#c3c0ff",
+                        "on-primary-fixed-variant": "#434176",
+                        "background": "#13121b",
+                        "on-primary": "#2c2a5e",
+                        "tertiary-container": "#d0bcff",
+                        "primary-container": "#c3c0ff"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "hero-gap": "48px",
+                        "gutter-desktop": "32px",
+                        "unit": "8px",
+                        "gutter-mobile": "16px",
+                        "card-padding": "24px"
+                    },
+                    "fontFamily": {
+                        "display-hero": ["Inter"],
+                        "display-hero-mobile": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "data-mono": ["jetbrainsMono"],
+                        "body-lg": ["Inter"],
+                        "headline-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "display-hero": ["56px", { "lineHeight": "64px", "letterSpacing": "-0.03em", "fontWeight": "700" }],
+                        "display-hero-mobile": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "label-caps": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
+                        "data-mono": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        body {
+            background-color: #13121b;
+            color: #e5e0ee;
+            -webkit-font-smoothing: antialiased;
+        }
+        
+        .glass-panel {
+            background: rgba(19, 18, 27, 0.6);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .card-surface {
+            background-color: #1f1f28;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), 
+                        box-shadow 0.3s ease;
+        }
+        
+        .card-surface:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .icon-container {
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .icon-container::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: inherit;
+            opacity: 0.2;
+            border-radius: inherit;
+            z-index: 0;
+        }
+        
+        .icon-container > span {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Hide scrollbar for clean horizontal scrolling */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col relative pb-[100px] pt-[80px]">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border-b border-glass-stroke shadow-sm flex justify-between items-center px-gutter-mobile h-16 md:hidden">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full overflow-hidden bg-surface-container">
+<img alt="User profile picture" class="w-full h-full object-cover" data-alt="A close up, high resolution macro photograph of an abstract, dark iridescent liquid surface with subtle ripples and a deep purple and black color palette. The lighting is soft and directional, highlighting the smooth, glossy texture and creating a sense of premium luxury." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDykfvSgONo-0aR9aoGoQZ1IrDyIyoFS-BrxpM4Jrqbs-aV7gx_dh2XSzGFNd6vNi4cAAM3SzbJSMwyb0cXlFFM4i6R-EhVzeCZ6Kbx8Lnnve-ozNnH8T2ue8kVMDnpCKnNYEmlHQBFNz2Rr0Xwk8-5Bviy_JGPdY_0_FNe33n06u1TCbAUZm3hQTd2mCO9diwlGrw7u3QmcYFPWhwrWvng7n-LqasCp1bxqfbZQr8-iiXsFehdNnFv"/>
+</div>
+<span class="font-display-hero-mobile text-display-hero-mobile tracking-tighter text-primary dark:text-primary-fixed">Luminous</span>
+</div>
+<button class="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:text-primary transition-colors active:scale-95 duration-200">
+<span class="material-symbols-outlined" data-icon="notifications" style="font-variation-settings: 'FILL' 0;">notifications</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 w-full max-w-[1200px] mx-auto px-gutter-mobile md:px-gutter-desktop flex flex-col gap-hero-gap">
+<!-- Hero Section -->
+<section class="flex flex-col items-center justify-center pt-8 pb-4 text-center">
+<h2 class="font-label-caps text-label-caps text-on-surface-variant uppercase tracking-widest mb-2">Total Monthly Subs</h2>
+<div class="font-display-hero-mobile text-display-hero-mobile md:font-display-hero md:text-display-hero text-primary tracking-tighter">
+                $142.50
+            </div>
+</section>
+<!-- Filters & Action Row -->
+<section class="flex justify-between items-center w-full sticky top-[64px] z-40 bg-background/90 backdrop-blur-md py-4 -mx-gutter-mobile px-gutter-mobile md:mx-0 md:px-0">
+<div class="flex gap-2 overflow-x-auto no-scrollbar">
+<button class="px-6 py-2 rounded-full bg-secondary-container text-on-secondary-container font-label-caps text-label-caps transition-all shadow-[0_0_15px_rgba(41,161,149,0.3)] border border-secondary/30">
+                    All
+                </button>
+<button class="px-6 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label-caps text-label-caps hover:bg-surface-variant transition-colors border border-outline-variant/30">
+                    Active
+                </button>
+<button class="px-6 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label-caps text-label-caps hover:bg-surface-variant transition-colors border border-outline-variant/30">
+                    Paused
+                </button>
+</div>
+<button class="hidden md:flex items-center gap-2 px-6 py-3 rounded-full bg-primary text-on-primary font-label-caps text-label-caps hover:opacity-90 transition-opacity active:scale-95 shadow-[0_0_20px_rgba(226,223,255,0.2)] ml-4 shrink-0">
+<span class="material-symbols-outlined text-[18px]">add</span>
+                Add Subscription
+            </button>
+</section>
+<!-- Subscription List -->
+<section class="flex flex-col gap-4">
+<!-- Card 1 -->
+<div class="card-surface rounded-xl p-card-padding flex items-center justify-between group cursor-pointer">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full flex items-center justify-center icon-container bg-[#E50914] text-white">
+<span class="material-symbols-outlined text-[24px]">movie</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-lg text-body-lg font-semibold text-on-surface group-hover:text-primary transition-colors">Netflix</span>
+<span class="font-data-mono text-data-mono text-on-surface-variant/70 text-[12px]">Premium Plan</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-data-mono text-data-mono text-on-surface font-semibold">$22.99</span>
+<span class="font-data-mono text-data-mono text-secondary text-[12px]">Next: Oct 15</span>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="card-surface rounded-xl p-card-padding flex items-center justify-between group cursor-pointer">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full flex items-center justify-center icon-container bg-[#1DB954] text-white">
+<span class="material-symbols-outlined text-[24px]">music_note</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-lg text-body-lg font-semibold text-on-surface group-hover:text-primary transition-colors">Spotify</span>
+<span class="font-data-mono text-data-mono text-on-surface-variant/70 text-[12px]">Family Plan</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-data-mono text-data-mono text-on-surface font-semibold">$16.99</span>
+<span class="font-data-mono text-data-mono text-secondary text-[12px]">Next: Oct 18</span>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="card-surface rounded-xl p-card-padding flex items-center justify-between group cursor-pointer">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full flex items-center justify-center icon-container bg-[#0071E3] text-white">
+<span class="material-symbols-outlined text-[24px]">cloud</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-lg text-body-lg font-semibold text-on-surface group-hover:text-primary transition-colors">iCloud+</span>
+<span class="font-data-mono text-data-mono text-on-surface-variant/70 text-[12px]">2TB Storage</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-data-mono text-data-mono text-on-surface font-semibold">$9.99</span>
+<span class="font-data-mono text-data-mono text-secondary text-[12px]">Next: Oct 22</span>
+</div>
+</div>
+<!-- Card 4 -->
+<div class="card-surface rounded-xl p-card-padding flex items-center justify-between group cursor-pointer">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-full flex items-center justify-center icon-container bg-surface-variant text-on-surface-variant">
+<span class="material-symbols-outlined text-[24px]">fitness_center</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-lg text-body-lg font-semibold text-on-surface group-hover:text-primary transition-colors">Equinox</span>
+<span class="font-data-mono text-data-mono text-on-surface-variant/70 text-[12px]">All Access</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-data-mono text-data-mono text-on-surface font-semibold">$92.53</span>
+<span class="font-data-mono text-data-mono text-secondary text-[12px]">Next: Nov 01</span>
+</div>
+</div>
+</section>
+<!-- Mobile FAB -->
+<button class="md:hidden fixed bottom-[100px] right-gutter-mobile w-14 h-14 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-[0_8px_32px_rgba(226,223,255,0.25)] hover:scale-105 active:scale-95 transition-transform z-40 border border-white/20">
+<span class="material-symbols-outlined text-[28px]">add</span>
+</button>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border-t border-glass-stroke shadow-2xl flex justify-around items-center h-20 px-gutter-mobile md:hidden">
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant opacity-60 hover:text-primary transition-colors active:scale-90 duration-300 ease-out gap-1 w-16" href="#">
+<span class="material-symbols-outlined" data-icon="grid_view">grid_view</span>
+<span class="font-label-caps text-label-caps text-[10px]">Dashboard</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant opacity-60 hover:text-primary transition-colors active:scale-90 duration-300 ease-out gap-1 w-16" href="#">
+<span class="material-symbols-outlined" data-icon="receipt_long">receipt_long</span>
+<span class="font-label-caps text-label-caps text-[10px]">Activity</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant opacity-60 hover:text-primary transition-colors active:scale-90 duration-300 ease-out gap-1 w-16" href="#">
+<span class="material-symbols-outlined" data-icon="insert_chart">insert_chart</span>
+<span class="font-label-caps text-label-caps text-[10px]">Insights</span>
+</a>
+<a class="flex flex-col items-center justify-center bg-secondary-container dark:bg-secondary-container text-on-secondary-container dark:text-on-secondary-container rounded-full w-12 h-12 transition-all duration-300 active:scale-90 shadow-[0_0_15px_rgba(41,161,149,0.3)]" href="#">
+<span class="material-symbols-outlined" data-icon="subscriptions" style="font-variation-settings: 'FILL' 1;">subscriptions</span>
+<!-- Visually hidden label for accessibility, as the JSON style dictates fixed w/h pill -->
+<span class="sr-only font-label-caps text-label-caps">Subs</span>
+</a>
+</nav>
+</body></html>

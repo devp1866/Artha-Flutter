@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Transaction Detail - Finance Pro</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "on-primary-fixed": "#161349",
+                      "secondary-container": "#29a195",
+                      "outline-variant": "#47464f",
+                      "surface-container-low": "#1c1a24",
+                      "outline": "#928f9a",
+                      "error": "#ffb4ab",
+                      "on-tertiary-container": "#594983",
+                      "primary": "#e2dfff",
+                      "on-secondary-container": "#00302b",
+                      "on-secondary": "#003732",
+                      "on-error": "#690005",
+                      "surface-container": "#1f1f28",
+                      "surface-variant": "#35343e",
+                      "tertiary-container": "#d0bcff",
+                      "surface-container-lowest": "#0e0d16",
+                      "on-background": "#e5e0ee",
+                      "on-tertiary-fixed-variant": "#4d3d76",
+                      "secondary-fixed": "#89f5e7",
+                      "on-secondary-fixed": "#00201d",
+                      "ledger-green": "#29a195",
+                      "on-surface": "#e5e0ee",
+                      "surface-bright": "#393842",
+                      "error-container": "#93000a",
+                      "secondary-fixed-dim": "#6bd8cb",
+                      "inverse-surface": "#e5e0ee",
+                      "primary-container": "#c3c0ff",
+                      "glass-stroke": "rgba(255, 255, 255, 0.12)",
+                      "on-error-container": "#ffdad6",
+                      "on-primary": "#2c2a5e",
+                      "inverse-primary": "#5a5890",
+                      "on-secondary-fixed-variant": "#005049",
+                      "on-tertiary": "#37265e",
+                      "tertiary-fixed": "#e9ddff",
+                      "inverse-on-surface": "#312f39",
+                      "primary-fixed-dim": "#c3c0ff",
+                      "secondary": "#6bd8cb",
+                      "surface-tint": "#c3c0ff",
+                      "surface-container-highest": "#35343e",
+                      "on-surface-variant": "#c8c5d0",
+                      "surface-container-high": "#2a2933",
+                      "on-primary-fixed-variant": "#434176",
+                      "on-tertiary-fixed": "#210f48",
+                      "surface-dim": "#13121b",
+                      "on-primary-container": "#4e4c83",
+                      "tertiary-fixed-dim": "#d0bcff",
+                      "primary-fixed": "#e3dfff",
+                      "background": "#13121b",
+                      "surface": "#13121b",
+                      "tertiary": "#e9ddff"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "unit": "8px",
+                      "hero-gap": "48px",
+                      "card-padding": "24px",
+                      "gutter-desktop": "32px",
+                      "gutter-mobile": "16px"
+              },
+              "fontFamily": {
+                      "display-hero-mobile": [
+                              "Inter"
+                      ],
+                      "display-hero": [
+                              "Inter"
+                      ],
+                      "body-lg": [
+                              "Inter"
+                      ],
+                      "data-mono": [
+                              "jetbrainsMono"
+                      ],
+                      "headline-lg": [
+                              "Inter"
+                      ],
+                      "label-caps": [
+                              "Inter"
+                      ]
+              },
+              "fontSize": {
+                      "display-hero-mobile": [
+                              "40px",
+                              {
+                                      "lineHeight": "48px",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "display-hero": [
+                              "56px",
+                              {
+                                      "lineHeight": "64px",
+                                      "letterSpacing": "-0.03em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "body-lg": [
+                              "16px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "data-mono": [
+                              "14px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "40px",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "label-caps": [
+                              "12px",
+                              {
+                                      "lineHeight": "16px",
+                                      "letterSpacing": "0.06em",
+                                      "fontWeight": "600"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+      </script>
+<style>
+        .spring-bounce {
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        
+        .glass-panel {
+            background: rgba(28, 26, 36, 0.8);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border-top: 1px solid var(--tw-colors-glass-stroke);
+        }
+        
+        .solid-card {
+            background-color: var(--tw-colors-surface-container);
+            border-radius: var(--tw-border-radius-xl);
+            padding: var(--tw-spacing-card-padding);
+        }
+        
+        /* Hidden scrollbar for sleekness */
+        ::-webkit-scrollbar {
+            width: 0px;
+            background: transparent;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background antialiased h-screen overflow-y-auto pb-24 md:pb-0">
+<!-- TopAppBar (Floating Chrome) -->
+<header class="fixed top-0 w-full z-50 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border-b border-glass-stroke shadow-sm flex items-center justify-between px-gutter-mobile md:px-gutter-desktop h-16 w-full">
+<!-- Leading Action (Back) since this is a detail view -->
+<button class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-variant/50 transition-colors">
+<span class="material-symbols-outlined text-primary dark:text-primary">arrow_back</span>
+</button>
+<!-- Headline -->
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile md:font-headline-lg md:text-headline-lg text-primary dark:text-primary tracking-tight">Finance Pro</h1>
+<!-- Trailing Action -->
+<button class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-variant/50 transition-colors">
+<span class="material-symbols-outlined text-primary dark:text-primary">more_vert</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="pt-24 px-gutter-mobile md:px-gutter-desktop max-w-[1200px] mx-auto min-h-screen pb-16">
+<!-- Hero Section -->
+<section class="flex flex-col items-center justify-center pt-8 pb-hero-gap text-center spring-bounce">
+<!-- Visual Anchor: Large circular badge icon -->
+<div class="w-24 h-24 rounded-full bg-secondary-container/20 flex items-center justify-center mb-6 border border-secondary-container/30">
+<span class="material-symbols-outlined text-4xl text-secondary-container" data-icon="restaurant" data-weight="fill" style="font-variation-settings: 'FILL' 1;">restaurant</span>
+</div>
+<h2 class="font-display-hero-mobile text-display-hero-mobile md:font-display-hero md:text-display-hero text-on-background mb-2">-$124.50</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant">The French Laundry</p>
+<p class="font-data-mono text-data-mono text-outline mt-1">Oct 24, 2023 • 8:42 PM</p>
+</section>
+<!-- Bento Grid Layout for Detail Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<!-- Category Breakdown Card -->
+<div class="solid-card flex flex-col gap-4">
+<div class="flex items-center gap-3 mb-2">
+<span class="material-symbols-outlined text-primary">pie_chart</span>
+<h3 class="font-body-lg text-body-lg font-semibold text-on-background">Category Breakdown</h3>
+</div>
+<div class="flex items-center justify-between py-2 border-b border-surface-variant">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
+<span class="material-symbols-outlined text-sm text-primary">restaurant</span>
+</div>
+<span class="font-body-lg text-body-lg">Food &amp; Dining</span>
+</div>
+<span class="font-data-mono text-data-mono text-on-surface-variant">-$100.00</span>
+</div>
+<div class="flex items-center justify-between py-2">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full bg-tertiary/20 flex items-center justify-center">
+<span class="material-symbols-outlined text-sm text-tertiary">local_bar</span>
+</div>
+<span class="font-body-lg text-body-lg">Drinks</span>
+</div>
+<span class="font-data-mono text-data-mono text-on-surface-variant">-$24.50</span>
+</div>
+</div>
+<!-- Receipt & Notes Card -->
+<div class="solid-card flex flex-col gap-4">
+<div class="flex items-center justify-between mb-2">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-primary">receipt_long</span>
+<h3 class="font-body-lg text-body-lg font-semibold text-on-background">Receipt &amp; Notes</h3>
+</div>
+<button class="text-secondary-container hover:text-secondary-fixed transition-colors font-label-caps text-label-caps uppercase">Add Note</button>
+</div>
+<div class="w-full h-32 rounded-lg bg-surface-variant overflow-hidden relative group cursor-pointer border border-glass-stroke">
+<div class="bg-cover bg-center w-full h-full opacity-60 group-hover:opacity-80 transition-opacity duration-300" data-alt="A macro shot of a crumpled, high-end restaurant receipt lying on a dark textured slate table. The lighting is moody and dramatic, casting sharp shadows that emphasize the texture of the thermal paper. The overall aesthetic is dark mode, luxurious, and slightly mysterious, fitting for a premium financial app interface." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAlxgYX6SiyjaAR_7f4V2eM2yx3FreDEQq8KpYxPysCnhN6PA3iIYLklYufKy4ni5-hv7fHdAXUygSguw6lWXpVbWqjfoZ8k4tZjWMOW2ivYapV_1mmEQ-VqSHseNjY3fzBz6RTHm1jsjH5u1SoWOCRP8FwWzofWRHDsoNlXGmBM0feKFYXzwhT9n1gAdaFKwewcgRoVAmWEGW_ZmJrGgbr6KF-mB3uYdo5TNlOV8Iq4PnkqLX3Tl86')"></div>
+<div class="absolute inset-0 flex items-center justify-center">
+<div class="bg-surface/80 backdrop-blur-sm rounded-full p-2 border border-glass-stroke">
+<span class="material-symbols-outlined text-on-surface">zoom_in</span>
+</div>
+</div>
+</div>
+<p class="font-body-lg text-body-lg text-on-surface-variant text-sm italic">"Anniversary dinner with Sarah."</p>
+</div>
+<!-- Location Map Card (Spans full width on mobile) -->
+<div class="solid-card col-span-1 md:col-span-2 flex flex-col gap-4">
+<div class="flex items-center gap-3 mb-2">
+<span class="material-symbols-outlined text-primary">location_on</span>
+<h3 class="font-body-lg text-body-lg font-semibold text-on-background">Location</h3>
+</div>
+<div class="w-full h-48 rounded-lg bg-surface-variant overflow-hidden relative border border-glass-stroke">
+<img class="object-cover w-full h-full opacity-70" data-alt="A stylized, minimalist map showing a pin located in Yountville, California. The map utilizes a dark mode color palette with deep navy blues and charcoal grays for landmasses, accented by subtle, glowing electric blue roads. The aesthetic is clean, modern, and highly tech-focused, reflecting a premium digital experience." data-location="Yountville, CA" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBbTPK3fbpvvLHwCIi1Nezwl642opL6jn6s8dx2ZQS-3cS6zNXy6ABGOsB892DmXSOz3tPihmhGKtexreymAP_y49zQHePy0d12Z1ZF-6n9ajLhPR1BSwJ0EbQI-9F9E6LtT6T6jvp1W8ZuENvNy7A3OboxZFebK4A6sME08uIwOR-kXm2x99-rB4-owbgoYL841i5-lAbk2916_rkJl1p3DrTunhPgoMb1fgfqIw3c-0M86VnJbT1T"/>
+</div>
+<div class="flex justify-between items-end mt-2">
+<div>
+<p class="font-body-lg text-body-lg text-on-background">6640 Washington St</p>
+<p class="font-body-lg text-body-lg text-sm text-on-surface-variant">Yountville, CA 94599</p>
+</div>
+<button class="w-10 h-10 rounded-full bg-surface-variant flex items-center justify-center hover:bg-surface-bright transition-colors">
+<span class="material-symbols-outlined text-on-surface-variant text-sm">directions</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Controls Section -->
+<div class="mt-hero-gap flex flex-col sm:flex-row gap-4 justify-center items-center">
+<button class="w-full sm:w-auto px-8 py-4 bg-primary-container text-on-primary-container rounded-full font-label-caps text-label-caps tracking-widest hover:bg-primary-fixed hover:-translate-y-1 transition-all duration-300 shadow-[0_4px_14px_rgba(195,192,255,0.2)]">
+                Split Transaction
+            </button>
+<button class="w-full sm:w-auto px-8 py-4 bg-transparent border border-outline text-on-surface rounded-full font-label-caps text-label-caps tracking-widest hover:bg-surface-variant transition-all duration-300">
+                Report Issue
+            </button>
+</div>
+</main>
+<!-- No BottomNav rendered because this is a detail view (Contextual State & Identity Mandate) -->
+<script>
+        // Simple entrance animation for cards
+        document.addEventListener('DOMContentLoaded', () => {
+            const cards = document.querySelectorAll('.solid-card');
+            cards.forEach((card, index) => {
+                card.style.opacity = '0';
+                card.style.transform = 'translateY(20px)';
+                setTimeout(() => {
+                    card.style.transition = 'all 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+                    card.style.opacity = '1';
+                    card.style.transform = 'translateY(0)';
+                }, 100 + (index * 150));
+            });
+        });
+    </script>
+</body></html>

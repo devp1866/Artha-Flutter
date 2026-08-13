@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/categories/app_categories.dart';
-import '../../categories/providers/category_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
@@ -55,6 +53,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
       });
 
       ref.invalidate(monthlyBudgetsProvider);
+      ref.invalidate(homeBudgetsProvider);
       
       if (mounted) {
         if (context.canPop()) {

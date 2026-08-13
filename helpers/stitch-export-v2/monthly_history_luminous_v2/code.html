@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Monthly History - Luminous Finance</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "on-primary-fixed-variant": "#434176",
+                      "ledger-green": "#29a195",
+                      "surface-container": "#201e28",
+                      "surface-tint": "#c3c0ff",
+                      "on-error": "#690005",
+                      "on-tertiary-fixed-variant": "#4d3d76",
+                      "inverse-primary": "#5a5890",
+                      "on-surface-variant": "#c8c5d0",
+                      "surface-bright": "#3a3842",
+                      "primary": "#e2dfff",
+                      "surface-container-high": "#2a2933",
+                      "tertiary": "#e9ddff",
+                      "secondary-fixed-dim": "#6bd8cb",
+                      "outline": "#928f9a",
+                      "secondary": "#6bd8cb",
+                      "on-tertiary-fixed": "#210f48",
+                      "secondary-fixed": "#89f5e7",
+                      "surface-dim": "#13121b",
+                      "outline-variant": "#47464f",
+                      "secondary-container": "#29a195",
+                      "on-primary-container": "#4e4c83",
+                      "on-secondary-container": "#00302b",
+                      "surface": "#13121b",
+                      "tertiary-fixed-dim": "#d0bcff",
+                      "tertiary-container": "#d0bcff",
+                      "on-secondary-fixed": "#00201d",
+                      "on-primary-fixed": "#161349",
+                      "on-secondary": "#003732",
+                      "on-tertiary": "#37265e",
+                      "inverse-on-surface": "#312f39",
+                      "glass-stroke": "rgba(255, 255, 255, 0.12)",
+                      "tertiary-fixed": "#e9ddff",
+                      "background": "#13121b",
+                      "surface-variant": "#35343e",
+                      "primary-fixed": "#e3dfff",
+                      "inverse-surface": "#e5e0ee",
+                      "surface-container-highest": "#35343e",
+                      "error": "#ffb4ab",
+                      "error-container": "#93000a",
+                      "on-primary": "#2c2a5e",
+                      "surface-container-low": "#1c1a24",
+                      "on-background": "#e5e0ee",
+                      "surface-container-lowest": "#0e0d16",
+                      "on-tertiary-container": "#594983",
+                      "on-error-container": "#ffdad6",
+                      "on-surface": "#e5e0ee",
+                      "on-secondary-fixed-variant": "#005049",
+                      "primary-container": "#c3c0ff",
+                      "primary-fixed-dim": "#c3c0ff"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "gutter-mobile": "16px",
+                      "unit": "8px",
+                      "card-padding": "24px",
+                      "hero-gap": "48px",
+                      "gutter-desktop": "32px"
+              },
+              "fontFamily": {
+                      "body-lg": [
+                              "Inter"
+                      ],
+                      "display-hero-mobile": [
+                              "Inter"
+                      ],
+                      "display-hero": [
+                              "Inter"
+                      ],
+                      "headline-lg": [
+                              "Inter"
+                      ],
+                      "data-mono": [
+                              "jetbrainsMono"
+                      ],
+                      "label-caps": [
+                              "Inter"
+                      ]
+              },
+              "fontSize": {
+                      "body-lg": [
+                              "16px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "display-hero-mobile": [
+                              "40px",
+                              {
+                                      "lineHeight": "48px",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "display-hero": [
+                              "56px",
+                              {
+                                      "lineHeight": "64px",
+                                      "letterSpacing": "-0.03em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "40px",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "data-mono": [
+                              "14px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "label-caps": [
+                              "12px",
+                              {
+                                      "lineHeight": "16px",
+                                      "letterSpacing": "0.06em",
+                                      "fontWeight": "600"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+      </script>
+<style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #13121b;
+            color: #e5e0ee;
+        }
+        .data-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom scrollbar for webkit */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body class="bg-background text-on-surface antialiased min-h-screen flex flex-col pb-24 pt-16">
+<!-- Top App Bar -->
+<header class="bg-background/80 dark:bg-background/80 backdrop-blur-xl border-b border-glass-stroke shadow-sm fixed top-0 w-full z-50 flex items-center justify-between px-gutter-mobile h-16 w-full hidden md:flex">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-full overflow-hidden border border-glass-stroke">
+<img class="w-full h-full object-cover" data-alt="A macro shot of a sleek, minimalist glowing neon ring with subtle reflections on a dark glossy surface. The lighting is moody and technological, emphasizing precise engineering and high-end digital aesthetics in deep dark tones with a hint of vibrant cyan." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDpdQIq9NP_Vj9HYbMaEyQPpVrn5dRTYy6eh-iLVc0eLiiQTJ-sTECTkBq1BQUaZOLtXxc8B3cITGyxbn6XA1ppn6vPedLBJulCXWPED4SEkpqfA0QIUj4foQ0rckAuQ9D_kht7DENg4Vud0NVgruRYz62e-YgSm7z-yDpOBGtvLsw3Pc8FGvec_iJGcqbcyw_KGUrijMpnzVAc-2cfw2-FESxarb8xlFO8SnWAyoQXwsrg-IMteKA_"/>
+</div>
+<span class="font-headline-lg font-bold text-primary">Monthly History</span>
+</div>
+<div class="flex items-center gap-4 text-on-surface-variant">
+<button class="hover:opacity-80 transition-opacity active:scale-95 duration-200 ease-out">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+</div>
+</header>
+<header class="bg-background/80 dark:bg-background/80 backdrop-blur-xl shadow-sm fixed top-0 w-full z-50 flex items-center justify-between px-gutter-mobile h-16 w-full md:hidden">
+<div class="flex items-center gap-3">
+<button class="hover:opacity-80 transition-opacity active:scale-95 duration-200 ease-out text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="arrow_back">arrow_back</span>
+</button>
+<span class="font-headline-lg-mobile font-bold text-primary">Monthly History</span>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-grow px-gutter-mobile md:px-gutter-desktop max-w-screen-xl mx-auto w-full pt-8 pb-12 flex flex-col gap-6 md:gap-8">
+<!-- Search Bar -->
+<div class="w-full relative group">
+<div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-on-surface-variant group-focus-within:text-secondary transition-colors duration-300">
+<span class="material-symbols-outlined" data-icon="search">search</span>
+</div>
+<input class="w-full bg-surface-container/50 border border-glass-stroke text-on-surface rounded-full py-3 pl-12 pr-4 font-body-lg text-body-lg placeholder-on-surface-variant focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:bg-surface-container transition-all duration-300 shadow-inner" placeholder="Search transactions..." type="text"/>
+</div>
+<!-- Floating Cards List -->
+<div class="flex flex-col gap-4">
+<!-- June 2024 -->
+<button class="w-full bg-surface-container rounded-xl p-card-padding border border-glass-stroke shadow-sm hover:shadow-lg hover:border-surface-bright hover:-translate-y-1 transition-all duration-300 ease-out flex items-center justify-between group active:scale-95">
+<div class="flex flex-col items-start gap-1">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-on-surface group-hover:text-primary transition-colors">June 2024</h3>
+<p class="font-body-lg text-body-lg text-on-surface-variant">42 transactions</p>
+</div>
+<div class="flex flex-col items-end gap-1">
+<span class="font-data-mono text-data-mono text-lg font-bold text-on-surface">$4,250.00</span>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-secondary group-hover:translate-x-1 transition-all duration-300" data-icon="chevron_right">chevron_right</span>
+</div>
+</button>
+<!-- May 2024 -->
+<button class="w-full bg-surface-container rounded-xl p-card-padding border border-glass-stroke shadow-sm hover:shadow-lg hover:border-surface-bright hover:-translate-y-1 transition-all duration-300 ease-out flex items-center justify-between group active:scale-95">
+<div class="flex flex-col items-start gap-1">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-on-surface group-hover:text-primary transition-colors">May 2024</h3>
+<p class="font-body-lg text-body-lg text-on-surface-variant">38 transactions</p>
+</div>
+<div class="flex flex-col items-end gap-1">
+<span class="font-data-mono text-data-mono text-lg font-bold text-on-surface">$3,820.50</span>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-secondary group-hover:translate-x-1 transition-all duration-300" data-icon="chevron_right">chevron_right</span>
+</div>
+</button>
+<!-- April 2024 -->
+<button class="w-full bg-surface-container rounded-xl p-card-padding border border-glass-stroke shadow-sm hover:shadow-lg hover:border-surface-bright hover:-translate-y-1 transition-all duration-300 ease-out flex items-center justify-between group active:scale-95">
+<div class="flex flex-col items-start gap-1">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-on-surface group-hover:text-primary transition-colors">April 2024</h3>
+<p class="font-body-lg text-body-lg text-on-surface-variant">51 transactions</p>
+</div>
+<div class="flex flex-col items-end gap-1">
+<span class="font-data-mono text-data-mono text-lg font-bold text-on-surface">$5,100.25</span>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-secondary group-hover:translate-x-1 transition-all duration-300" data-icon="chevron_right">chevron_right</span>
+</div>
+</button>
+<!-- March 2024 -->
+<button class="w-full bg-surface-container rounded-xl p-card-padding border border-glass-stroke shadow-sm hover:shadow-lg hover:border-surface-bright hover:-translate-y-1 transition-all duration-300 ease-out flex items-center justify-between group active:scale-95">
+<div class="flex flex-col items-start gap-1">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-on-surface group-hover:text-primary transition-colors">March 2024</h3>
+<p class="font-body-lg text-body-lg text-on-surface-variant">29 transactions</p>
+</div>
+<div class="flex flex-col items-end gap-1">
+<span class="font-data-mono text-data-mono text-lg font-bold text-on-surface">$2,950.00</span>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-secondary group-hover:translate-x-1 transition-all duration-300" data-icon="chevron_right">chevron_right</span>
+</div>
+</button>
+<!-- February 2024 -->
+<button class="w-full bg-surface-container rounded-xl p-card-padding border border-glass-stroke shadow-sm hover:shadow-lg hover:border-surface-bright hover:-translate-y-1 transition-all duration-300 ease-out flex items-center justify-between group active:scale-95">
+<div class="flex flex-col items-start gap-1">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-on-surface group-hover:text-primary transition-colors">February 2024</h3>
+<p class="font-body-lg text-body-lg text-on-surface-variant">35 transactions</p>
+</div>
+<div class="flex flex-col items-end gap-1">
+<span class="font-data-mono text-data-mono text-lg font-bold text-on-surface">$3,400.75</span>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-secondary group-hover:translate-x-1 transition-all duration-300" data-icon="chevron_right">chevron_right</span>
+</div>
+</button>
+</div>
+</main>
+<!-- Bottom Navigation Bar (Mobile) -->
+<nav class="bg-surface-container/80 dark:bg-surface-container/80 backdrop-blur-xl shadow-2xl fixed bottom-0 w-full z-50 rounded-t-xl flex justify-around items-center h-20 px-4 pb-4 w-full md:hidden border-t-0">
+<button class="flex flex-col items-center gap-1 text-on-surface-variant hover:text-secondary-fixed transition-colors active:scale-90 transition-transform duration-300">
+<span class="material-symbols-outlined text-2xl" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="font-label-caps text-label-caps">Vault</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-secondary bg-secondary-container/20 rounded-full px-4 py-1 hover:text-secondary-fixed transition-colors active:scale-90 transition-transform duration-300">
+<span class="material-symbols-outlined text-2xl" data-icon="query_stats" data-weight="fill" style="font-variation-settings: 'FILL' 1;">query_stats</span>
+<span class="font-label-caps text-label-caps">Trends</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant hover:text-secondary-fixed transition-colors active:scale-90 transition-transform duration-300">
+<span class="material-symbols-outlined text-2xl" data-icon="auto_graph">auto_graph</span>
+<span class="font-label-caps text-label-caps">Markets</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant hover:text-secondary-fixed transition-colors active:scale-90 transition-transform duration-300">
+<span class="material-symbols-outlined text-2xl" data-icon="person">person</span>
+<span class="font-label-caps text-label-caps">Account</span>
+</button>
+</nav>
+</body></html>

@@ -11,8 +11,6 @@ import '../../features/expenses/models/expense.dart';
 import '../../features/expenses/providers/expense_provider.dart';
 import '../../features/settings/models/import_job.dart';
 import '../../features/settings/providers/import_job_provider.dart';
-import '../../core/categories/app_categories.dart';
-import '../../features/categories/providers/category_provider.dart';
 import '../../features/categories/providers/category_provider.dart';
 import '../supabase/supabase_provider.dart';
 

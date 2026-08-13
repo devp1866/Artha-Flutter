@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Luminous Finance - Login</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-error": "#690005",
+                        "secondary-fixed-dim": "#6bd8cb",
+                        "primary": "#e2dfff",
+                        "surface-dim": "#13121b",
+                        "on-secondary-container": "#00302b",
+                        "background": "#13121b",
+                        "ledger-green": "#29a195",
+                        "on-surface-variant": "#c8c5d0",
+                        "tertiary": "#e9ddff",
+                        "inverse-on-surface": "#312f39",
+                        "surface-container-highest": "#35343e",
+                        "surface-variant": "#35343e",
+                        "on-background": "#e5e0ee",
+                        "on-secondary": "#003732",
+                        "surface-container": "#201e28",
+                        "on-primary-fixed": "#161349",
+                        "glass-stroke": "rgba(255, 255, 255, 0.12)",
+                        "primary-container": "#c3c0ff",
+                        "surface-tint": "#c3c0ff",
+                        "secondary-fixed": "#89f5e7",
+                        "surface-bright": "#393842",
+                        "on-tertiary": "#37265e",
+                        "tertiary-fixed": "#e9ddff",
+                        "surface-container-low": "#1c1a24",
+                        "on-surface": "#e5e0ee",
+                        "on-primary-fixed-variant": "#434176",
+                        "outline": "#928f9a",
+                        "primary-fixed": "#e3dfff",
+                        "primary-fixed-dim": "#c3c0ff",
+                        "on-secondary-fixed-variant": "#005049",
+                        "error": "#ffb4ab",
+                        "on-primary": "#2c2a5e",
+                        "inverse-surface": "#e5e0ee",
+                        "surface-container-lowest": "#0e0d16",
+                        "surface-container-high": "#2a2933",
+                        "tertiary-container": "#d0bcff",
+                        "on-error-container": "#ffdad6",
+                        "on-tertiary-fixed": "#210f48",
+                        "outline-variant": "#47464f",
+                        "secondary": "#6bd8cb",
+                        "on-secondary-fixed": "#00201d",
+                        "secondary-container": "#29a195",
+                        "on-tertiary-container": "#594983",
+                        "error-container": "#93000a",
+                        "surface": "#13121b",
+                        "tertiary-fixed-dim": "#d0bcff",
+                        "inverse-primary": "#5a5890",
+                        "on-tertiary-fixed-variant": "#4d3d76",
+                        "on-primary-container": "#4e4c83"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "unit": "8px",
+                        "gutter-desktop": "32px",
+                        "card-padding": "24px",
+                        "gutter-mobile": "16px",
+                        "hero-gap": "48px"
+                    },
+                    "fontFamily": {
+                        "display-hero-mobile": ["Inter"],
+                        "data-mono": ["JetBrains Mono"],
+                        "display-hero": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "headline-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "display-hero-mobile": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "data-mono": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+                        "display-hero": ["56px", { "lineHeight": "64px", "letterSpacing": "-0.03em", "fontWeight": "700" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "label-caps": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
+                        "headline-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .glass-panel {
+            background-color: rgba(42, 41, 51, 0.6);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .input-glow:focus-within {
+            box-shadow: 0 0 0 2px #c3c0ff;
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface min-h-screen flex flex-col items-center justify-center font-body-lg">
+<!-- Ambient Background -->
+<div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+<div class="absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] bg-primary-container/10 rounded-full blur-[100px]"></div>
+<div class="absolute bottom-[-10%] right-[-10%] w-[60vw] h-[60vw] bg-tertiary-container/10 rounded-full blur-[120px]"></div>
+</div>
+<!-- Login Container -->
+<main class="relative z-10 w-full max-w-[440px] px-gutter-mobile md:px-0">
+<!-- Header -->
+<div class="mb-hero-gap text-center">
+<h1 class="font-display-hero-mobile text-display-hero-mobile text-on-surface mb-2">Login</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant">Welcome back to Luminous Finance</p>
+</div>
+<!-- Glassmorphism Form Card -->
+<div class="glass-panel rounded-xl p-card-padding shadow-2xl">
+<form action="#" class="space-y-6">
+<!-- Email Input -->
+<div class="space-y-2">
+<label class="block font-label-caps text-label-caps text-on-surface-variant" for="email">Email Address</label>
+<div class="relative flex items-center bg-surface-container-high rounded-full border border-outline-variant input-glow transition-shadow duration-300">
+<div class="pl-4 pr-2 flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">mail</span>
+</div>
+<input class="w-full bg-transparent border-none py-4 px-2 text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 rounded-r-full font-body-lg text-body-lg" id="email" name="email" placeholder="you@example.com" required="" type="email"/>
+</div>
+</div>
+<!-- Password Input -->
+<div class="space-y-2">
+<label class="block font-label-caps text-label-caps text-on-surface-variant" for="password">Password</label>
+<div class="relative flex items-center bg-surface-container-high rounded-full border border-outline-variant input-glow transition-shadow duration-300">
+<div class="pl-4 pr-2 flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">lock</span>
+</div>
+<input class="w-full bg-transparent border-none py-4 px-2 text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 font-body-lg text-body-lg" id="password" name="password" placeholder="••••••••" required="" type="password"/>
+<button class="pr-4 pl-2 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">visibility_off</span>
+</button>
+</div>
+</div>
+<!-- Actions -->
+<div class="flex items-center justify-between pt-2">
+<label class="flex items-center space-x-2 cursor-pointer group">
+<div class="relative flex items-center justify-center w-5 h-5 rounded border border-outline-variant bg-surface-container group-hover:border-primary-container transition-colors">
+<input class="opacity-0 absolute w-full h-full cursor-pointer peer" type="checkbox"/>
+<span class="material-symbols-outlined text-[16px] text-primary-container opacity-0 peer-checked:opacity-100 transition-opacity" style="font-variation-settings: 'FILL' 1;">check</span>
+</div>
+<span class="font-body-lg text-[14px] text-on-surface-variant">Remember me</span>
+</label>
+<a class="font-body-lg text-[14px] text-primary-container hover:text-primary transition-colors" href="#">Forgot Password?</a>
+</div>
+<!-- Submit Button -->
+<button class="w-full py-4 bg-primary-container text-on-primary-container rounded-full font-body-lg text-body-lg font-semibold hover:bg-primary transition-colors duration-300 active:scale-[0.98] shadow-lg hover:shadow-primary-container/20 flex justify-center items-center gap-2" type="submit">
+                    Login
+                    <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 0;">arrow_forward</span>
+</button>
+</form>
+</div>
+<!-- Footer Links -->
+<div class="mt-8 text-center">
+<p class="font-body-lg text-body-lg text-on-surface-variant">
+                Don't have an account? 
+                <a class="text-primary-container font-semibold hover:text-primary transition-colors" href="#">Sign Up</a>
+</p>
+</div>
+</main>
+</body></html>

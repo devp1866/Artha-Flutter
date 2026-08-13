@@ -43,6 +43,7 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
       
       IconData? customIcon;
       if (custom.icon != null && custom.icon!.isNotEmpty) {
+        // ignore: non_const_argument_for_const_parameter
         customIcon = IconData(int.parse(custom.icon!), fontFamily: 'MaterialIcons');
       }
       
@@ -136,7 +137,7 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
       userId: _userId!,
       name: name.trim(),
       icon: icon.codePoint.toString(),
-      color: color.value.toString(),
+      color: color.toARGB32().toString(),
       createdAt: DateTime.now(),
     );
 

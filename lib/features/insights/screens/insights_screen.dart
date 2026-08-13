@@ -10,10 +10,8 @@ import '../../../core/widgets/month_year_picker.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
-import '../../analytics/models/budget.dart';
 import '../../analytics/providers/budget_provider.dart';
 import '../models/insight_data.dart';
-import '../providers/insight_computation_service.dart';
 import '../providers/insight_provider.dart';
 import '../providers/gemini_service.dart';
 
