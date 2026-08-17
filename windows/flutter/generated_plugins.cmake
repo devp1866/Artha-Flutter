@@ -6,6 +6,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   app_links
   local_auth_windows
   printing
+  sentry_flutter
   share_plus
   url_launcher_windows
 )

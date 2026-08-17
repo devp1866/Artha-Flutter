@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Artha Home Screen Widget Layout
+  Colors match AppTheme dark palette:
+    background:       #13121B
+    primary:          #C3C0FF  (lavender)
+    primaryContainer: #4F46E5  (indigo)
+    surface:          #1B1B24
+    onSurface:        #E4E1EE
+    onSurfaceVariant: #C7C4D8
+    secondary:        #6BD8CB  (teal)
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/artha_widget_background"
+    android:padding="16dp">
+
+    <!-- Month label -->
+    <TextView
+        android:id="@+id/widget_month_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="This Month"
+        android:textColor="#C7C4D8"
+        android:textSize="11sp"
+        android:letterSpacing="0.08"
+        android:fontFamily="sans-serif-medium"
+        android:textAllCaps="true" />
+
+    <!-- Spend amount -->
+    <TextView
+        android:id="@+id/widget_month_total"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="₹0"
+        android:textColor="#C3C0FF"
+        android:textSize="28sp"
+        android:fontFamily="sans-serif-medium"
+        android:layout_marginTop="4dp" />
+
+    <!-- Spacer -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- Divider -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#2A2933"
+        android:layout_marginBottom="10dp"/>
+
+    <!-- Add Expense button -->
+    <LinearLayout
+        android:id="@+id/widget_add_expense_btn"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/artha_widget_btn_bg"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/ic_shortcut_add_expense"
+            android:tint="#4F46E5" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Add Expense"
+            android:textColor="#E4E1EE"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+</LinearLayout>

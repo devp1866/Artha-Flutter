@@ -1,4 +1,4 @@
-name: artha
+name: Artha
 description: Artha — Personal Finance Tracker built on the Luminous Finance design system.
 publish_to: 'none'
 version: 1.0.0+2
@@ -46,6 +46,12 @@ dependencies:
   path_provider: ^2.1.6
   timezone: any
   url_launcher: ^6.3.2
+  # Crash reporting
+  sentry_flutter: ^9.0.0
+  # Android home screen widget data bridge
+  home_widget: ^0.7.0
+  # Android app shortcuts (long-press icon)
+  quick_actions: ^1.0.7
 dev_dependencies:
   flutter_test:
     sdk: flutter

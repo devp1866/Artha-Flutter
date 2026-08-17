@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/services/widget_service.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../tags/models/tag.dart';
@@ -199,6 +200,19 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       ref.invalidate(monthlyExpensesProvider);
       // ignore: unused_result
       ref.invalidate(allExpensesProvider);
+
+      // Update home screen widget with new month total
+      if (mounted) {
+        final now = DateTime.now();
+        final monthLabel = DateFormat('MMMM yyyy').format(now);
+        // Get updated monthly expenses total
+        final monthlyTotal = (ref.read(monthlyExpensesProvider).valueOrNull ?? [])
+            .fold(0.0, (s, e) => s + e.amount);
+        unawaited(WidgetService.updateMonthlyTotal(
+          total: monthlyTotal + (widget.existing == null ? amount : 0),
+          monthLabel: monthLabel,
+        ));
+      }
 
       if (!mounted) return;
       

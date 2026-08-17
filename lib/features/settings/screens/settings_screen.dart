@@ -203,6 +203,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.lg),
           _SectionCard(
             title: 'About',
             child: Column(
@@ -218,6 +219,25 @@ class SettingsScreen extends ConsumerWidget {
                   leading: Icon(Icons.info_outline_rounded, color: context.appColors.primary),
                   title: Text('App Version', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   subtitle: Text('1.0.0', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          // ── Developer / Debug ────────────────────────────────────────────────
+          _SectionCard(
+            title: 'Developer',
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.bug_report_outlined, color: context.appColors.error),
+                  title: Text('Test Crash Report', style: AppTextStyles.bodyLg(color: context.appColors.error)),
+                  subtitle: Text('Sends a test error to Sentry', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                  onTap: () {
+                    // Throws a Dart exception that Sentry will capture
+                    throw StateError('[Artha] Manual test crash — please verify in Sentry dashboard');
+                  },
                 ),
               ],
             ),

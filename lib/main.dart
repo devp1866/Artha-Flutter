@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
@@ -11,6 +12,8 @@ import 'features/auth/widgets/biometric_lock_overlay.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/recurring_processor_service.dart';
 import 'core/widgets/auto_logout_overlay.dart';
+import 'core/services/sentry_service.dart';
+import 'core/services/shortcuts_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +36,27 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
 
+  // Sentry DSN — empty string disables Sentry gracefully
+  final sentryDsn = dotenv.env['SENTRY_DSN'] ?? '';
+
+  if (sentryDsn.isNotEmpty) {
+    await SentryFlutter.init(
+      (options) {
+        options.dsn = sentryDsn;
+        options.tracesSampleRate = 0.1; // 10% of transactions for performance
+        options.beforeSend = SentryService.beforeSend;
+        // Never capture screenshots or view hierarchies (may show financial data)
+        options.attachScreenshot = false;
+      },
+      appRunner: () => _runApp(prefs),
+    );
+  } else {
+    // Sentry disabled — run app directly
+    _runApp(prefs);
+  }
+}
+
+void _runApp(SharedPreferences prefs) {
   runApp(
     ProviderScope(
       overrides: [
@@ -58,13 +82,17 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
     super.initState();
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
       if (data.event == AuthChangeEvent.passwordRecovery) {
-        // Navigate to update password screen
         ref.read(appRouterProvider).go('/update-password');
       } else if (data.event == AuthChangeEvent.signedIn || data.event == AuthChangeEvent.initialSession) {
         if (data.session != null) {
           ref.read(recurringProcessorProvider).processAll();
         }
       }
+    });
+
+    // Initialize app shortcuts (long-press icon on Android)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ShortcutsService.init(ref.read(appRouterProvider));
     });
   }
 

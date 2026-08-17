@@ -43,6 +43,57 @@ class ExpenseRepository {
     return (rows as List).map((r) => Expense.fromMap(r)).toList();
   }
 
+  /// Fetch a single page of expenses with optional server-side filters.
+  /// [page] is 0-indexed. Returns empty list when no more data.
+  Future<List<Expense>> fetchPage({
+    required String userId,
+    required int page,
+    int pageSize = 30,
+    DateTime? dateFrom,
+    DateTime? dateTo,
+    List<String>? categoryIds,
+    List<String>? tagIds,
+    String? searchText, // searches note via ilike
+  }) async {
+    final from = page * pageSize;
+    final to = from + pageSize - 1;
+
+    var query = _client
+        .from('expenses')
+        .select('*, tags(*)')
+        .eq('user_id', userId);
+
+    if (dateFrom != null) {
+      query = query.gte('expense_date', _fmt(dateFrom));
+    }
+    if (dateTo != null) {
+      // inclusive: add 1 day and use lt
+      final exclusiveEnd = dateTo.add(const Duration(days: 1));
+      query = query.lt('expense_date', _fmt(exclusiveEnd));
+    }
+    if (categoryIds != null && categoryIds.isNotEmpty) {
+      query = query.inFilter('category_id', categoryIds);
+    }
+    if (searchText != null && searchText.isNotEmpty) {
+      query = query.ilike('note', '%$searchText%');
+    }
+
+    final rows = await query
+        .order('expense_date', ascending: false)
+        .range(from, to);
+
+    var expenses = (rows as List).map((r) => Expense.fromMap(r)).toList();
+
+    // Tag filter is post-fetch because tags are a nested join
+    if (tagIds != null && tagIds.isNotEmpty) {
+      expenses = expenses
+          .where((e) => e.tags.any((t) => tagIds.contains(t.id)))
+          .toList();
+    }
+
+    return expenses;
+  }
+
   /// Insert a new expense. Returns the created row.
   Future<Expense> insert(Expense expense) async {
     final row = await _client
