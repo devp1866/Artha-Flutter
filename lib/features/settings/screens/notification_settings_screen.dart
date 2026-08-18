@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:app_settings/app_settings.dart'; // I need to check if app_settings is in pubspec, wait
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/notification_service.dart';
 import '../providers/notification_settings_provider.dart';
@@ -142,7 +141,7 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
       subtitle: subtitle != null ? Text(subtitle, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)) : null,
       value: value,
       onChanged: onChanged,
-      activeColor: context.appColors.primary,
+      activeTrackColor: context.appColors.primary,
       contentPadding: EdgeInsets.zero,
     );
   }

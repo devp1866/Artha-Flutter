@@ -18,7 +18,7 @@ class TotpEnrollScreen extends ConsumerStatefulWidget {
 class _TotpEnrollScreenState extends ConsumerState<TotpEnrollScreen> {
   final TextEditingController _codeController = TextEditingController();
   bool _isLoading = false;
-  AuthMfaEnrollResponse? _enrollResponse;
+  dynamic _enrollResponse;
   String? _error;
 
   @override
@@ -62,7 +62,7 @@ class _TotpEnrollScreenState extends ConsumerState<TotpEnrollScreen> {
       final client = ref.read(supabaseClientProvider);
       final challenge = await client.auth.mfa.challenge(factorId: _enrollResponse!.id);
       
-      final verifyRes = await client.auth.mfa.verify(
+      await client.auth.mfa.verify(
         factorId: _enrollResponse!.id, 
         challengeId: challenge.id, 
         code: code
@@ -128,7 +128,7 @@ class _TotpEnrollScreenState extends ConsumerState<TotpEnrollScreen> {
                   if (_error != null)
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.md),
-                      margin: const EdgeInsets.bottom(AppSpacing.lg),
+                      margin: const EdgeInsets.only(bottom: AppSpacing.lg),
                       decoration: BoxDecoration(
                         color: context.appColors.errorContainer,
                         borderRadius: AppRadius.mdAll,

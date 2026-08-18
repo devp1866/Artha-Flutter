@@ -30,6 +30,9 @@ class PersonDetailScreen extends ConsumerStatefulWidget {
 class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   bool _isSettlingAll = false;
   bool _isProcessing = false;
+  void _showPersonOptions(BuildContext context, WidgetRef ref) {
+    // Empty for now, or you can implement actual options
+  }
 
   @override
   Widget build(BuildContext context) {

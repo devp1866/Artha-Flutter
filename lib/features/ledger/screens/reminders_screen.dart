@@ -32,6 +32,7 @@ class RemindersScreen extends ConsumerWidget {
             style: AppTextStyles.titleMd(color: colors.onSurface)),
         actions: [
           IconButton(
+            tooltip: 'Notification settings',
             icon: Icon(Icons.notifications_none_rounded, color: colors.outline),
             onPressed: () {},
           ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -213,85 +214,6 @@ class NotificationService {
     await prefs.setBool('has_asked_notif_permission', true);
   }
 
-  Future<void> scheduleRenewalReminder({
-    required int id,
-    required String title,
-    required String body,
-    required DateTime renewalDate,
-    String? payload,
-  }) async {
-    final settings = await _getSettings();
-    if (!settings.subscriptionRemindersEnabled) return;
-
-    // Schedule 2 days before renewal date at 10 AM
-    var reminderDate = renewalDate.subtract(const Duration(days: 2));
-    reminderDate = DateTime(
-      reminderDate.year,
-      reminderDate.month,
-      reminderDate.day,
-      10, // 10 AM
-      0,
-    );
-    reminderDate = _adjustForQuietHours(reminderDate, settings);
-
-    if (reminderDate.isBefore(DateTime.now())) return;
-
-    final tz.TZDateTime scheduledDate = tz.TZDateTime.from(reminderDate, tz.local);
-
-    const androidDetails = AndroidNotificationDetails(
-      _remindersChannelId,
-      'Reminders',
-      channelDescription: 'Reminders for subscriptions and ledger dues',
-      importance: Importance.high,
-      priority: Priority.high,
-      color: Color(0xFF00C853), // Material green A700 to match primary concept
-    );
-    const iosDetails = DarwinNotificationDetails();
-    const details = NotificationDetails(android: androidDetails, iOS: iosDetails);
-
-    await _notificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      scheduledDate,
-      details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time,
-      payload: payload,
-    );
-  }
-
-  Future<void> cancelReminder(int id) async {
-    await _notificationsPlugin.cancel(id);
-  }
-
-  Future<void> showBudgetAlert({
-    required String title,
-    required String body,
-  }) async {
-    final settings = await _getSettings();
-    if (!settings.budgetAlertsEnabled) return;
-
-    const androidDetails = AndroidNotificationDetails(
-      _budgetChannelId,
-      'Budget Alerts',
-      channelDescription: 'Alerts when category or overall budgets exceed thresholds',
-      importance: Importance.high,
-      priority: Priority.high,
-      color: Color(0xFFE53935), // Red
-    );
-    const iosDetails = DarwinNotificationDetails();
-    const details = NotificationDetails(android: androidDetails, iOS: iosDetails);
-
-    await _notificationsPlugin.show(
-      DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      title,
-      body,
-      details,
-    );
-  }
 
   // Generates a deterministic ID from an entry string ID and day offset
   static int _getLedgerNotificationId(String entryId, int dayOffset) {
@@ -440,7 +362,7 @@ class NotificationService {
       final context = rootNavigatorKey.currentContext;
       if (context != null) {
         final currentRoute = GoRouter.of(context).routerDelegate.currentConfiguration.last.matchedLocation;
-        if (currentRoute == AppRoutes.home || currentRoute == AppRoutes.insights) {
+        if (currentRoute == AppRoutes.home || currentRoute == AppRoutes.analytics) {
           // Subtle in-app indicator
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -473,7 +395,7 @@ class NotificationService {
   }
 
   Future<void> checkBudgets({
-    required WidgetRef ref,
+    required dynamic ref,
     required double amount,
     required String categoryId,
     required DateTime date,
@@ -582,83 +504,6 @@ class NotificationService {
     }
   }
 
-  // Generates a deterministic ID from an entry string ID and day offset
-  static int _getLedgerNotificationId(String entryId, int dayOffset) {
-    return Object.hash(entryId, dayOffset) & 0x7FFFFFFF;
-  }
-
-  Future<void> scheduleLedgerReminders({
-    required String entryId,
-    required DateTime entryDate,
-    required String personId,
-    required String personName,
-    required double amount,
-    required bool isOwedToMe,
-  }) async {
-    final settings = await _getSettings();
-    if (!settings.ledgerRemindersEnabled) return;
-
-    // We schedule 4 reminders: 30, 90, 180, 365 days after entryDate
-    final offsets = [30, 90, 180, 365];
-    final amountStr = '₹${amount.toStringAsFixed(0)}';
-    final payload = '/ledger/person?personId=$personId';
-
-    for (final days in offsets) {
-      final id = _getLedgerNotificationId(entryId, days);
-      var remindDate = entryDate.add(Duration(days: days));
-      
-      // Schedule at 10 AM
-      remindDate = DateTime(
-        remindDate.year,
-        remindDate.month,
-        remindDate.day,
-        10,
-        0,
-      );
-      
-      remindDate = _adjustForQuietHours(remindDate, settings);
-
-      if (remindDate.isBefore(DateTime.now())) continue;
-
-      final tz.TZDateTime scheduledDate = tz.TZDateTime.from(remindDate, tz.local);
-
-      final title = isOwedToMe ? 'Unsettled Ledger' : 'Payment Reminder';
-      final body = isOwedToMe
-          ? '$personName still owes you $amountStr — pending $days days.'
-          : 'You still owe $personName $amountStr — pending $days days.';
-
-      const androidDetails = AndroidNotificationDetails(
-        _remindersChannelId,
-        'Reminders',
-        channelDescription: 'Reminders for subscriptions and ledger dues',
-        importance: Importance.high,
-        priority: Priority.high,
-        color: Color(0xFF00C853),
-      );
-      const iosDetails = DarwinNotificationDetails();
-      const details = NotificationDetails(android: androidDetails, iOS: iosDetails);
-
-      await _notificationsPlugin.zonedSchedule(
-        id,
-        title,
-        body,
-        scheduledDate,
-        details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        payload: payload,
-      );
-    }
-  }
-
-  Future<void> cancelLedgerReminders(String entryId) async {
-    final offsets = [30, 90, 180, 365];
-    for (final days in offsets) {
-      final id = _getLedgerNotificationId(entryId, days);
-      await _notificationsPlugin.cancel(id);
-    }
-  }
 
   Future<void> calculateAndScheduleWeeklyDigest(WidgetRef ref) async {
     final settings = await _getSettings();
@@ -708,7 +553,7 @@ class NotificationService {
 
     String? topCatName;
     if (topCatId != null) {
-      final catRows = await client.from('categories').select('name').eq('id', topCatId).maybeSingle();
+      final catRows = await client.from('categories').select('name').eq('id', topCatId!).maybeSingle();
       if (catRows != null) {
         topCatName = catRows['name'] as String;
       }
@@ -716,7 +561,7 @@ class NotificationService {
 
     // Calculate pace
     // Need overall monthly budget
-    final budgetRows = await client.from('budgets').select('amount').eq('user_id', userId).is_('category_id', null).maybeSingle();
+    final budgetRows = await client.from('budgets').select('amount').eq('user_id', userId).isFilter('category_id', null).maybeSingle();
     double monthlyBudget = 0;
     if (budgetRows != null) {
       monthlyBudget = double.parse(budgetRows['amount'].toString());

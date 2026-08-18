@@ -360,10 +360,23 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(fmt.format(0), style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
-              Text(
-                'Budget: ${fmt.format(widget.budget)}',
-                style: AppTextStyles.labelCaps(color: widget.total > widget.budget ? context.appColors.error : context.appColors.outline),
-              ),
+              if (widget.total > widget.budget)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.warning_amber_rounded, size: 14, color: context.appColors.error),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Over Budget by ${fmt.format(widget.total - widget.budget)}',
+                      style: AppTextStyles.labelCaps(color: context.appColors.error),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  'Budget: ${fmt.format(widget.budget)}',
+                  style: AppTextStyles.labelCaps(color: context.appColors.outline),
+                ),
             ],
           ),
         ] else ...[

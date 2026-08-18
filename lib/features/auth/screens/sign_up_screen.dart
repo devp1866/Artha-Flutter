@@ -182,6 +182,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                                 textInputAction: TextInputAction.next,
                                 hintText: '••••••••',
                                 suffixIcon: IconButton(
+                                  tooltip: _obscurePassword ? 'Show password' : 'Hide password',
                                   icon: Icon(
                                     _obscurePassword
                                         ? Icons.visibility_off_outlined
@@ -213,6 +214,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                                 hintText: '••••••••',
                                 onFieldSubmitted: (_) => _signUp(),
                                 suffixIcon: IconButton(
+                                  tooltip: _obscureConfirm ? 'Show password' : 'Hide password',
                                   icon: Icon(
                                     _obscureConfirm
                                         ? Icons.visibility_off_outlined

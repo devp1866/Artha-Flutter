@@ -110,7 +110,7 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
 
     setState(() => _isSaving = true);
     try {
-      await widget.parentRef.read(categoryProvider.notifier).createCustomCategory(name, _selectedIcon, _selectedColor);
+      await widget.parentRef.read(categoryProvider.notifier).createCustomCategory(name, _selectedIcon, _selectedColor ?? Colors.blue);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {

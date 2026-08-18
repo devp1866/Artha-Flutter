@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:csv/csv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -36,22 +35,25 @@ class CsvExportService {
         orElse: () => categories.first,
       );
       
-      final expenseTags = expense.tagIds.map((id) {
-        final tag = tags.firstWhere((t) => t.id == id, orElse: () => tags.first);
-        return tag.name;
-      }).join(', ');
+      final expenseTags = expense.tags.map((t) => t.name).join(', ');
 
       rows.add([
         DateFormat('yyyy-MM-dd').format(expense.date),
         expense.amount,
         category.name,
-        category.type.name,
+        'Expense',
         expenseTags,
         expense.note ?? '',
       ]);
     }
 
-    final csv = const ListToCsvConverter().convert(rows);
+    final csv = rows.map((r) => r.map((c) {
+      final s = c.toString().replaceAll('"', '""');
+      if (s.contains(',') || s.contains('"') || s.contains('\n')) {
+        return '"$s"';
+      }
+      return s;
+    }).join(',')).join('\n');
 
     final dir = await getTemporaryDirectory();
     final dateStr = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());

@@ -79,17 +79,18 @@ class ExpenseRepository {
       query = query.ilike('note', '%$searchText%');
     }
 
+    PostgrestTransformBuilder transformQuery;
     if (sortType == 1) {
-      query = query.order('expense_date', ascending: true);
+      transformQuery = query.order('expense_date', ascending: true);
     } else if (sortType == 2) {
-      query = query.order('amount', ascending: false);
+      transformQuery = query.order('amount', ascending: false);
     } else if (sortType == 3) {
-      query = query.order('amount', ascending: true);
+      transformQuery = query.order('amount', ascending: true);
     } else {
-      query = query.order('expense_date', ascending: false);
+      transformQuery = query.order('expense_date', ascending: false);
     }
 
-    final rows = await query.range(from, to);
+    final rows = await transformQuery.range(from, to);
 
     var expenses = (rows as List).map((r) => Expense.fromMap(r)).toList();
 

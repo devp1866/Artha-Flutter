@@ -46,6 +46,7 @@ class _MonthYearPickerDialogState extends State<_MonthYearPickerDialog> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 IconButton(
+                  tooltip: 'Previous year',
                   icon: Icon(Icons.chevron_left, color: context.appColors.onSurfaceVariant),
                   onPressed: () => setState(() => _selectedYear--),
                 ),
@@ -54,6 +55,7 @@ class _MonthYearPickerDialogState extends State<_MonthYearPickerDialog> {
                   style: AppTextStyles.titleMd(color: context.appColors.onSurface),
                 ),
                 IconButton(
+                  tooltip: 'Next year',
                   icon: Icon(Icons.chevron_right, color: context.appColors.onSurfaceVariant),
                   onPressed: _selectedYear < DateTime.now().year
                       ? () => setState(() => _selectedYear++)

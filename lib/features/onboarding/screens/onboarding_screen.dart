@@ -125,7 +125,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                       child: Text(
                         _currentPage == _pages.length - 1 ? 'Get Started' : 'Next',
-                        style: AppTextStyles.titleMd(color: context.appColors.onPrimary),
+                        style: AppTextStyles.titleMd(color: context.appColors.onPrimaryContainer),
                       ),
                     ),
                   ),
@@ -178,7 +178,7 @@ class _OnboardingPage extends StatelessWidget {
           const SizedBox(height: 48),
           Text(
             data.title,
-            style: AppTextStyles.headlineMd(color: context.appColors.onSurface),
+            style: AppTextStyles.headlineLgMobile(color: context.appColors.onSurface),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.md),

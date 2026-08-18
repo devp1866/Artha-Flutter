@@ -92,7 +92,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
           dropdownColor: context.appColors.surfaceContainerHigh,
           underline: const SizedBox(),
           icon: Icon(Icons.expand_more_rounded, color: context.appColors.onSurface),
-          style: AppTextStyles.titleLg(color: context.appColors.onSurface),
+          style: AppTextStyles.titleMd(color: context.appColors.onSurface),
           items: List.generate(5, (index) {
             final y = DateTime.now().year - index;
             return DropdownMenuItem(
@@ -113,6 +113,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
           },
         ),
         leading: IconButton(
+          tooltip: 'Close',
           icon: Icon(Icons.close_rounded, color: context.appColors.onSurface),
           onPressed: () => Navigator.of(context).pop(),
         ),

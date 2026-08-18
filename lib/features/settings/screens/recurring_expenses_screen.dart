@@ -133,6 +133,7 @@ class _RecurringExpenseCard extends StatelessWidget {
           ),
           Text(fmt.format(expense.amount), style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
           IconButton(
+            tooltip: 'Delete recurring expense',
             icon: Icon(Icons.delete_outline_rounded, color: context.appColors.error),
             onPressed: () => _delete(context),
           ),

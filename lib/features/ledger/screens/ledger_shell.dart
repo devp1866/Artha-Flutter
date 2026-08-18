@@ -73,10 +73,10 @@ class _LedgerShellState extends ConsumerState<LedgerShell>
           backgroundColor: colors.surfaceContainerLow,
           elevation: 0,
           leading: IconButton(
+            tooltip: 'Back to Settings',
             icon: Icon(Icons.arrow_back_ios_new_rounded,
                 color: colors.onSurface, size: 20),
             onPressed: () => context.go(AppRoutes.settings),
-            tooltip: 'Back to Settings',
           ),
           title: Row(
             children: [

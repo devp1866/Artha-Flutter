@@ -8,11 +8,13 @@ import '../../../core/theme/theme_provider.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/services/entitlement_service.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../../core/supabase/supabase_provider.dart';
 
 import 'delete_account_dialog.dart';
 import 'totp_enroll_screen.dart';
 
 import '../../../core/providers/auto_logout_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -254,6 +256,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
           const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.lg),
           _SectionCard(
             title: 'About',
             child: Column(
@@ -266,6 +269,20 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.description_outlined, color: context.appColors.primary),
+                  title: Text('Terms of Service', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  trailing: Icon(Icons.open_in_new_rounded, size: 20, color: context.appColors.onSurfaceVariant),
+                  onTap: () => launchUrl(Uri.parse('https://example.com/terms')),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.privacy_tip_outlined, color: context.appColors.primary),
+                  title: Text('Privacy Policy', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  trailing: Icon(Icons.open_in_new_rounded, size: 20, color: context.appColors.onSurfaceVariant),
+                  onTap: () => launchUrl(Uri.parse('https://example.com/privacy')),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.info_outline_rounded, color: context.appColors.primary),
                   title: Text('App Version', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   subtitle: Text('1.0.0', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
@@ -274,24 +291,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          // ── Developer / Debug ────────────────────────────────────────────────
-          _SectionCard(
-            title: 'Developer',
-            child: Column(
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.bug_report_outlined, color: context.appColors.error),
-                  title: Text('Test Crash Report', style: AppTextStyles.bodyLg(color: context.appColors.error)),
-                  subtitle: Text('Sends a test error to Sentry', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                  onTap: () {
-                    // Throws a Dart exception that Sentry will capture
-                    throw StateError('[Artha] Manual test crash — please verify in Sentry dashboard');
-                  },
-                ),
-              ],
-            ),
-          ),
+
         ],
       ),
     );

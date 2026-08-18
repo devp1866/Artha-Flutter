@@ -107,6 +107,7 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
       appBar: AppBar(
         title: const Text('Add Recurring Expense'),
         leading: IconButton(
+          tooltip: 'Close',
           icon: const Icon(Icons.close_rounded),
           onPressed: () {
             if (context.canPop()) {

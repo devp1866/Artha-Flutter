@@ -49,12 +49,10 @@ class InsightsScreen extends ConsumerWidget {
                   const SnackBar(content: Text('Generating PDF Report...')),
                 );
                 
-                final reportService = ReportService();
-                await reportService.generateReport(
-                  month: selectedMonth,
-                  expenses: allAsync.value!,
-                  insightData: insightAsync.value!,
-                  budgetInfo: 'Placeholder for budget summary',
+                await ReportService.generateAndPrintReport(
+                  allAsync.value!,
+                  'Insights Report',
+                  ref,
                 );
               }
             },
@@ -614,6 +612,7 @@ class _MonthSelector extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         IconButton(
+          tooltip: 'Previous month',
           icon: const Icon(Icons.chevron_left_rounded),
           color: context.appColors.primary,
           onPressed: onPrev,
@@ -650,6 +649,7 @@ class _MonthSelector extends StatelessWidget {
           ),
         ),
         IconButton(
+          tooltip: 'Next month',
           icon: const Icon(Icons.chevron_right_rounded),
           color: isCurrentMonth
               ? context.appColors.onSurfaceVariant.withValues(alpha: 0.30)
@@ -999,7 +999,7 @@ class _HealthScoreTrendChart extends ConsumerWidget {
               );
             }
 
-            final maxY = 100.0;
+            const maxY = 100.0;
             final spots = data.asMap().entries.map((e) {
               return FlSpot(e.key.toDouble(), e.value.healthScore.toDouble());
             }).toList();
@@ -1028,7 +1028,7 @@ class _HealthScoreTrendChart extends ConsumerWidget {
                       getTitlesWidget: (value, meta) {
                         final idx = value.toInt();
                         if (idx < 0 || idx >= data.length) return const SizedBox();
-                        final m = DateTime.parse(data[idx].month); // Assumes YYYY-MM-01
+                        final m = data[idx].month;
                         return Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(

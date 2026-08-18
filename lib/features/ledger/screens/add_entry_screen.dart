@@ -257,6 +257,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
         backgroundColor: colors.surfaceContainerLowest,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Back',
           icon: Icon(Icons.arrow_back_rounded, color: colors.onSurface),
           onPressed: () => context.pop(),
         ),

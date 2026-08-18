@@ -125,7 +125,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   // ── CSV Export ────────────────────────────────────────────────────────────
   Future<void> _exportCsv() async {
     final filters = ref.read(historyFiltersProvider);
-    final all = ref.read(allExpensesProvider).valueOrNull ?? [];
+    final all = await ref.read(allExpensesProvider.future);
     
     var filtered = all;
     final (start, end) = filters.resolvedDateRange;
@@ -139,7 +139,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       filtered = filtered.where((e) => filters.categoryIds.contains(e.categoryId)).toList();
     }
     if (filters.tagIds.isNotEmpty) {
-      filtered = filtered.where((e) => e.tagIds.any((id) => filters.tagIds.contains(id))).toList();
+      filtered = filtered.where((e) => e.tags.any((t) => filters.tagIds.contains(t.id))).toList();
     }
     if (filters.searchText.isNotEmpty) {
       final s = filters.searchText.toLowerCase();
@@ -201,6 +201,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: filters.searchText.isNotEmpty
                         ? IconButton(
+                            tooltip: 'Clear search',
                             icon: const Icon(Icons.close_rounded),
                             onPressed: () {
                               _searchCtrl.clear();
@@ -710,7 +711,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         borderRadius: isLast 
-            ? const BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
+            ? BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
             : BorderRadius.zero,
         border: Border(
           left: BorderSide(color: colors.surfaceContainerHighest),
@@ -733,7 +734,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
         child: InkWell(
           onTap: () => _edit(context),
           borderRadius: isLast 
-              ? const BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
+              ? BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
               : BorderRadius.zero,
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -795,6 +796,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -859,6 +861,7 @@ class _EmptyFilterResults extends StatelessWidget {
           Text('No matches found', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
           const SizedBox(height: AppSpacing.xs),
           Text('Try adjusting your search or filters.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+        ],
       ),
     );
   }

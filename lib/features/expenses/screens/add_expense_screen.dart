@@ -317,6 +317,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
+          tooltip: 'Close',
           icon: const Icon(Icons.close_rounded),
           onPressed: () {
             if (context.canPop()) {
@@ -668,6 +669,7 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       IconButton(
+                        tooltip: 'Add tag',
                         icon: Icon(Icons.add_rounded, color: context.appColors.primary),
                         onPressed: _createNewTag,
                         style: IconButton.styleFrom(

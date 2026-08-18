@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 
@@ -63,7 +64,7 @@ class _TotpVerifyScreenState extends ConsumerState<TotpVerifyScreen> {
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'Enter Verification Code',
-                style: AppTextStyles.headlineMd(color: context.appColors.onSurface),
+                style: AppTextStyles.headlineLgMobile(color: context.appColors.onSurface),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -103,7 +104,7 @@ class _TotpVerifyScreenState extends ConsumerState<TotpVerifyScreen> {
                       )
                     : Text(
                         'Verify Code',
-                        style: AppTextStyles.titleMd(color: context.appColors.onPrimary),
+                        style: AppTextStyles.titleMd(color: context.appColors.onPrimaryContainer),
                       ),
               ),
             ],

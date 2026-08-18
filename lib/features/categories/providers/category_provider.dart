@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/services/sentry_service.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../models/category.dart';
 import 'category_repository.dart';
 
@@ -27,8 +29,8 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
     try {
       _customCategories = await _repo.fetchAll(_userId!);
       _updateState();
-    } catch (e) {
-      // print('Failed to load categories: $e');
+    } catch (e, st) {
+      SentryService.captureException(e, st);
     }
   }
 

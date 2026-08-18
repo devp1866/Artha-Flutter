@@ -266,6 +266,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                 dense: true,
                 title: Text(f.name, style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
                 trailing: IconButton(
+                  tooltip: 'Remove file',
                   icon: Icon(Icons.close_rounded, color: context.appColors.error),
                   onPressed: () => _removeFile(f),
                   visualDensity: VisualDensity.compact,

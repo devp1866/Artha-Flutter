@@ -5,6 +5,7 @@ import '../../analytics/providers/budget_provider.dart';
 import '../../expenses/providers/expense_provider.dart';
 import 'insight_computation_service.dart';
 import 'insight_repository.dart';
+import '../models/insight_data.dart';
 
 // Provides the repository to access insights_cache
 final insightRepositoryProvider = Provider<InsightRepository>((ref) {

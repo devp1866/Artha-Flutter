@@ -83,6 +83,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
       appBar: AppBar(
         title: const Text('Add Budget'),
         leading: IconButton(
+          tooltip: 'Close',
           icon: const Icon(Icons.close_rounded),
           onPressed: () {
             if (context.canPop()) {

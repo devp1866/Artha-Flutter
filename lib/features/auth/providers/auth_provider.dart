@@ -83,7 +83,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
 
       final mfaLevel = await _client.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (mfaLevel.nextLevel == AuthenticatorAssuranceLevel.aal2) {
+      if (mfaLevel.nextLevel.toString().contains('aal2')) {
         state = state.copyWith(status: AuthStatus.mfaRequired);
         return;
       }
