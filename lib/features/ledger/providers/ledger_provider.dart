@@ -101,8 +101,9 @@ class LedgerRepository {
     return (rows as List).map((r) => LedgerEntry.fromMap(r)).toList();
   }
 
-  Future<void> insertEntry(LedgerEntry entry) async {
-    await _client.from('ledger_entries').insert(entry.toInsertMap());
+  Future<LedgerEntry> insertEntry(LedgerEntry entry) async {
+    final row = await _client.from('ledger_entries').insert(entry.toInsertMap()).select().single();
+    return LedgerEntry.fromMap(row);
   }
 
   Future<void> updateEntry(LedgerEntry entry) async {

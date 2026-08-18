@@ -27,6 +27,26 @@ class InsightRepository {
     }
   }
 
+  /// Fetch insights for the last [count] months.
+  Future<List<InsightData>> fetchRecentInsights(String userId, int count) async {
+    final now = DateTime.now();
+    final startMonth = DateTime(now.year, now.month - count + 1, 1);
+    final startMonthStr = "${startMonth.year}-${startMonth.month.toString().padLeft(2, '0')}-01";
+
+    try {
+      final response = await _client
+          .from('insights_cache')
+          .select()
+          .eq('user_id', userId)
+          .gte('month', startMonthStr)
+          .order('month', ascending: true);
+
+      return (response as List<dynamic>).map((row) => InsightData.fromMap(row)).toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
   /// Upserts the given [InsightData] to the database.
   Future<void> upsertInsight(InsightData data) async {
     await _client.from('insights_cache').upsert(

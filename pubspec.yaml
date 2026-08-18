@@ -52,6 +52,7 @@ dependencies:
   home_widget: ^0.7.0
   # Android app shortcuts (long-press icon)
   quick_actions: ^1.0.7
+  qr_flutter: ^4.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

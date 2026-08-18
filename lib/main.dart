@@ -12,8 +12,9 @@ import 'features/auth/widgets/biometric_lock_overlay.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/recurring_processor_service.dart';
 import 'core/widgets/auto_logout_overlay.dart';
-import 'core/services/sentry_service.dart';
 import 'core/services/shortcuts_service.dart';
+import 'core/services/entitlement_service.dart';
+import 'core/services/sentry_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +34,9 @@ Future<void> main() async {
 
   // Initialize notifications
   await NotificationService().init();
+
+  // Initialize entitlement service (scaffolding)
+  await EntitlementService().init(Supabase.instance.client);
 
   final prefs = await SharedPreferences.getInstance();
 
@@ -93,6 +97,9 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
     // Initialize app shortcuts (long-press icon on Android)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ShortcutsService.init(ref.read(appRouterProvider));
+      NotificationService().checkColdStartDeepLink(ref);
+      NotificationService().calculateAndScheduleWeeklyDigest(ref);
+      NotificationService().rescheduleAll(ref);
     });
   }
 

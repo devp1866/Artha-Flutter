@@ -40,6 +40,7 @@ class HomeScreen extends ConsumerWidget {
         ),
         leading: IconButton(
           icon: const Icon(Icons.chevron_left_rounded),
+          tooltip: 'Previous month',
           onPressed: () {
             ref.read(currentMonthProvider.notifier).state =
                 DateTime(month.year, month.month - 1);
@@ -48,6 +49,7 @@ class HomeScreen extends ConsumerWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.chevron_right_rounded),
+            tooltip: 'Next month',
             onPressed: () {
               final next = DateTime(month.year, month.month + 1);
               if (next.isBefore(DateTime.now())) {

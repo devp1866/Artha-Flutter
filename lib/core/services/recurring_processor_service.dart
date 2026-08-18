@@ -5,22 +5,26 @@ import '../../features/settings/providers/recurring_expense_provider.dart';
 import '../../features/subscriptions/providers/subscription_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../supabase/supabase_provider.dart';
+import 'notification_service.dart';
 
 class RecurringProcessorService {
   final SupabaseClient _client;
   final ExpenseRepository _expenseRepo;
   final SubscriptionRepository _subRepo;
   final RecurringExpenseRepository _recurringRepo;
+  final Ref _ref;
 
   RecurringProcessorService({
     required SupabaseClient client,
     required ExpenseRepository expenseRepo,
     required SubscriptionRepository subRepo,
     required RecurringExpenseRepository recurringRepo,
+    required Ref ref,
   })  : _client = client,
         _expenseRepo = expenseRepo,
         _subRepo = subRepo,
-        _recurringRepo = recurringRepo;
+        _recurringRepo = recurringRepo,
+        _ref = ref;
 
   Future<void> processAll() async {
     final user = _client.auth.currentUser;
@@ -90,6 +94,16 @@ class RecurringProcessorService {
 
           await _expenseRepo.insert(expense);
 
+          // Trigger budget checks for this background insertion
+          // Wait, NotificationService is a singleton so we can just call it
+          NotificationService().checkBudgets(
+            ref: _ref,
+            amount: rec.amount,
+            categoryId: rec.categoryId ?? 'other',
+            date: nextDate,
+            existingAmount: null,
+          );
+
           // Advance nextDate
           nextDate = _advanceDate(nextDate, rec.frequency);
           updated = true;
@@ -144,5 +158,6 @@ final recurringProcessorProvider = Provider<RecurringProcessorService>((ref) {
     expenseRepo: ref.watch(expenseRepositoryProvider),
     subRepo: ref.watch(subscriptionRepositoryProvider),
     recurringRepo: ref.watch(recurringExpenseRepositoryProvider),
+    ref: ref,
   );
 });

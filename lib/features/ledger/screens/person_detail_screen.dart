@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
 import '../models/ledger_entry.dart';
 import '../providers/ledger_provider.dart';
+import '../../../core/services/notification_service.dart';
 
 class PersonDetailScreen extends ConsumerStatefulWidget {
   final String personId;
@@ -47,6 +48,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         leading: IconButton(
           icon: Icon(Icons.arrow_back_ios_new_rounded,
               color: colors.onSurface, size: 20),
+          tooltip: 'Back to Ledger',
           onPressed: () => context.pop(),
         ),
         title: Text('Personal Ledger',
@@ -54,10 +56,9 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         centerTitle: true,
         actions: [
           IconButton(
-            icon:
-                Icon(Icons.notifications_none_rounded, color: colors.outline),
-            onPressed: () {}, // Future: navigate to reminders
-            tooltip: 'Reminders',
+            icon: Icon(Icons.more_vert_rounded, color: colors.onSurface),
+            tooltip: 'More options',
+            onPressed: () => _showPersonOptions(context, ref),
           ),
         ],
       ),
@@ -166,6 +167,14 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                             ),
                             textAlign: TextAlign.center,
                           ),
+
+                          if (net != 0) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              net > 0 ? '(You are owed)' : '(You owe)',
+                              style: AppTextStyles.bodySm(color: net > 0 ? positiveColor : negativeColor),
+                            ),
+                          ],
 
                           if (net == 0) ...[
                             const SizedBox(height: AppSpacing.sm),
@@ -373,11 +382,33 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   }
 
   Future<void> _toggleSettleEntry(LedgerEntry entry) async {
-    final repo = ref.read(ledgerRepositoryProvider);
-    await repo.settleEntry(entry.id, isSettled: !entry.isSettled);
-    ref.invalidate(ledgerEntriesProvider(widget.personId));
-    ref.invalidate(ledgerPeopleProvider);
-    ref.invalidate(unsettledEntriesWithPersonProvider);
+    if (_isProcessing) return;
+    setState(() => _isProcessing = true);
+    
+    try {
+      final repo = ref.read(ledgerRepositoryProvider);
+      final newSettleStatus = !entry.isSettled;
+      await repo.settleEntry(entry.id, isSettled: newSettleStatus);
+      
+      if (newSettleStatus) {
+        await NotificationService().cancelLedgerReminders(entry.id);
+      } else {
+        await NotificationService().scheduleLedgerReminders(
+          entryId: entry.id,
+          entryDate: entry.date,
+          personId: widget.personId,
+          personName: widget.personName,
+          amount: entry.amount,
+          isOwedToMe: entry.direction == LedgerDirection.owedToMe,
+        );
+      }
+
+      ref.invalidate(ledgerEntriesProvider(widget.personId));
+      ref.invalidate(ledgerPeopleProvider);
+      ref.invalidate(unsettledEntriesWithPersonProvider);
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
+    }
   }
 
   Future<void> _deleteEntry(LedgerEntry entry) async {
@@ -404,11 +435,11 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       try {
         HapticFeedback.mediumImpact(); // Haptic for delete
         final repo = ref.read(ledgerRepositoryProvider);
+        await NotificationService().cancelLedgerReminders(entry.id);
         await repo.deleteEntry(entry.id);
         
         final remaining = await repo.fetchEntriesForPerson(widget.personId);
         if (remaining.isEmpty && mounted) {
-          // Last entry deleted, delete person too
           await repo.deletePerson(widget.personId);
           ref.invalidate(ledgerPeopleProvider);
           if (mounted) context.pop();
@@ -459,6 +490,12 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       try {
         HapticFeedback.vibrate(); // Haptic for settle up success
         final repo = ref.read(ledgerRepositoryProvider);
+        
+        // Cancel notifications for all active entries
+        for (final entry in active) {
+          await NotificationService().cancelLedgerReminders(entry.id);
+        }
+
         await repo.settleAllForPerson(widget.personId);
         ref.invalidate(ledgerEntriesProvider(widget.personId));
         ref.invalidate(ledgerPeopleProvider);

@@ -19,3 +19,11 @@ final insightComputationServiceProvider = Provider<InsightComputationService>((r
   final budgetRepo = ref.watch(budgetRepositoryProvider);
   return InsightComputationService(insightRepo, expenseRepo, budgetRepo);
 });
+
+// Provides recent insights for the trend chart
+final recentInsightsFutureProvider = FutureProvider.family.autoDispose<List<InsightData>, int>((ref, months) async {
+  final user = ref.watch(supabaseClientProvider).auth.currentUser;
+  if (user == null) return [];
+  final repo = ref.watch(insightRepositoryProvider);
+  return await repo.fetchRecentInsights(user.id, months);
+});

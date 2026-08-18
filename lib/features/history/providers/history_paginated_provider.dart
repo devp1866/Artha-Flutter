@@ -16,6 +16,7 @@ class HistoryFilters {
   final List<String> categoryIds;
   final List<String> tagIds;
   final String searchText; // empty = no text filter
+  final int sortType; // 0: newest, 1: oldest, 2: amountHighToLow, 3: amountLowToHigh
 
   const HistoryFilters({
     this.dateFilter = DateRangeFilterType.all,
@@ -24,6 +25,7 @@ class HistoryFilters {
     this.categoryIds = const [],
     this.tagIds = const [],
     this.searchText = '',
+    this.sortType = 0,
   });
 
   HistoryFilters copyWith({
@@ -33,6 +35,7 @@ class HistoryFilters {
     List<String>? categoryIds,
     List<String>? tagIds,
     String? searchText,
+    int? sortType,
   }) {
     return HistoryFilters(
       dateFilter: dateFilter ?? this.dateFilter,
@@ -41,6 +44,7 @@ class HistoryFilters {
       categoryIds: categoryIds ?? this.categoryIds,
       tagIds: tagIds ?? this.tagIds,
       searchText: searchText ?? this.searchText,
+      sortType: sortType ?? this.sortType,
     );
   }
 
@@ -80,7 +84,8 @@ class HistoryFilters {
       other.customDateTo == customDateTo &&
       other.categoryIds.length == categoryIds.length &&
       other.tagIds.length == tagIds.length &&
-      other.searchText == searchText;
+      other.searchText == searchText &&
+      other.sortType == sortType;
 
   @override
   int get hashCode => Object.hash(
@@ -90,6 +95,7 @@ class HistoryFilters {
         categoryIds.length,
         tagIds.length,
         searchText,
+        sortType,
       );
 }
 
@@ -202,6 +208,7 @@ class HistoryPaginatedNotifier
         categoryIds: filters.categoryIds.isEmpty ? null : filters.categoryIds,
         tagIds: filters.tagIds.isEmpty ? null : filters.tagIds,
         searchText: filters.searchText.isEmpty ? null : filters.searchText,
+        sortType: filters.sortType,
       );
 
       final allFetched = newExpenses.length < _pageSize;

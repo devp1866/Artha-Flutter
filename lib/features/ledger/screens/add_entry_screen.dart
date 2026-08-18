@@ -8,6 +8,7 @@ import '../models/ledger_entry.dart';
 import '../models/ledger_person.dart';
 import '../providers/ledger_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/services/notification_service.dart';
 
 class AddEntryScreen extends ConsumerStatefulWidget {
   final String? preselectedPersonId;
@@ -112,17 +113,19 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
       }
 
       // Create or update entry
+      LedgerEntry savedEntry;
       if (widget.existingEntry != null) {
-        await repo.updateEntry(widget.existingEntry!.copyWith(
+        savedEntry = widget.existingEntry!.copyWith(
           personId: personId,
           amount: double.parse(_amountCtrl.text.trim()),
           direction: _direction,
           note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
           date: _date,
           isSettled: _isSettled,
-        ));
+        );
+        await repo.updateEntry(savedEntry);
       } else {
-        await repo.insertEntry(LedgerEntry(
+        savedEntry = await repo.insertEntry(LedgerEntry(
           id: '',
           userId: userId,
           personId: personId,
@@ -133,6 +136,20 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
           isSettled: _isSettled,
           createdAt: DateTime.now(),
         ));
+      }
+
+      // Handle Notifications
+      if (_isSettled) {
+        await NotificationService().cancelLedgerReminders(savedEntry.id);
+      } else {
+        await NotificationService().scheduleLedgerReminders(
+          entryId: savedEntry.id,
+          entryDate: savedEntry.date,
+          personId: personId,
+          personName: personName,
+          amount: savedEntry.amount,
+          isOwedToMe: savedEntry.direction == LedgerDirection.owedToMe,
+        );
       }
 
       // Check if net balance became zero (and there are active entries)

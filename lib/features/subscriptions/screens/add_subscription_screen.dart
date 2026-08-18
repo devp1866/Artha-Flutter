@@ -8,6 +8,7 @@ import '../../../core/services/recurring_processor_service.dart';
 import '../providers/subscription_provider.dart';
 import '../models/subscription.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/services/notification_service.dart';
 
 class AddSubscriptionScreen extends ConsumerStatefulWidget {
   final Subscription? existing;
@@ -101,7 +102,10 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
       // Process immediately to generate expenses if due
       await ref.read(recurringProcessorProvider).processAll();
 
-      if (mounted) context.pop();
+      if (mounted) {
+        context.pop();
+        NotificationService().requestPermissionIfNeeded();
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

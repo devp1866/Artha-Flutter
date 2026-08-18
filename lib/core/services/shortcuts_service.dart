@@ -17,10 +17,10 @@ class ShortcutsService {
     _quickActions.initialize((shortcutType) {
       switch (shortcutType) {
         case 'add_expense':
-          router.go(AppRoutes.addExpense);
+          Future.microtask(() => router.go(AppRoutes.addExpense));
           break;
         case 'add_ledger_entry':
-          router.go(AppRoutes.ledgerAddEntry);
+          Future.microtask(() => router.go(AppRoutes.ledgerAddEntry));
           break;
       }
     });

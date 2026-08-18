@@ -12,6 +12,7 @@ enum AuthStatus {
   authenticated,
   unauthenticated,
   emailUnconfirmed, // signed up but not yet confirmed
+  mfaRequired,      // AAL2 required
   error,
 }
 
@@ -81,6 +82,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return;
       }
 
+      final mfaLevel = await _client.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (mfaLevel.nextLevel == AuthenticatorAssuranceLevel.aal2) {
+        state = state.copyWith(status: AuthStatus.mfaRequired);
+        return;
+      }
+
       state = state.copyWith(status: AuthStatus.authenticated);
     } on AuthException catch (e) {
       state = state.copyWith(
@@ -92,6 +99,47 @@ class AuthNotifier extends StateNotifier<AuthState> {
         status: AuthStatus.error,
         errorMessage: 'An unexpected error occurred. Please try again.',
       );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Verify MFA
+  // ---------------------------------------------------------------------------
+  Future<void> verifyMfa(String code) async {
+    state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
+    try {
+      final factors = await _client.auth.mfa.listFactors();
+      final totpFactor = factors.totp.firstWhere((f) => f.status == FactorStatus.verified);
+      
+      final challenge = await _client.auth.mfa.challenge(factorId: totpFactor.id);
+      await _client.auth.mfa.verify(
+        factorId: totpFactor.id,
+        challengeId: challenge.id,
+        code: code,
+      );
+      
+      state = state.copyWith(status: AuthStatus.authenticated);
+    } on AuthException catch (e) {
+      state = state.copyWith(
+        status: AuthStatus.error,
+        errorMessage: 'Invalid verification code. Please try again.', // _friendlyAuthError(e.message)
+      );
+      // Reset back to mfaRequired after error so they can try again
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) {
+          state = state.copyWith(status: AuthStatus.mfaRequired, errorMessage: null);
+        }
+      });
+    } catch (_) {
+      state = state.copyWith(
+        status: AuthStatus.error,
+        errorMessage: 'An unexpected error occurred during 2FA verification.',
+      );
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) {
+          state = state.copyWith(status: AuthStatus.mfaRequired, errorMessage: null);
+        }
+      });
     }
   }
 
@@ -252,4 +300,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final client = ref.watch(supabaseClientProvider);
   return AuthNotifier(client);
+});
+
+final mfaStatusProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final client = ref.watch(supabaseClientProvider);
+  final session = client.auth.currentSession;
+  if (session == null) return false;
+  
+  final factors = await client.auth.mfa.listFactors();
+  return factors.totp.any((f) => f.status == FactorStatus.verified);
 });

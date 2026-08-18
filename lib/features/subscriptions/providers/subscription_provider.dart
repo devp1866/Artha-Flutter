@@ -38,6 +38,8 @@ class SubscriptionRepository {
   }
 
   Future<void> delete(String id) async {
+    final intId = id.hashCode & 0x7FFFFFFF;
+    NotificationService().cancelReminder(intId);
     await _client.from('subscriptions').delete().eq('id', id);
   }
 }

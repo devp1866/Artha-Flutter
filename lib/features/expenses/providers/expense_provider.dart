@@ -54,6 +54,7 @@ class ExpenseRepository {
     List<String>? categoryIds,
     List<String>? tagIds,
     String? searchText, // searches note via ilike
+    int sortType = 0, // 0: newest, 1: oldest, 2: amountHighToLow, 3: amountLowToHigh
   }) async {
     final from = page * pageSize;
     final to = from + pageSize - 1;
@@ -78,9 +79,17 @@ class ExpenseRepository {
       query = query.ilike('note', '%$searchText%');
     }
 
-    final rows = await query
-        .order('expense_date', ascending: false)
-        .range(from, to);
+    if (sortType == 1) {
+      query = query.order('expense_date', ascending: true);
+    } else if (sortType == 2) {
+      query = query.order('amount', ascending: false);
+    } else if (sortType == 3) {
+      query = query.order('amount', ascending: true);
+    } else {
+      query = query.order('expense_date', ascending: false);
+    }
+
+    final rows = await query.range(from, to);
 
     var expenses = (rows as List).map((r) => Expense.fromMap(r)).toList();
 

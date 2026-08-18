@@ -6,9 +6,11 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/providers/biometric_provider.dart';
+import '../../../core/services/entitlement_service.dart';
 import '../../auth/providers/auth_provider.dart';
 
 import 'delete_account_dialog.dart';
+import 'totp_enroll_screen.dart';
 
 import '../../../core/providers/auto_logout_provider.dart';
 
@@ -18,6 +20,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final autoLogoutState = ref.watch(autoLogoutProvider);
+    final mfaAsync = ref.watch(mfaStatusProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -37,6 +40,41 @@ class SettingsScreen extends ConsumerWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.person_outline, color: context.appColors.primary),
                   title: Text(Supabase.instance.client.auth.currentUser?.email ?? 'Unknown User', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.security_rounded, color: context.appColors.primary),
+                  title: Text('Two-Factor Auth (2FA)', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  trailing: mfaAsync.when(
+                    data: (isMfaEnabled) => Switch(
+                      value: isMfaEnabled,
+                      activeTrackColor: context.appColors.primary,
+                      onChanged: (val) async {
+                        if (val) {
+                          // Enable MFA
+                          final result = await Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const TotpEnrollScreen()),
+                          );
+                          if (result == true) {
+                            ref.invalidate(mfaStatusProvider);
+                          }
+                        } else {
+                          // Disable MFA
+                          final client = ref.read(supabaseClientProvider);
+                          final factors = await client.auth.mfa.listFactors();
+                          for (final factor in factors.totp) {
+                            if (factor.status == FactorStatus.verified) {
+                              await client.auth.mfa.unenroll(factor.id);
+                            }
+                          }
+                          ref.invalidate(mfaStatusProvider);
+                        }
+                      },
+                    ),
+                    loading: () => const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                    error: (_, __) => const Icon(Icons.error, color: Colors.red),
+                  ),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -128,8 +166,15 @@ class SettingsScreen extends ConsumerWidget {
                           ref.read(autoLogoutProvider.notifier).setDuration(minutes);
                         }
                       },
-                    ),
                   ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.notifications_active_outlined, color: context.appColors.primary),
+                  title: Text('Notifications', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(AppRoutes.notificationSettings),
+                ),
               ],
             ),
           ),
@@ -148,7 +193,12 @@ class SettingsScreen extends ConsumerWidget {
                       color: context.appColors.onSurfaceVariant)),
               trailing: Icon(Icons.chevron_right_rounded,
                   color: context.appColors.onSurfaceVariant),
-              onTap: () => context.push(AppRoutes.ledger),
+              onTap: () {
+                final hasAccess = ref.read(entitlementServiceProvider).hasAccess(FeatureKey.personalLedger);
+                if (hasAccess) {
+                  context.push(AppRoutes.ledger);
+                }
+              },
             ),
           ),
           const SizedBox(height: AppSpacing.lg),

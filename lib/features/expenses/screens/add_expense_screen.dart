@@ -9,11 +9,14 @@ import '../../../core/categories/app_categories.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/services/widget_service.dart';
+import '../../../core/services/notification_service.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../tags/models/tag.dart';
 import '../../tags/providers/tag_provider.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../analytics/providers/budget_provider.dart';
+import '../../../core/theme/theme_provider.dart';
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
   /// If non-null, we're editing an existing expense.
@@ -220,25 +223,47 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       final currentTotal = currentMonthExpenses.fold(0.0, (s, e) => s + e.amount);
       final newTotal = currentTotal + (widget.existing != null ? (amount - widget.existing!.amount) : amount);
       
-      if (newTotal >= 3800) {
-        HapticFeedback.heavyImpact(); // Over budget
-      } else if (newTotal >= 3800 * 0.8 && currentTotal < 3800 * 0.8) {
-        HapticFeedback.heavyImpact(); // Crosses 80%
-      } else {
-        HapticFeedback.lightImpact();
-      }
+      final currentCategoryExpenses = currentMonthExpenses.where((e) => e.categoryId == effectiveCategoryId);
+      final currentCategoryTotal = currentCategoryExpenses.fold(0.0, (s, e) => s + e.amount);
+      final newCategoryTotal = currentCategoryTotal + (widget.existing != null ? (amount - widget.existing!.amount) : amount);
+
+      // Fetch active budgets
+      final budgets = await ref.read(homeBudgetsProvider.future);
+      final overallBudget = budgets.where((b) => b.categoryId == null).firstOrNull;
+      final categoryBudget = budgets.where((b) => b.categoryId == effectiveCategoryId).firstOrNull;
+
+      final prefs = ref.read(sharedPreferencesProvider);
+      final monthKey = DateFormat('yyyy-MM').format(_selectedDate);
+
+      // We call the central notification service to check and alert.
+      // We do it asynchronously without awaiting so the UI isn't blocked.
+      NotificationService().checkBudgets(
+        ref: ref,
+        amount: amount,
+        categoryId: effectiveCategoryId,
+        date: _selectedDate,
+        existingAmount: widget.existing?.amount,
+      );
+
+      HapticFeedback.lightImpact();
 
       _showSnack(
         widget.existing != null ? 'Expense updated!' : 'Expense saved!',
         isError: false,
       );
       await Future.delayed(const Duration(milliseconds: 600));
+      // Trigger Weekly Digest recalculation since expenses changed
+      NotificationService().calculateAndScheduleWeeklyDigest(ref);
+
       if (mounted) {
         if (context.canPop()) {
           context.pop();
         } else {
           context.go(AppRoutes.home);
         }
+        
+        // Request notification permission if needed (non-blocking)
+        NotificationService().requestPermissionIfNeeded();
       }
     } catch (e) {
       if (mounted) _showSnack('Error: ${e.toString()}', isError: true);

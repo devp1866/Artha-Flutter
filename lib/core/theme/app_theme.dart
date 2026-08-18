@@ -40,6 +40,9 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
   final Color outline;
   final Color outlineVariant;
 
+  final List<Color> chartPalettes;
+  final List<Color> categoryPalettes;
+
   const AppColorsExtension({
     required this.background,
     required this.surface,
@@ -74,6 +77,15 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     required this.inverseOnSurface,
     required this.outline,
     required this.outlineVariant,
+    this.chartPalettes = const [
+      Color(0xFF4F46E5), Color(0xFF6BD8CB), Color(0xFFD0BCFF), Color(0xFFFFB4AB),
+      Color(0xFF29A195), Color(0xFFC3C0FF), Color(0xFFE2DFFF), Color(0xFF918FA1),
+    ],
+    this.categoryPalettes = const [
+      Color(0xFF4F46E5), Color(0xFF0D9488), Color(0xFFF59E0B), Color(0xFFE11D48),
+      Color(0xFF059669), Color(0xFF2563EB), Color(0xFF7C3AED), Color(0xFFDB2777),
+      Color(0xFFD97706), Color(0xFF4B5563),
+    ],
   });
 
   @override
@@ -111,6 +123,8 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     Color? inverseOnSurface,
     Color? outline,
     Color? outlineVariant,
+    List<Color>? chartPalettes,
+    List<Color>? categoryPalettes,
   }) {
     return AppColorsExtension(
       background: background ?? this.background,
@@ -146,6 +160,8 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       inverseOnSurface: inverseOnSurface ?? this.inverseOnSurface,
       outline: outline ?? this.outline,
       outlineVariant: outlineVariant ?? this.outlineVariant,
+      chartPalettes: chartPalettes ?? this.chartPalettes,
+      categoryPalettes: categoryPalettes ?? this.categoryPalettes,
     );
   }
 
@@ -186,6 +202,8 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       inverseOnSurface: Color.lerp(inverseOnSurface, other.inverseOnSurface, t)!,
       outline: Color.lerp(outline, other.outline, t)!,
       outlineVariant: Color.lerp(outlineVariant, other.outlineVariant, t)!,
+      chartPalettes: t < 0.5 ? chartPalettes : other.chartPalettes,
+      categoryPalettes: t < 0.5 ? categoryPalettes : other.categoryPalettes,
     );
   }
 
@@ -814,7 +832,6 @@ abstract final class AppTheme {
       // List Tile (transaction rows)
       // -----------------------------------------------------------------------
       listTileTheme: ListTileThemeData(
-        tileColor: Colors.transparent,
         selectedTileColor: colors.surfaceVariant.withValues(alpha: 0.30),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,

@@ -21,7 +21,11 @@ import '../../features/settings/screens/add_budget_screen.dart';
 import '../../features/settings/screens/add_recurring_expense_screen.dart';
 import '../../features/settings/screens/recurring_expenses_screen.dart';
 import '../../features/settings/screens/manage_imports_screen.dart';
+import '../../features/settings/screens/notification_settings_screen.dart';
 import '../../features/auth/screens/update_password_screen.dart';
+import '../../features/onboarding/screens/onboarding_screen.dart';
+import '../../features/auth/screens/totp_verify_screen.dart';
+import '../../core/theme/theme_provider.dart';
 import '../../features/ledger/screens/ledger_shell.dart';
 import '../../features/ledger/screens/add_entry_screen.dart';
 import '../../features/ledger/screens/person_detail_screen.dart';
@@ -33,6 +37,8 @@ abstract final class AppRoutes {
   static const String login = '/login';
   static const String signUp = '/sign-up';
   static const String emailConfirm = '/confirm-email';
+  static const String totpVerify = '/totp-verify';
+  static const String onboarding = '/onboarding';
   static const String shell = '/';
   static const String home = '/home';
   static const String addExpense = '/add';
@@ -52,13 +58,19 @@ abstract final class AppRoutes {
   static const String ledger = '/ledger';
   static const String ledgerAddEntry = '/ledger/add-entry';
   static const String ledgerPersonDetail = '/ledger/person';
+  static const String notificationSettings = '/settings/notifications';
 }
+
+// Global navigator key for deep linking from notifications
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+final pendingDeepLinkProvider = StateProvider<String?>((ref) => null);
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   // Rebuild router when auth state changes
   final notifier = _AuthRouterNotifier(ref);
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     refreshListenable: notifier,
     initialLocation: AppRoutes.login,
     debugLogDiagnostics: true,
@@ -66,10 +78,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final session = ref.read(supabaseClientProvider).auth.currentSession;
       final isConfirmed =
           session != null && session.user.emailConfirmedAt != null;
+      
+      final authState = ref.read(authProvider);
 
       final onAuthScreen = state.matchedLocation == AppRoutes.login ||
           state.matchedLocation == AppRoutes.signUp ||
-          state.matchedLocation == AppRoutes.emailConfirm;
+          state.matchedLocation == AppRoutes.emailConfirm ||
+          state.matchedLocation == AppRoutes.totpVerify;
 
       // Allow unconditional access to update-password
       if (state.matchedLocation == AppRoutes.updatePassword) return null;
@@ -77,8 +92,42 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Not authenticated → push to login (unless already on auth screen)
       if (!isConfirmed && !onAuthScreen) return AppRoutes.login;
 
-      // Authenticated → don't let them stay on auth screens
-      if (isConfirmed && onAuthScreen) return AppRoutes.home;
+      // MFA Check
+      if (isConfirmed && authState.status == AuthStatus.mfaRequired) {
+        if (state.matchedLocation != AppRoutes.totpVerify) {
+          return AppRoutes.totpVerify;
+        }
+        return null;
+      }
+
+      // Authenticated logic
+      if (isConfirmed && authState.status != AuthStatus.mfaRequired) {
+        final prefs = ref.read(sharedPreferencesProvider);
+        final hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
+
+        if (!hasSeenOnboarding && state.matchedLocation != AppRoutes.onboarding) {
+          return AppRoutes.onboarding;
+        }
+
+        // Check for pending deep link
+        final pendingLink = ref.read(pendingDeepLinkProvider);
+        if (pendingLink != null && hasSeenOnboarding) {
+          // Clear it synchronously so we don't loop
+          // Wait, state providers shouldn't be mutated inside redirect directly without scheduleMicrotask
+          // Actually it's fine, but better to clear it carefully.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            ref.read(pendingDeepLinkProvider.notifier).state = null;
+          });
+          if (state.matchedLocation != pendingLink) {
+            return pendingLink;
+          }
+        }
+
+        // Authenticated and finished onboarding → don't let them stay on auth screens
+        if (hasSeenOnboarding && onAuthScreen && pendingLink == null) {
+          return AppRoutes.home;
+        }
+      }
 
       return null; // no redirect
     },
@@ -113,6 +162,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.updatePassword,
         name: 'updatePassword',
         builder: (context, state) => const UpdatePasswordScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.onboarding,
+        name: 'onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.totpVerify,
+        name: 'totpVerify',
+        builder: (context, state) => const TotpVerifyScreen(),
       ),
 
       // ── Personal Ledger sub-app ─────────────────────────────────────
@@ -175,6 +234,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.addRecurringExpense,
         name: 'addRecurringExpense',
         builder: (context, state) => const AddRecurringExpenseScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.notificationSettings,
+        name: 'notificationSettings',
+        builder: (context, state) => const NotificationSettingsScreen(),
       ),
 
       GoRoute(
@@ -270,6 +334,9 @@ CustomTransitionPage<void> _ledgerFadeSlide(
 class _AuthRouterNotifier extends ChangeNotifier {
   _AuthRouterNotifier(Ref ref) {
     ref.listen<AsyncValue<sb.AuthState>>(authStateProvider, (_, __) {
+      notifyListeners();
+    });
+    ref.listen<String?>(pendingDeepLinkProvider, (_, __) {
       notifyListeners();
     });
   }

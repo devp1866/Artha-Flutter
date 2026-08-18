@@ -39,6 +39,13 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
   final _screenshotController = ScreenshotController();
   int _currentPage = 0;
   bool _isSharing = false;
+  late int _selectedYear;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedYear = widget.year;
+  }
 
   @override
   void dispose() {
@@ -56,10 +63,10 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       if (image == null) throw Exception('Failed to capture image');
 
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/artha_review_${widget.year}.png');
+      final file = File('${dir.path}/artha_review_$_selectedYear.png');
       await file.writeAsBytes(image);
 
-      await Share.shareXFiles([XFile(file.path)], text: 'My Artha ${widget.year} Year in Review!');
+      await Share.shareXFiles([XFile(file.path)], text: 'My Artha $_selectedYear Year in Review!');
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error sharing: $e')));
@@ -72,13 +79,39 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final allAsync = ref.watch(allExpensesProvider);
-    final ledgerAsync = ref.watch(yearlyLedgerProvider(widget.year));
+    final ledgerAsync = ref.watch(yearlyLedgerProvider(_selectedYear));
 
     return Scaffold(
       backgroundColor: context.appColors.surfaceContainerLowest,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        centerTitle: true,
+        title: DropdownButton<int>(
+          value: _selectedYear,
+          dropdownColor: context.appColors.surfaceContainerHigh,
+          underline: const SizedBox(),
+          icon: Icon(Icons.expand_more_rounded, color: context.appColors.onSurface),
+          style: AppTextStyles.titleLg(color: context.appColors.onSurface),
+          items: List.generate(5, (index) {
+            final y = DateTime.now().year - index;
+            return DropdownMenuItem(
+              value: y,
+              child: Text(y.toString()),
+            );
+          }),
+          onChanged: (val) {
+            if (val != null) {
+              setState(() {
+                _selectedYear = val;
+                _currentPage = 0;
+              });
+              if (_pageController.hasClients) {
+                _pageController.jumpToPage(0);
+              }
+            }
+          },
+        ),
         leading: IconButton(
           icon: Icon(Icons.close_rounded, color: context.appColors.onSurface),
           onPressed: () => Navigator.of(context).pop(),
@@ -89,12 +122,12 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e', style: AppTextStyles.bodyLg())),
         data: (expenses) {
-          final thisYear = expenses.where((e) => e.date.year == widget.year).toList();
-          final lastYear = expenses.where((e) => e.date.year == widget.year - 1).toList();
+          final thisYear = expenses.where((e) => e.date.year == _selectedYear).toList();
+          final lastYear = expenses.where((e) => e.date.year == _selectedYear - 1).toList();
 
           if (thisYear.isEmpty) {
             return Center(
-              child: Text('No data for ${widget.year}', style: AppTextStyles.titleMd(color: context.appColors.onSurfaceVariant)),
+              child: Text('No data for $_selectedYear', style: AppTextStyles.titleMd(color: context.appColors.onSurfaceVariant)),
             );
           }
 
@@ -269,7 +302,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
     cards.add(_NarrativeCard(
       icon: Icons.auto_awesome_rounded,
       iconColor: colors.primary,
-      title: 'In ${widget.year},\nyou spent',
+      title: 'In $_selectedYear,\nyou spent',
       highlightValue: totalSpent,
       formatHighlight: (v) => fmt.format(v),
       subtitle: "That's about ${fmt.format(perDay)} per day.",
@@ -309,7 +342,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       cards.add(_NarrativeCard(
         icon: isUp ? Icons.trending_up_rounded : Icons.trending_down_rounded,
         iconColor: isUp ? colors.error : colors.primary,
-        title: 'Compared to ${widget.year - 1},',
+        title: 'Compared to ${_selectedYear - 1},',
         highlightValue: yoy.abs(),
         formatHighlight: (v) => '${isUp ? 'Up' : 'Down'} ${v.toStringAsFixed(1)}%',
         subtitle: 'in overall spending.',
@@ -486,7 +519,10 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
                 Text('Artha Review', style: AppTextStyles.headlineLgMobile(color: colors.primary)),
               ],
             ),
-            Text(widget.year.toString(), style: AppTextStyles.displayLg(color: colors.onSurface).copyWith(fontSize: 48, fontWeight: FontWeight.bold)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(_selectedYear.toString(), style: AppTextStyles.displayLg(color: colors.onSurface).copyWith(fontSize: 48, fontWeight: FontWeight.bold)),
+            ),
             const SizedBox(height: AppSpacing.xl),
             
             _SummaryRow(label: 'Total Spent', value: fmt.format(totalSpent), color: colors.onSurface),

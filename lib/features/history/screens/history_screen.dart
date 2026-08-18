@@ -10,6 +10,7 @@ import '../../expenses/providers/expense_provider.dart';
 import '../../expenses/screens/add_expense_screen.dart';
 import '../../tags/providers/tag_provider.dart';
 import '../providers/history_paginated_provider.dart';
+import '../../../core/services/csv_export_service.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -20,7 +21,8 @@ class HistoryScreen extends ConsumerStatefulWidget {
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _searchCtrl = TextEditingController();
-  final _scrollCtrl = ScrollController();
+  final ScrollController _scrollCtrl = ScrollController();
+  final Set<String> _expandedMonths = {};
 
   // Debounce timer for search
   Timer? _searchDebounce;
@@ -120,6 +122,48 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         );
   }
 
+  // ── CSV Export ────────────────────────────────────────────────────────────
+  Future<void> _exportCsv() async {
+    final filters = ref.read(historyFiltersProvider);
+    final all = ref.read(allExpensesProvider).valueOrNull ?? [];
+    
+    var filtered = all;
+    final (start, end) = filters.resolvedDateRange;
+    if (start != null) {
+      filtered = filtered.where((e) => e.date.isAfter(start.subtract(const Duration(days: 1)))).toList();
+    }
+    if (end != null) {
+      filtered = filtered.where((e) => e.date.isBefore(end.add(const Duration(days: 1)))).toList();
+    }
+    if (filters.categoryIds.isNotEmpty) {
+      filtered = filtered.where((e) => filters.categoryIds.contains(e.categoryId)).toList();
+    }
+    if (filters.tagIds.isNotEmpty) {
+      filtered = filtered.where((e) => e.tagIds.any((id) => filters.tagIds.contains(id))).toList();
+    }
+    if (filters.searchText.isNotEmpty) {
+      final s = filters.searchText.toLowerCase();
+      filtered = filtered.where((e) => (e.note ?? '').toLowerCase().contains(s)).toList();
+    }
+    
+    // Sort
+    if (filters.sortType == 1) {
+      filtered.sort((a, b) => a.date.compareTo(b.date));
+    } else if (filters.sortType == 2) {
+      filtered.sort((a, b) => b.amount.compareTo(a.amount));
+    } else if (filters.sortType == 3) {
+      filtered.sort((a, b) => a.amount.compareTo(b.amount));
+    } else {
+      filtered.sort((a, b) => b.date.compareTo(a.date));
+    }
+
+    try {
+      await ref.read(csvExportServiceProvider).exportExpenses(filtered);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final filters = ref.watch(historyFiltersProvider);
@@ -130,6 +174,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       appBar: AppBar(
         title: const Text('History'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.download_rounded),
+            tooltip: 'Export CSV',
+            onPressed: _exportCsv,
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -199,6 +250,42 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
+
+                // Sort Chips
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      Icon(Icons.sort_rounded, size: 20, color: context.appColors.onSurfaceVariant),
+                      const SizedBox(width: AppSpacing.sm),
+                      _FilterChip(
+                        label: 'Newest',
+                        selected: filters.sortType == 0,
+                        onSelected: (_) => ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 0)),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _FilterChip(
+                        label: 'Oldest',
+                        selected: filters.sortType == 1,
+                        onSelected: (_) => ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 1)),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _FilterChip(
+                        label: 'Amount (High to Low)',
+                        selected: filters.sortType == 2,
+                        onSelected: (_) => ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 2)),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      _FilterChip(
+                        label: 'Amount (Low to High)',
+                        selected: filters.sortType == 3,
+                        onSelected: (_) => ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 3)),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.md),
 
                 // Category Chips
                 SingleChildScrollView(
@@ -302,19 +389,52 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }
 
     final grouped = _groupByMonth(state.expenses);
+    
+    // First, flatten the items
+    if (_expandedMonths.isEmpty && grouped.isNotEmpty) {
+      _expandedMonths.add(grouped.first.label); // Auto-expand first month
+    }
 
-    return ListView.separated(
+    final List<_HistoryListItem> flatList = [];
+    for (int i = 0; i < grouped.length; i++) {
+      final group = grouped[i];
+      final isExpanded = _expandedMonths.contains(group.label);
+      
+      flatList.add(_HistoryListItem(
+        isHeader: true,
+        group: group,
+        isExpanded: isExpanded,
+        isFirstInList: i == 0,
+      ));
+
+      if (isExpanded) {
+        for (int j = 0; j < group.expenses.length; j++) {
+          flatList.add(_HistoryListItem(
+            isHeader: false,
+            expense: group.expenses[j],
+            isLastInGroup: j == group.expenses.length - 1,
+            isFirstInList: false,
+          ));
+        }
+      }
+    }
+
+    return ListView.builder(
       controller: _scrollCtrl,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.md,
       ),
-      itemCount: grouped.length + 1, // +1 for footer
-      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+      itemCount: flatList.length + 1, // +1 for footer
       itemBuilder: (context, i) {
-        if (i == grouped.length) {
-          // Footer: loading spinner or "all loaded" caption
-          if (state.isLoadingMore) {
+        if (i == flatList.length) {
+          // Footer
+          if (!state.isLoadingMore && !state.allFetched) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) ref.read(historyPaginatedProvider.notifier).loadMore();
+            });
+          }
+          if (state.isLoadingMore || !state.allFetched) {
             return const Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
               child: Center(child: CircularProgressIndicator()),
@@ -326,8 +446,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               child: Center(
                 child: Text(
                   '${state.expenses.length} transactions loaded',
-                  style: AppTextStyles.labelCaps(
-                      color: context.appColors.outline),
+                  style: AppTextStyles.labelCaps(color: context.appColors.outline),
                 ),
               ),
             );
@@ -335,14 +454,31 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           return const SizedBox.shrink();
         }
 
-        final entry = grouped[i];
-        return _MonthCard(
-          label: entry.label,
-          count: entry.expenses.length,
-          total: entry.total,
-          expenses: entry.expenses,
-          ref: ref,
-        );
+        final item = flatList[i];
+        if (item.isHeader) {
+          return Padding(
+            padding: EdgeInsets.only(top: item.isFirstInList ? 0 : AppSpacing.sm),
+            child: _MonthHeader(
+              group: item.group!,
+              isExpanded: item.isExpanded,
+              onTap: () {
+                setState(() {
+                  if (_expandedMonths.contains(item.group!.label)) {
+                    _expandedMonths.remove(item.group!.label);
+                  } else {
+                    _expandedMonths.add(item.group!.label);
+                  }
+                });
+              },
+            ),
+          );
+        } else {
+          return _SwipeableTransactionRow(
+            expense: item.expense!,
+            ref: ref,
+            isLast: item.isLastInGroup,
+          );
+        }
       },
     );
   }
@@ -403,128 +539,85 @@ class _FilterChip extends StatelessWidget {
 }
 
 // =============================================================================
-// Month card — taps to expand transaction list
+// Month header
 // =============================================================================
 
-class _MonthCard extends StatefulWidget {
-  final String label;
-  final int count;
-  final double total;
-  final List<Expense> expenses;
-  final WidgetRef ref;
+class _MonthHeader extends StatelessWidget {
+  final _MonthGroup group;
+  final bool isExpanded;
+  final VoidCallback onTap;
 
-  const _MonthCard({
-    required this.label,
-    required this.count,
-    required this.total,
-    required this.expenses,
-    required this.ref,
+  const _MonthHeader({
+    required this.group,
+    required this.isExpanded,
+    required this.onTap,
   });
-
-  @override
-  State<_MonthCard> createState() => _MonthCardState();
-}
-
-class _MonthCardState extends State<_MonthCard>
-    with SingleTickerProviderStateMixin {
-  bool _expanded = false;
-  late final AnimationController _ctrl;
-  late final Animation<double> _expandAnim;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-    _expandAnim = CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _toggle() {
-    setState(() => _expanded = !_expanded);
-    _expanded ? _ctrl.forward() : _ctrl.reverse();
-  }
 
   @override
   Widget build(BuildContext context) {
     final fmt = NumberFormat.currency(symbol: '\$');
+    final colors = context.appColors;
 
     return Container(
       decoration: BoxDecoration(
-        color: context.appColors.surfaceContainerLow,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: context.appColors.surfaceContainerHighest),
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.only(
+          topLeft: AppRadius.lg,
+          topRight: AppRadius.lg,
+          bottomLeft: isExpanded ? Radius.zero : AppRadius.lg,
+          bottomRight: isExpanded ? Radius.zero : AppRadius.lg,
+        ),
+        border: Border(
+          top: BorderSide(color: colors.surfaceContainerHighest),
+          left: BorderSide(color: colors.surfaceContainerHighest),
+          right: BorderSide(color: colors.surfaceContainerHighest),
+          bottom: BorderSide(color: isExpanded ? colors.surfaceContainerLowest : colors.surfaceContainerHighest),
+        ),
       ),
-      child: Column(
-        children: [
-          // Header row
-          InkWell(
-            onTap: _toggle,
-            borderRadius: AppRadius.lgAll,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.label,
-                          style: AppTextStyles.titleMd(color: context.appColors.onSurface),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${widget.count} transaction${widget.count == 1 ? '' : 's'}',
-                          style: AppTextStyles.bodySm(
-                              color: context.appColors.onSurfaceVariant),
-                        ),
-                      ],
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.only(
+          topLeft: AppRadius.lg,
+          topRight: AppRadius.lg,
+          bottomLeft: isExpanded ? Radius.zero : AppRadius.lg,
+          bottomRight: isExpanded ? Radius.zero : AppRadius.lg,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      group.label,
+                      style: AppTextStyles.titleMd(color: colors.onSurface),
                     ),
-                  ),
-                  Text(
-                    fmt.format(widget.total),
-                    style: AppTextStyles.dataMono(color: context.appColors.primary),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  RotationTransition(
-                    turns: Tween(begin: 0.0, end: 0.5).animate(_expandAnim),
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: context.appColors.outline,
+                    const SizedBox(height: 2),
+                    Text(
+                      '${group.expenses.length} transaction${group.expenses.length == 1 ? '' : 's'}',
+                      style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ),
-
-          // Expanded transaction list
-          SizeTransition(
-            sizeFactor: _expandAnim,
-            child: Column(
-              children: [
-                Divider(
-                  height: 1,
-                  color: context.appColors.outlineVariant.withValues(alpha: 0.20),
+              Text(
+                fmt.format(group.total),
+                style: AppTextStyles.dataMono(color: colors.primary),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              AnimatedRotation(
+                turns: isExpanded ? 0.5 : 0.0,
+                duration: const Duration(milliseconds: 200),
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: colors.outline,
                 ),
-                ...widget.expenses.map(
-                  (e) => _SwipeableTransactionRow(
-                    expense: e,
-                    ref: widget.ref,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -537,8 +630,13 @@ class _MonthCardState extends State<_MonthCard>
 class _SwipeableTransactionRow extends StatelessWidget {
   final Expense expense;
   final WidgetRef ref;
+  final bool isLast;
 
-  const _SwipeableTransactionRow({required this.expense, required this.ref});
+  const _SwipeableTransactionRow({
+    required this.expense,
+    required this.ref,
+    this.isLast = false,
+  });
 
   Future<void> _softDelete(BuildContext context) async {
     HapticFeedback.mediumImpact();
@@ -606,38 +704,54 @@ class _SwipeableTransactionRow extends StatelessWidget {
     final cat = ref.watch(categoryProvider.notifier).byId(expense.categoryId);
     final fmt = NumberFormat.currency(symbol: '\$');
     final dateLabel = DateFormat('MMM d').format(expense.date);
+    final colors = context.appColors;
 
-    return Dismissible(
-      key: ValueKey(expense.id),
-      direction: DismissDirection.endToStart,
-      background: _SwipeBackground(
-        color: context.appColors.errorContainer,
-        icon: Icons.delete_rounded,
-        alignment: Alignment.centerRight,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: isLast 
+            ? const BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
+            : BorderRadius.zero,
+        border: Border(
+          left: BorderSide(color: colors.surfaceContainerHighest),
+          right: BorderSide(color: colors.surfaceContainerHighest),
+          bottom: BorderSide(color: isLast ? colors.surfaceContainerHighest : colors.outlineVariant.withValues(alpha: 0.2)),
+        ),
       ),
-      confirmDismiss: (direction) async {
-        await _softDelete(context);
-        return false;
-      },
-      child: InkWell(
-        onTap: () => _edit(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm + 2,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: cat.color.withValues(alpha: 0.12),
-                  borderRadius: AppRadius.smAll,
+      child: Dismissible(
+        key: ValueKey(expense.id),
+        direction: DismissDirection.endToStart,
+        background: _SwipeBackground(
+          color: colors.errorContainer,
+          icon: Icons.delete_rounded,
+          alignment: Alignment.centerRight,
+        ),
+        confirmDismiss: (direction) async {
+          await _softDelete(context);
+          return false;
+        },
+        child: InkWell(
+          onTap: () => _edit(context),
+          borderRadius: isLast 
+              ? const BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
+              : BorderRadius.zero,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm + 2,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: cat.color.withValues(alpha: 0.12),
+                    borderRadius: AppRadius.smAll,
+                  ),
+                  child: Icon(cat.icon, color: cat.color, size: 20),
                 ),
-                child: Icon(cat.icon, color: cat.color, size: 20),
-              ),
-              const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -745,8 +859,29 @@ class _EmptyFilterResults extends StatelessWidget {
           Text('No matches found', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
           const SizedBox(height: AppSpacing.xs),
           Text('Try adjusting your search or filters.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-        ],
       ),
     );
   }
+}
+
+// =============================================================================
+// Helper Models
+// =============================================================================
+
+class _HistoryListItem {
+  final bool isHeader;
+  final bool isExpanded;
+  final _MonthGroup? group;
+  final Expense? expense;
+  final bool isFirstInList;
+  final bool isLastInGroup;
+
+  _HistoryListItem({
+    required this.isHeader,
+    this.isExpanded = false,
+    this.group,
+    this.expense,
+    this.isFirstInList = false,
+    this.isLastInGroup = false,
+  });
 }

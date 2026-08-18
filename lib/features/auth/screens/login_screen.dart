@@ -40,6 +40,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context.go(
         '${AppRoutes.emailConfirm}?email=${Uri.encodeComponent(auth.pendingEmail ?? _emailCtrl.text)}',
       );
+    } else if (auth.status == AuthStatus.mfaRequired) {
+      context.push('/totp-verify');
     } else if (auth.status == AuthStatus.error) {
       _showError(auth.errorMessage ?? 'Sign in failed.');
     }

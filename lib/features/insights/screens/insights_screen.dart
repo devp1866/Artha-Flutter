@@ -14,18 +14,13 @@ import '../../analytics/providers/budget_provider.dart';
 import '../models/insight_data.dart';
 import '../providers/insight_provider.dart';
 import '../providers/gemini_service.dart';
+import '../../../core/services/entitlement_service.dart';
+import '../../../core/services/report_service.dart';
 
-// Pie-chart colour palette
-const _pieColors = [
-  Color(0xFF4F46E5),
-  Color(0xFF6BD8CB),
-  Color(0xFFD0BCFF),
-  Color(0xFFFFB4AB),
-  Color(0xFF29A195),
-  Color(0xFFC3C0FF),
-  Color(0xFFE2DFFF),
-  Color(0xFF918FA1),
-];
+
+
+// Add trend duration provider
+final trendDurationProvider = StateProvider<int>((ref) => 6);
 
 class InsightsScreen extends ConsumerWidget {
   const InsightsScreen({super.key});
@@ -42,6 +37,29 @@ class InsightsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Insights'),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.picture_as_pdf_rounded),
+            tooltip: 'Export PDF Report',
+            onPressed: () async {
+              final hasAccess = ref.read(entitlementServiceProvider).hasAccess(FeatureKey.pdfReport);
+              if (hasAccess) {
+                if (allAsync.value == null || insightAsync.value == null) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Generating PDF Report...')),
+                );
+                
+                final reportService = ReportService();
+                await reportService.generateReport(
+                  month: selectedMonth,
+                  expenses: allAsync.value!,
+                  insightData: insightAsync.value!,
+                  budgetInfo: 'Placeholder for budget summary',
+                );
+              }
+            },
+          ),
+        ],
       ),
       body: allAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -59,7 +77,8 @@ class InsightsScreen extends ConsumerWidget {
                   e.date.isBefore(endDate.add(const Duration(days: 1))))
               .toList();
 
-          final sixMonths = _buildMonthlyTotals(allExpenses, 6);
+          final trendDuration = ref.watch(trendDurationProvider);
+          final trendMonths = _buildMonthlyTotals(allExpenses, trendDuration);
 
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
@@ -96,6 +115,9 @@ class InsightsScreen extends ConsumerWidget {
                         _HealthScoreCard(insight: insightData),
                         const SizedBox(height: AppSpacing.md),
                         
+                        const _HealthScoreTrendChart(months: 6),
+                        const SizedBox(height: AppSpacing.md),
+                        
                         _AiInsightCard(month: selectedMonth),
                         const SizedBox(height: AppSpacing.md),
                         
@@ -104,12 +126,25 @@ class InsightsScreen extends ConsumerWidget {
                         
                         _SectionCard(
                           title: 'Spending Trend',
-                          subtitle: 'Last 6 months',
-                          child: SizedBox(
-                            height: 200,
-                            child: sixMonths.isEmpty
-                                ? const _ChartEmpty(label: 'No data yet')
-                                : _SpendingLineChart(months: sixMonths),
+                          subtitle: 'Last ${trendDuration == 12 ? 'Year' : '$trendDuration months'}',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: _TrendSelector(
+                                  current: trendDuration,
+                                  onChanged: (val) => ref.read(trendDurationProvider.notifier).state = val,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              SizedBox(
+                                height: 200,
+                                child: trendMonths.isEmpty
+                                    ? const _ChartEmpty(label: 'No data yet')
+                                    : _SpendingLineChart(months: trendMonths),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -317,11 +352,15 @@ class _AiInsightCard extends ConsumerWidget {
               ),
               IconButton(
                 icon: Icon(Icons.refresh, color: context.appColors.primary, size: 20),
+                tooltip: 'Refresh AI Insights',
                 onPressed: () async {
-                  final user = ref.read(supabaseClientProvider).auth.currentUser;
-                  if (user != null) {
-                    await ref.read(geminiServiceProvider).clearCache(user.id, month);
-                    ref.invalidate(geminiTipProvider(month));
+                  final hasAccess = ref.read(entitlementServiceProvider).hasAccess(FeatureKey.geminiInsights);
+                  if (hasAccess) {
+                    final user = ref.read(supabaseClientProvider).auth.currentUser;
+                    if (user != null) {
+                      await ref.read(geminiServiceProvider).clearCache(user.id, month);
+                      ref.invalidate(geminiTipProvider(month));
+                    }
                   }
                 },
                 constraints: const BoxConstraints(),
@@ -622,6 +661,35 @@ class _MonthSelector extends StatelessWidget {
   }
 }
 
+class _TrendSelector extends StatelessWidget {
+  final int current;
+  final ValueChanged<int> onChanged;
+
+  const _TrendSelector({required this.current, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<int>(
+      segments: const [
+        ButtonSegment(value: 1, label: Text('1M')),
+        ButtonSegment(value: 3, label: Text('3M')),
+        ButtonSegment(value: 6, label: Text('6M')),
+        ButtonSegment(value: 12, label: Text('1Y')),
+      ],
+      selected: {current},
+      onSelectionChanged: (set) {
+        if (set.isNotEmpty) onChanged(set.first);
+      },
+      style: SegmentedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        backgroundColor: context.appColors.surfaceContainerHigh,
+        selectedBackgroundColor: context.appColors.primaryContainer,
+        selectedForegroundColor: context.appColors.onPrimaryContainer,
+      ),
+    );
+  }
+}
+
 class _SectionCard extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -834,9 +902,10 @@ class _CategoryPieSectionState extends ConsumerState<_CategoryPieSection> {
                     final i = entry.key;
                     final e = entry.value;
                     final isTouched = i == _touchedIndex;
+                    final pieColors = context.appColors.chartPalettes;
                     return PieChartSectionData(
                       value: e.value,
-                      color: _pieColors[i % _pieColors.length],
+                      color: pieColors[i % pieColors.length],
                       radius: isTouched ? 46 : 38,
                       showTitle: false,
                     );
@@ -864,7 +933,8 @@ class _CategoryPieSectionState extends ConsumerState<_CategoryPieSection> {
           final e = entry.value;
           final cat = ref.watch(categoryProvider.notifier).byId(e.key);
           final pct = grandTotal > 0 ? (e.value / grandTotal * 100) : 0;
-          final color = _pieColors[i % _pieColors.length];
+          final pieColors = context.appColors.chartPalettes;
+          final color = pieColors[i % pieColors.length];
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
             child: Row(
@@ -891,6 +961,131 @@ class _CategoryPieSectionState extends ConsumerState<_CategoryPieSection> {
           );
         }),
       ],
+    );
+  }
+}
+
+// =============================================================================
+// Health Score Trend Chart
+// =============================================================================
+
+class _HealthScoreTrendChart extends ConsumerWidget {
+  final int months;
+  const _HealthScoreTrendChart({required this.months});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recentAsync = ref.watch(recentInsightsFutureProvider(months));
+
+    return _SectionCard(
+      title: 'Health Score Trend',
+      subtitle: 'Last $months months',
+      child: SizedBox(
+        height: 180,
+        child: recentAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(
+            child: Text('Failed to load trend',
+                style: AppTextStyles.bodySm(color: context.appColors.error)),
+          ),
+          data: (data) {
+            if (data.isEmpty) {
+              return const _ChartEmpty(label: 'No data yet');
+            }
+            if (data.length == 1) {
+              return Center(
+                child: Text('Need more data to show trend.',
+                    style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+              );
+            }
+
+            final maxY = 100.0;
+            final spots = data.asMap().entries.map((e) {
+              return FlSpot(e.key.toDouble(), e.value.healthScore.toDouble());
+            }).toList();
+
+            return LineChart(
+              LineChartData(
+                minY: 0,
+                maxY: maxY,
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  getDrawingHorizontalLine: (_) => FlLine(
+                    color: context.appColors.outlineVariant.withValues(alpha: 0.20),
+                    strokeWidth: 1,
+                  ),
+                ),
+                borderData: FlBorderData(show: false),
+                titlesData: FlTitlesData(
+                  leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 28,
+                      getTitlesWidget: (value, meta) {
+                        final idx = value.toInt();
+                        if (idx < 0 || idx >= data.length) return const SizedBox();
+                        final m = DateTime.parse(data[idx].month); // Assumes YYYY-MM-01
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            DateFormat('MMM').format(m),
+                            style: AppTextStyles.labelCaps(
+                                color: context.appColors.onSurfaceVariant),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                lineTouchData: LineTouchData(
+                  touchTooltipData: LineTouchTooltipData(
+                    getTooltipColor: (_) => context.appColors.surfaceContainerHigh,
+                    getTooltipItems: (spots) => spots
+                        .map((s) => LineTooltipItem(
+                              s.y.toInt().toString(),
+                              AppTextStyles.dataMono(color: context.appColors.onSurface),
+                            ))
+                        .toList(),
+                  ),
+                ),
+                lineBarsData: [
+                  LineChartBarData(
+                    spots: spots,
+                    isCurved: true,
+                    curveSmoothness: 0.35,
+                    color: const Color(0xFF4CAF50), // Grade A green base
+                    barWidth: 3,
+                    dotData: FlDotData(
+                      show: true,
+                      getDotPainter: (spot, pct, bar, idx) => FlDotCirclePainter(
+                        radius: 5,
+                        color: const Color(0xFF4CAF50),
+                        strokeWidth: 2,
+                        strokeColor: context.appColors.surface,
+                      ),
+                    ),
+                    belowBarData: BarAreaData(
+                      show: true,
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          const Color(0xFF4CAF50).withValues(alpha: 0.28),
+                          const Color(0xFF4CAF50).withValues(alpha: 0.00),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
