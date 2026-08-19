@@ -131,10 +131,11 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
           top: AppSpacing.lg,
           bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.lg,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
             Text('Create Custom Category', style: AppTextStyles.titleMd(color: colors.onSurface)),
             const SizedBox(height: AppSpacing.lg),
             
@@ -231,6 +232,7 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
                 child: Text('Save Category', style: AppTextStyles.titleMd(color: colors.onPrimaryContainer)),
               ),
           ],
+        ),
         ),
       ),
     );
