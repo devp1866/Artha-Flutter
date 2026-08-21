@@ -20,17 +20,69 @@ class CategoriesScreen extends ConsumerWidget {
         itemCount: categories.length,
         itemBuilder: (context, index) {
           final cat = categories[index];
-          return ListTile(
-            leading: Icon(cat.icon, color: cat.color),
-            title: Text(cat.name, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () {
-              _showIconPicker(context, ref, cat.name);
-            },
+          // Only custom categories (those stored in DB with a UUID id) can be deleted
+          final isCustom = ref.read(categoryProvider.notifier).isCustomCategory(cat.id);
+          return Dismissible(
+            key: ValueKey(cat.id),
+            direction: isCustom ? DismissDirection.endToStart : DismissDirection.none,
+            background: Container(
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.only(right: AppSpacing.lg),
+              color: Colors.red.shade700,
+              child: const Icon(Icons.delete_rounded, color: Colors.white),
+            ),
+            confirmDismiss: isCustom ? (_) => _confirmDelete(context, cat.name) : null,
+            onDismissed: isCustom
+                ? (_) async {
+                    try {
+                      await ref.read(categoryProvider.notifier).deleteCustomCategory(cat.id);
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Failed to delete: $e')),
+                        );
+                      }
+                    }
+                  }
+                : null,
+            child: ListTile(
+              leading: Icon(cat.icon, color: cat.color),
+              title: Text(cat.name, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+              trailing: isCustom
+                  ? const Icon(Icons.swipe_left_rounded, size: 16)
+                  : const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                _showIconPicker(context, ref, cat.name);
+              },
+            ),
           );
         },
       ),
     );
+  }
+
+  Future<bool> _confirmDelete(BuildContext context, String categoryName) async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Delete Category?'),
+            content: Text(
+              'Deleting "$categoryName" will reassign all its expenses to "Other". This cannot be undone.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Delete'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   void _showIconPicker(BuildContext context, WidgetRef ref, String categoryName) {
@@ -71,7 +123,7 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
   Color? _selectedColor;
   bool _isSaving = false;
 
-  late final List<Color> _availableColors;
+  late List<Color> _availableColors;
 
   final List<IconData> _availableIcons = [
     Icons.fastfood_rounded, Icons.restaurant_rounded, Icons.local_cafe_rounded, Icons.emoji_food_beverage_rounded,

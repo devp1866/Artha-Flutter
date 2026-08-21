@@ -101,12 +101,17 @@ class NotificationService {
           .eq('is_settled', false);
           
       for (final row in ledgerRows as List) {
+        final rawDate = row['entry_date'];
+        if (rawDate == null) continue; // skip entries with no date
+        final date = DateTime.tryParse(rawDate.toString());
+        if (date == null) continue; // skip unparseable dates
         final amount = double.parse(row['amount'].toString());
-        final date = DateTime.parse(row['date'].toString());
         final directionStr = row['direction'] as String;
-        final isOwedToMe = directionStr == 'owed_to_me';
+        final isOwedToMe = directionStr == 'gave';
         final personId = row['person_id'] as String;
-        final personName = row['ledger_people']['name'] as String;
+        final personData = row['ledger_people'];
+        if (personData == null) continue;
+        final personName = personData['name'] as String;
         final idStr = row['id'] as String;
 
         await scheduleLedgerReminders(
@@ -553,9 +558,16 @@ class NotificationService {
 
     String? topCatName;
     if (topCatId != null) {
-      final catRows = await client.from('categories').select('name').eq('id', topCatId!).maybeSingle();
-      if (catRows != null) {
-        topCatName = catRows['name'] as String;
+      final isUuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', caseSensitive: false).hasMatch(topCatId!);
+      if (isUuid) {
+        try {
+          final catRows = await client.from('categories').select('name').eq('id', topCatId!).maybeSingle();
+          if (catRows != null) {
+            topCatName = catRows['name'] as String;
+          }
+        } catch (_) {}
+      } else {
+        topCatName = topCatId![0].toUpperCase() + topCatId!.substring(1);
       }
     }
 

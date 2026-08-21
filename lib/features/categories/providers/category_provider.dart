@@ -115,6 +115,12 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
     }
   }
 
+  /// Returns true if the given category id is a user-created custom category (has a DB UUID).
+  bool isCustomCategory(String id) {
+    final uuidRegex = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', caseSensitive: false);
+    return uuidRegex.hasMatch(id);
+  }
+
   AppCategory byId(String id) {
     final search = id.trim().toLowerCase();
     return state.firstWhere(
@@ -146,6 +152,20 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
     try {
       final saved = await _repo.saveCategory(newCat);
       _customCategories.add(saved);
+      _updateState();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> deleteCustomCategory(String categoryId) async {
+    if (_userId == null) return;
+    final idx = _customCategories.indexWhere((c) => c.id == categoryId);
+    if (idx == -1) return;
+
+    try {
+      await _repo.deleteCategory(categoryId, _userId!);
+      _customCategories.removeAt(idx);
       _updateState();
     } catch (e) {
       rethrow;

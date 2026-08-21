@@ -70,4 +70,17 @@ class CategoryRepository {
       return CustomCategory.fromMap(row);
     }
   }
+
+  /// Deletes a custom category and reassigns all its expenses to 'other'.
+  Future<void> deleteCategory(String categoryId, String userId) async {
+    // Step 1: Reassign all expenses with this category_id to 'other'
+    await _client
+        .from('expenses')
+        .update({'category_id': 'other'})
+        .eq('user_id', userId)
+        .eq('category_id', categoryId);
+
+    // Step 2: Delete the category row
+    await _client.from('categories').delete().eq('id', categoryId);
+  }
 }
