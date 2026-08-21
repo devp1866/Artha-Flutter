@@ -135,9 +135,35 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
           : ListView(
               padding: const EdgeInsets.all(AppSpacing.md),
               children: [
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: context.appColors.tertiaryContainer.withValues(alpha: 0.3),
+                    borderRadius: AppRadius.mdAll,
+                    border: Border.all(color: context.appColors.tertiary.withValues(alpha: 0.5)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, color: context.appColors.tertiary, size: 20),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text('Important', style: AppTextStyles.titleMd(color: context.appColors.tertiary)),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Please import only CSV files (.csv). Ensure your file contains headers and columns in this order:\n\nDate, Amount, Category',
+                        style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.upload_file_rounded),
-                  label: const Text('Import Excel File'),
+                  label: const Text('Import CSV File'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.all(16),
                     backgroundColor: context.appColors.primaryContainer,

@@ -262,7 +262,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                                             alignment: PlaceholderAlignment.baseline,
                                             baseline: TextBaseline.alphabetic,
                                             child: GestureDetector(
-                                              onTap: () => launchUrl(Uri.parse('https://example.com/privacy')),
+                                              onTap: () => launchUrl(Uri.parse('https://artha-website-devkumar.vercel.app/privacy')),
                                               child: Text(
                                                 'Privacy Policy',
                                                 style: AppTextStyles.bodySm(color: context.appColors.primary)
@@ -275,7 +275,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                                             alignment: PlaceholderAlignment.baseline,
                                             baseline: TextBaseline.alphabetic,
                                             child: GestureDetector(
-                                              onTap: () => launchUrl(Uri.parse('https://example.com/terms')),
+                                              onTap: () => launchUrl(Uri.parse('https://artha-website-devkumar.vercel.app/terms')),
                                               child: Text(
                                                 'Terms of Service',
                                                 style: AppTextStyles.bodySm(color: context.appColors.primary)
