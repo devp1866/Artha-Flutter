@@ -65,7 +65,7 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
         );
       } else {
         merged.add(AppCategory(
-          id: custom.name,
+          id: custom.id,
           name: custom.name,
           icon: customIcon ?? Icons.category_rounded,
           color: customColor ?? const Color(0xFF918FA1),
