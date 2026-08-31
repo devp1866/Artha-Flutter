@@ -13,6 +13,11 @@ class NotificationSettings {
   final TimeOfDay quietHoursEnd;
   final int digestDay; // 1 = Monday, 7 = Sunday
   final TimeOfDay digestTime;
+  
+  final bool dailyLoggingReminderEnabled;
+  final TimeOfDay dailyLoggingTime;
+  final bool midMonthBudgetCheckEnabled;
+  final bool savingsMilestoneEnabled;
 
   const NotificationSettings({
     this.budgetAlertsEnabled = true,
@@ -24,6 +29,10 @@ class NotificationSettings {
     this.quietHoursEnd = const TimeOfDay(hour: 8, minute: 0),
     this.digestDay = 7, // Sunday
     this.digestTime = const TimeOfDay(hour: 19, minute: 0), // 7 PM
+    this.dailyLoggingReminderEnabled = true,
+    this.dailyLoggingTime = const TimeOfDay(hour: 20, minute: 0), // 8 PM
+    this.midMonthBudgetCheckEnabled = true,
+    this.savingsMilestoneEnabled = true,
   });
 
   NotificationSettings copyWith({
@@ -36,6 +45,10 @@ class NotificationSettings {
     TimeOfDay? quietHoursEnd,
     int? digestDay,
     TimeOfDay? digestTime,
+    bool? dailyLoggingReminderEnabled,
+    TimeOfDay? dailyLoggingTime,
+    bool? midMonthBudgetCheckEnabled,
+    bool? savingsMilestoneEnabled,
   }) {
     return NotificationSettings(
       budgetAlertsEnabled: budgetAlertsEnabled ?? this.budgetAlertsEnabled,
@@ -47,6 +60,10 @@ class NotificationSettings {
       quietHoursEnd: quietHoursEnd ?? this.quietHoursEnd,
       digestDay: digestDay ?? this.digestDay,
       digestTime: digestTime ?? this.digestTime,
+      dailyLoggingReminderEnabled: dailyLoggingReminderEnabled ?? this.dailyLoggingReminderEnabled,
+      dailyLoggingTime: dailyLoggingTime ?? this.dailyLoggingTime,
+      midMonthBudgetCheckEnabled: midMonthBudgetCheckEnabled ?? this.midMonthBudgetCheckEnabled,
+      savingsMilestoneEnabled: savingsMilestoneEnabled ?? this.savingsMilestoneEnabled,
     );
   }
 
@@ -67,6 +84,10 @@ class NotificationSettings {
       quietHoursEnd: parseTime(prefs.getString('notif_quiet_end'), const TimeOfDay(hour: 8, minute: 0)),
       digestDay: prefs.getInt('notif_digest_day') ?? 7,
       digestTime: parseTime(prefs.getString('notif_digest_time'), const TimeOfDay(hour: 19, minute: 0)),
+      dailyLoggingReminderEnabled: prefs.getBool('notif_daily_logging') ?? true,
+      dailyLoggingTime: parseTime(prefs.getString('notif_daily_logging_time'), const TimeOfDay(hour: 20, minute: 0)),
+      midMonthBudgetCheckEnabled: prefs.getBool('notif_mid_month_budget') ?? true,
+      savingsMilestoneEnabled: prefs.getBool('notif_savings_milestone') ?? true,
     );
   }
 }
@@ -89,6 +110,10 @@ class NotificationSettingsNotifier extends StateNotifier<NotificationSettings> {
       quietHoursEnd: _parseTime(_prefs.getString('notif_quiet_end'), const TimeOfDay(hour: 8, minute: 0)),
       digestDay: _prefs.getInt('notif_digest_day') ?? 7,
       digestTime: _parseTime(_prefs.getString('notif_digest_time'), const TimeOfDay(hour: 19, minute: 0)),
+      dailyLoggingReminderEnabled: _prefs.getBool('notif_daily_logging') ?? true,
+      dailyLoggingTime: _parseTime(_prefs.getString('notif_daily_logging_time'), const TimeOfDay(hour: 20, minute: 0)),
+      midMonthBudgetCheckEnabled: _prefs.getBool('notif_mid_month_budget') ?? true,
+      savingsMilestoneEnabled: _prefs.getBool('notif_savings_milestone') ?? true,
     );
   }
 
@@ -114,6 +139,10 @@ class NotificationSettingsNotifier extends StateNotifier<NotificationSettings> {
     await _prefs.setString('notif_quiet_end', _formatTime(newSettings.quietHoursEnd));
     await _prefs.setInt('notif_digest_day', newSettings.digestDay);
     await _prefs.setString('notif_digest_time', _formatTime(newSettings.digestTime));
+    await _prefs.setBool('notif_daily_logging', newSettings.dailyLoggingReminderEnabled);
+    await _prefs.setString('notif_daily_logging_time', _formatTime(newSettings.dailyLoggingTime));
+    await _prefs.setBool('notif_mid_month_budget', newSettings.midMonthBudgetCheckEnabled);
+    await _prefs.setBool('notif_savings_milestone', newSettings.savingsMilestoneEnabled);
   }
 }
 

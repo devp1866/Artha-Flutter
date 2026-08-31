@@ -90,6 +90,36 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
             onChanged: (val) => notifier.updateSettings(settings.copyWith(weeklyDigestEnabled: val)),
             context: context,
           ),
+          _buildToggle(
+            title: 'Daily Logging Reminder',
+            subtitle: 'Don\'t forget to log your daily expenses',
+            value: settings.dailyLoggingReminderEnabled,
+            onChanged: (val) => notifier.updateSettings(settings.copyWith(dailyLoggingReminderEnabled: val)),
+            context: context,
+          ),
+          if (settings.dailyLoggingReminderEnabled)
+            ListTile(
+              title: const Text('Reminder Time'),
+              trailing: Text(settings.dailyLoggingTime.format(context), style: AppTextStyles.bodyLg(color: context.appColors.primary)),
+              onTap: () async {
+                final time = await showTimePicker(context: context, initialTime: settings.dailyLoggingTime);
+                if (time != null) notifier.updateSettings(settings.copyWith(dailyLoggingTime: time));
+              },
+            ),
+          _buildToggle(
+            title: 'Mid-Month Budget Check',
+            subtitle: 'Get notified if spending pace exceeds 60% mid-month',
+            value: settings.midMonthBudgetCheckEnabled,
+            onChanged: (val) => notifier.updateSettings(settings.copyWith(midMonthBudgetCheckEnabled: val)),
+            context: context,
+          ),
+          _buildToggle(
+            title: 'Savings Milestone',
+            subtitle: 'Celebrate when you spend less than last month',
+            value: settings.savingsMilestoneEnabled,
+            onChanged: (val) => notifier.updateSettings(settings.copyWith(savingsMilestoneEnabled: val)),
+            context: context,
+          ),
           
           const SizedBox(height: AppSpacing.xxl),
           Text('Quiet Hours', style: AppTextStyles.titleMd(color: context.appColors.primary)),

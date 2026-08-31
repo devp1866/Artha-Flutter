@@ -48,26 +48,33 @@ class CategoryRepository {
         .ilike('name', category.name)
         .limit(1);
     
-    if (existing.isNotEmpty) {
-      // Update existing
-      final row = await _client
-          .from('categories')
-          .update({
-            'icon': category.icon,
-            'color': category.color,
-          })
-          .eq('id', existing.first['id'])
-          .select()
-          .single();
-      return CustomCategory.fromMap(row);
-    } else {
-      // Insert new
-      final row = await _client
-          .from('categories')
-          .insert(category.toInsertMap())
-          .select()
-          .single();
-      return CustomCategory.fromMap(row);
+    try {
+      if (existing.isNotEmpty) {
+        // Update existing
+        final row = await _client
+            .from('categories')
+            .update({
+              'icon': category.icon,
+              'color': category.color,
+            })
+            .eq('id', existing.first['id'])
+            .select()
+            .single();
+        return CustomCategory.fromMap(row);
+      } else {
+        // Insert new
+        final row = await _client
+            .from('categories')
+            .insert(category.toInsertMap())
+            .select()
+            .single();
+        return CustomCategory.fromMap(row);
+      }
+    } on PostgrestException catch (e) {
+      if (e.code == '42501' || e.message.toLowerCase().contains('rls')) {
+        throw Exception('Permission denied: Please ensure Row Level Security (RLS) policies for INSERT/UPDATE are configured for the categories table.');
+      }
+      rethrow;
     }
   }
 

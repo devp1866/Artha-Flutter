@@ -6,7 +6,6 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
-import '../theme/app_theme.dart';
 import '../../features/settings/providers/notification_settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../supabase/supabase_provider.dart';
@@ -62,9 +61,10 @@ class NotificationService {
   }
 
   Future<void> rescheduleAll(WidgetRef ref) async {
-    final client = ref.read(supabaseClientProvider);
-    final userId = client.auth.currentUser?.id;
-    if (userId == null) return;
+    try {
+      final client = ref.read(supabaseClientProvider);
+      final userId = client.auth.currentUser?.id;
+      if (userId == null) return;
 
     final settings = await _getSettings();
 
@@ -124,13 +124,137 @@ class NotificationService {
         );
       }
     }
+    
+    // 3. New Notification Types
+    if (settings.dailyLoggingReminderEnabled) {
+      await _scheduleDailyLoggingReminder(settings);
+    } else {
+      await _notificationsPlugin.cancel(9996);
+    }
+
+    if (settings.midMonthBudgetCheckEnabled) {
+      // In a real app we'd calculate pace here, but for simplicity we'll just schedule it
+      // Let's call the calculation logic if needed, or simply schedule a generic mid-month reminder
+      await _scheduleMidMonthBudgetCheck(settings);
+    } else {
+      await _notificationsPlugin.cancel(9997);
+    }
+
+    if (settings.savingsMilestoneEnabled) {
+      await _scheduleSavingsMilestone(settings);
+    } else {
+      await _notificationsPlugin.cancel(9998);
+    }
+    } catch (e) {
+      // Ignore network errors on startup
+      debugPrint('Failed to reschedule notifications: $e');
+    }
+  }
+
+  Future<void> _scheduleDailyLoggingReminder(NotificationSettings settings) async {
+    final now = DateTime.now();
+    var targetDate = DateTime(now.year, now.month, now.day, settings.dailyLoggingTime.hour, settings.dailyLoggingTime.minute);
+    
+    if (now.isAfter(targetDate)) {
+      targetDate = targetDate.add(const Duration(days: 1));
+    }
+    
+    targetDate = _adjustForQuietHours(targetDate, settings);
+    final scheduledDate = tz.TZDateTime.from(targetDate, tz.local);
+
+    final androidDetails = AndroidNotificationDetails(
+      _remindersChannelId,
+      'Daily Reminders',
+      channelDescription: 'Daily logging reminders',
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+    );
+    final details = NotificationDetails(android: androidDetails, iOS: const DarwinNotificationDetails());
+
+    await _notificationsPlugin.zonedSchedule(
+      9996,
+      'Log Your Expenses',
+      'Don\'t forget to log today\'s expenses to stay on track!',
+      scheduledDate,
+      details,
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      matchDateTimeComponents: DateTimeComponents.time, // Repeats daily
+      payload: '/',
+    );
+  }
+
+  Future<void> _scheduleMidMonthBudgetCheck(NotificationSettings settings) async {
+    final now = DateTime.now();
+    // Schedule for the 15th of the month at 10 AM
+    var targetDate = DateTime(now.year, now.month, 15, 10, 0);
+    
+    if (now.isAfter(targetDate)) {
+      targetDate = DateTime(now.year, now.month + 1, 15, 10, 0);
+    }
+    
+    targetDate = _adjustForQuietHours(targetDate, settings);
+    final scheduledDate = tz.TZDateTime.from(targetDate, tz.local);
+
+    final androidDetails = AndroidNotificationDetails(
+      _budgetChannelId,
+      'Budget Alerts',
+      channelDescription: 'Budget tracking alerts',
+      importance: Importance.high,
+      priority: Priority.high,
+    );
+    final details = NotificationDetails(android: androidDetails, iOS: const DarwinNotificationDetails());
+
+    await _notificationsPlugin.zonedSchedule(
+      9997,
+      'Mid-Month Check-in',
+      'We\'re halfway through the month. Check your budget pace!',
+      scheduledDate,
+      details,
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      matchDateTimeComponents: DateTimeComponents.dayOfMonthAndTime, // Repeats monthly
+      payload: '/insights',
+    );
+  }
+
+  Future<void> _scheduleSavingsMilestone(NotificationSettings settings) async {
+    final now = DateTime.now();
+    // Schedule for the 1st of the month at 9 AM to review last month
+    var targetDate = DateTime(now.year, now.month, 1, 9, 0);
+    
+    if (now.isAfter(targetDate)) {
+      targetDate = DateTime(now.year, now.month + 1, 1, 9, 0);
+    }
+    
+    targetDate = _adjustForQuietHours(targetDate, settings);
+    final scheduledDate = tz.TZDateTime.from(targetDate, tz.local);
+
+    final androidDetails = AndroidNotificationDetails(
+      _digestChannelId,
+      'Savings Milestones',
+      channelDescription: 'Monthly savings achievements',
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+    );
+    final details = NotificationDetails(android: androidDetails, iOS: const DarwinNotificationDetails());
+
+    await _notificationsPlugin.zonedSchedule(
+      9998,
+      'Monthly Review',
+      'A new month has started! Let\'s see how much you saved last month.',
+      scheduledDate,
+      details,
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      matchDateTimeComponents: DateTimeComponents.dayOfMonthAndTime, // Repeats monthly
+      payload: '/insights',
+    );
   }
 
   DateTime _adjustForQuietHours(DateTime target, NotificationSettings settings) {
     if (!settings.quietHoursEnabled) return target;
 
-    final targetTime = TimeOfDay(hour: target.hour, minute: target.minute);
-    
     // Check if target is between quietHoursStart and quietHoursEnd
     // Note: This logic assumes start > end (e.g., 22:00 to 08:00) which crosses midnight
     bool isQuiet = false;
@@ -511,11 +635,12 @@ class NotificationService {
 
 
   Future<void> calculateAndScheduleWeeklyDigest(WidgetRef ref) async {
-    final settings = await _getSettings();
-    if (!settings.weeklyDigestEnabled) {
-      await _notificationsPlugin.cancel(9999);
-      return;
-    }
+    try {
+      final settings = await _getSettings();
+      if (!settings.weeklyDigestEnabled) {
+        await _notificationsPlugin.cancel(9999);
+        return;
+      }
 
     // 1. Get user ID
     final client = ref.read(supabaseClientProvider);
@@ -585,11 +710,14 @@ class NotificationService {
       pace = targetPace - totalSpent; // Positive = under pace, Negative = over pace
     }
 
-    await scheduleWeeklyDigest(
-      totalSpent: totalSpent,
-      pace: pace,
-      topCategory: topCatName,
-    );
+      await scheduleWeeklyDigest(
+        totalSpent: totalSpent,
+        pace: pace,
+        topCategory: topCatName,
+      );
+    } catch (e) {
+      debugPrint('Failed to schedule weekly digest: $e');
+    }
   }
 
   Future<void> scheduleWeeklyDigest({

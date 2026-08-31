@@ -669,6 +669,8 @@ class _SwipeableTransactionRow extends StatelessWidget {
       try {
         await ref.read(expenseRepositoryProvider).delete(expense.id);
         ref.invalidate(monthlyExpensesProvider);
+        ref.invalidate(historyPaginatedProvider);
+        ref.invalidate(allExpensesProvider);
       } catch (e) {
         if (context.mounted) {
           ref.read(historyPaginatedProvider.notifier).addOptimistically(expense);

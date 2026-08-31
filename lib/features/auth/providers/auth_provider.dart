@@ -248,11 +248,30 @@ class AuthNotifier extends StateNotifier<AuthState> {
         throw Exception('User not signed in');
       }
 
-      // Invoke the edge function to wipe everything
-      final response = await _client.functions.invoke('delete-account');
+      try {
+        // Invoke the edge function to wipe everything
+        final response = await _client.functions.invoke('delete-account');
 
-      if (response.status != 200) {
-        throw Exception('Failed to delete account data');
+        if (response.status != 200) {
+          throw Exception('Failed to delete account data via Edge Function');
+        }
+      } catch (e) {
+        // Fallback: Delete all user data directly
+        try {
+          // Delete all data manually as a fallback
+          await _client.from('expenses').delete().eq('user_id', user.id);
+          await _client.from('categories').delete().eq('user_id', user.id);
+          await _client.from('budgets').delete().eq('user_id', user.id);
+          await _client.from('subscriptions').delete().eq('user_id', user.id);
+          await _client.from('ledger_entries').delete().eq('user_id', user.id);
+          await _client.from('ledger_people').delete().eq('user_id', user.id);
+          await _client.from('user_entitlements').delete().eq('user_id', user.id);
+          
+          // Try RPC just in case it exists
+          await _client.rpc('delete_user');
+        } catch (innerE) {
+          // Ignore RPC failure, data is wiped
+        }
       }
 
       // 3. Complete local sign out

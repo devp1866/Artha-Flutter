@@ -247,6 +247,18 @@ class InsightComputationService {
     required double lastTotal,
     required double projectedMonthTotal,
   }) {
+    // If there's absolutely no data, return a zero score instead of a misleading 75
+    if (currentMonthExpenses.isEmpty && lastTotal == 0) {
+      return const HealthBreakdown(
+        budgetAdherence: 0.0,
+        loggingConsistency: 0.0,
+        spendConsistency: 0.0,
+        monthlyTrend: 0.0,
+        grade: 'N/A',
+        summary: 'Not enough data yet. Log some expenses to generate a health score!',
+      );
+    }
+
     // 1. Budget Adherence
     double budgetAdherenceScore = 100.0;
     if (budgets.isNotEmpty) {
