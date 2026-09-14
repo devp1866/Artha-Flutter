@@ -13,6 +13,8 @@ import '../../expenses/screens/add_expense_screen.dart';
 import '../../tags/providers/tag_provider.dart';
 import '../providers/history_paginated_provider.dart';
 import '../../../core/services/csv_export_service.dart';
+import '../../../core/providers/currency_provider.dart';
+import '../../../core/supabase/supabase_provider.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -127,7 +129,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   // ── CSV Export ────────────────────────────────────────────────────────────
   Future<void> _exportCsv() async {
     final filters = ref.read(historyFiltersProvider);
-    final all = await ref.read(allExpensesProvider.future);
+    final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
+    if (userId == null) return;
+    
+    // Fetch fresh from repo instead of cached provider to ensure tags are populated
+    final repo = ref.read(expenseRepositoryProvider);
+    final all = await repo.fetchAll(userId: userId);
     
     var filtered = all;
     final (start, end) = filters.resolvedDateRange;
@@ -492,7 +499,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         } else {
           return _SwipeableTransactionRow(
             expense: item.expense!,
-            ref: ref,
             isLast: item.isLastInGroup,
           );
         }
@@ -559,7 +565,7 @@ class _FilterChip extends StatelessWidget {
 // Month header
 // =============================================================================
 
-class _MonthHeader extends StatelessWidget {
+class _MonthHeader extends ConsumerWidget {
   final _MonthGroup group;
   final bool isExpanded;
   final VoidCallback onTap;
@@ -571,8 +577,9 @@ class _MonthHeader extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final fmt = NumberFormat.currency(symbol: '\$');
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currencyCode = ref.watch(currencyProvider);
+    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
     final colors = context.appColors;
 
     return Container(
@@ -652,18 +659,16 @@ class _MonthHeader extends StatelessWidget {
 // Swipeable transaction row
 // =============================================================================
 
-class _SwipeableTransactionRow extends StatelessWidget {
+class _SwipeableTransactionRow extends ConsumerWidget {
   final Expense expense;
-  final WidgetRef ref;
   final bool isLast;
 
   const _SwipeableTransactionRow({
     required this.expense,
-    required this.ref,
     this.isLast = false,
   });
 
-  Future<void> _softDelete(BuildContext context) async {
+  Future<void> _softDelete(BuildContext context, WidgetRef ref) async {
     HapticFeedback.mediumImpact();
     // Optimistic remove from paginated buffer
     ref.read(historyPaginatedProvider.notifier).removeOptimistically(expense);
@@ -714,9 +719,10 @@ class _SwipeableTransactionRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cat = ref.watch(categoryProvider.notifier).byId(expense.categoryId);
-    final fmt = NumberFormat.currency(symbol: '\$');
+    final currencyCode = ref.watch(currencyProvider);
+    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
     final dateLabel = DateFormat('MMM d').format(expense.date);
     final colors = context.appColors;
 
@@ -741,7 +747,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
           alignment: Alignment.centerRight,
         ),
         confirmDismiss: (direction) async {
-          await _softDelete(context);
+          await _softDelete(context, ref);
           return false;
         },
         child: InkWell(

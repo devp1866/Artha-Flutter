@@ -75,17 +75,48 @@ class GeminiService {
     bool forceRefresh = false,
   }) async {
     final cacheKey = 'gemini_tip_${userId}_${month.year}_${month.month}';
+    final lastFetchKey = 'gemini_last_fetch_${userId}';
+
+    final now = DateTime.now();
+    final isFirstHalf = now.hour < 12;
+    
+    bool shouldFetch = forceRefresh;
 
     if (!forceRefresh) {
       final cached = _prefs.getString(cacheKey);
       if (cached != null && cached.isNotEmpty) {
+        // If not force refresh, always use cache if available for this month
         return cached;
+      } else {
+        shouldFetch = true;
       }
+    } else {
+      // Force refresh requested, but we enforce half-day rate limits to save API credits
+      final lastFetchStr = _prefs.getString(lastFetchKey);
+      if (lastFetchStr != null) {
+        final lastFetch = DateTime.tryParse(lastFetchStr);
+        if (lastFetch != null) {
+          final wasFirstHalf = lastFetch.hour < 12;
+          if (lastFetch.year == now.year && lastFetch.month == now.month && lastFetch.day == now.day) {
+            if (isFirstHalf == wasFirstHalf) {
+              // Rate limited: Already fetched in this half-day block.
+              shouldFetch = false;
+              final cached = _prefs.getString(cacheKey);
+              if (cached != null && cached.isNotEmpty) return cached;
+            }
+          }
+        }
+      }
+    }
+
+    if (!shouldFetch) {
+      final cached = _prefs.getString(cacheKey);
+      if (cached != null && cached.isNotEmpty) return cached;
     }
 
     if (_apiKey.isEmpty) return null;
 
-    final prompt = 'Personal finance coach for an Indian user. Give ONE short actionable tip (max 85 chars, plain text only, no emojis): \n'
+    final prompt = 'Act as a realistic personal finance coach for an Indian user. Analyze the data and provide ONE insightful, actionable observation or tip (max 150 chars, plain text only, no emojis): \n'
         'Top spend: $topCategoryName \n'
         'Health score: $healthScore/100 \n'
         'Over budget: ${overBudgetCategories > 0 ? 'yes' : 'none'} \n'
@@ -108,7 +139,7 @@ class GeminiService {
           }
         ],
         "generationConfig": {
-          "maxOutputTokens": 50,
+          "maxOutputTokens": 80,
           "temperature": 0.8,
         }
       };
@@ -126,8 +157,9 @@ class GeminiService {
           if (parts != null && parts.isNotEmpty) {
             var text = parts[0]['text'] as String;
             text = text.replaceAll('\n', ' ').trim();
-            if (text.length > 10 && text.length <= 100) {
+            if (text.length > 10 && text.length <= 180) {
               await _prefs.setString(cacheKey, text);
+              await _prefs.setString(lastFetchKey, now.toIso8601String());
               client.close();
               return text;
             }

@@ -19,6 +19,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/providers/currency_provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
+final userNameProvider = FutureProvider.autoDispose<String?>((ref) async {
+  final prefs = await SharedPreferences.getInstance();
+  return prefs.getString('user_name');
+});
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -26,6 +33,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final autoLogoutState = ref.watch(autoLogoutProvider);
     final mfaAsync = ref.watch(mfaStatusProvider);
+    final userNameAsync = ref.watch(userNameProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -44,7 +52,14 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.person_outline, color: context.appColors.primary),
-                  title: Text(Supabase.instance.client.auth.currentUser?.email ?? 'Unknown User', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  title: Text(
+                    userNameAsync.value ?? 'Unknown User',
+                    style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
+                  ),
+                  subtitle: Text(
+                    Supabase.instance.client.auth.currentUser?.email ?? '',
+                    style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+                  ),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,

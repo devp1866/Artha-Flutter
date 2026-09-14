@@ -8,6 +8,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/widgets/month_year_picker.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../../core/providers/currency_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
@@ -434,8 +436,30 @@ class _AiInsightCard extends ConsumerWidget {
                   if (hasAccess) {
                     final user = ref.read(supabaseClientProvider).auth.currentUser;
                     if (user != null) {
-                      await ref.read(geminiServiceProvider).clearCache(user.id, month);
-                      ref.invalidate(geminiTipProvider(month));
+                      final prefs = await SharedPreferences.getInstance();
+                      final lastFetchStr = prefs.getString('gemini_last_fetch_${user.id}');
+                      bool rateLimited = false;
+                      if (lastFetchStr != null) {
+                        final lastFetch = DateTime.tryParse(lastFetchStr);
+                        final now = DateTime.now();
+                        if (lastFetch != null && lastFetch.year == now.year && lastFetch.month == now.month && lastFetch.day == now.day) {
+                          if ((lastFetch.hour < 12) == (now.hour < 12)) {
+                            rateLimited = true;
+                          }
+                        }
+                      }
+                      
+                      if (rateLimited) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('AI Insights update automatically twice a day (morning & evening).')),
+                          );
+                        }
+                      } else {
+                        // Allow refresh by clearing the cache
+                        await ref.read(geminiServiceProvider).clearCache(user.id, month);
+                        ref.invalidate(geminiTipProvider(month));
+                      }
                     }
                   }
                 },
@@ -476,64 +500,74 @@ class _AiInsightCard extends ConsumerWidget {
             ),
             data: (tips) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: tips.map((tip) {
-                final lower = tip.toLowerCase();
-                IconData icon = Icons.lightbulb_outline_rounded;
-                if (lower.contains('budget')) {
-                  icon = Icons.account_balance_wallet_outlined;
-                } else if (lower.contains('trend') || lower.contains('increase') || lower.contains('decrease')) {
-                  icon = Icons.trending_up_rounded;
-                } else if (lower.contains('category')) {
-                  icon = Icons.category_outlined;
-                }
-                
-                // Try to split into headline and detail (assume Gemini uses a colon or hyphen)
-                String headline = 'Insight';
-                String detail = tip;
-                if (tip.contains(':')) {
-                  final parts = tip.split(':');
-                  headline = parts[0].trim();
-                  detail = parts.sublist(1).join(':').trim();
-                } else if (tip.contains('-')) {
-                  final parts = tip.split('-');
-                  headline = parts[0].trim();
-                  detail = parts.sublist(1).join('-').trim();
-                }
+              children: <Widget>[
+                ...tips.map((tip) {
+                  final lower = tip.toLowerCase();
+                  IconData icon = Icons.lightbulb_outline_rounded;
+                  if (lower.contains('budget')) {
+                    icon = Icons.account_balance_wallet_outlined;
+                  } else if (lower.contains('trend') || lower.contains('increase') || lower.contains('decrease')) {
+                    icon = Icons.trending_up_rounded;
+                  } else if (lower.contains('category')) {
+                    icon = Icons.category_outlined;
+                  }
+                  
+                  // Try to split into headline and detail (assume Gemini uses a colon or hyphen)
+                  String headline = 'Insight';
+                  String detail = tip;
+                  if (tip.contains(':')) {
+                    final parts = tip.split(':');
+                    headline = parts[0].trim();
+                    detail = parts.sublist(1).join(':').trim();
+                  } else if (tip.contains('-')) {
+                    final parts = tip.split('-');
+                    headline = parts[0].trim();
+                    detail = parts.sublist(1).join('-').trim();
+                  }
 
-                return Container(
-                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: context.appColors.surface,
-                    borderRadius: AppRadius.mdAll,
-                    border: Border.all(color: context.appColors.outlineVariant.withValues(alpha: 0.5)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: context.appColors.primaryContainer.withValues(alpha: 0.3),
-                          shape: BoxShape.circle,
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: context.appColors.surface,
+                      borderRadius: AppRadius.mdAll,
+                      border: Border.all(color: context.appColors.outlineVariant.withValues(alpha: 0.5)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: context.appColors.primaryContainer.withValues(alpha: 0.3),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(icon, color: context.appColors.primary, size: 20),
                         ),
-                        child: Icon(icon, color: context.appColors.primary, size: 20),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(headline, style: AppTextStyles.labelCaps(color: context.appColors.onSurface).copyWith(fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 2),
-                            Text(detail, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                          ],
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(headline, style: AppTextStyles.labelCaps(color: context.appColors.onSurface).copyWith(fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 2),
+                              Text(detail, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
+                  );
+                }),
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Text(
+                    'Insights update automatically twice a day.',
+                    style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant.withValues(alpha: 0.7)),
+                    textAlign: TextAlign.center,
                   ),
-                );
-              }).toList(),
+                ),
+              ],
             ),
           ),
         ],
@@ -560,7 +594,8 @@ class _SpendingPatternsGrid extends ConsumerWidget {
         ? ref.watch(categoryProvider.notifier).byId(patterns.mostFrequentCategoryId!)
         : null;
         
-    final fmt = NumberFormat.currency(symbol: '\$');
+    final currencyCode = ref.watch(currencyProvider);
+    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
 
     return Container(
       decoration: BoxDecoration(
@@ -699,6 +734,8 @@ class _MonthComparisonCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isUp = comparison.percentageChange >= 0;
+    final currencyCode = ref.watch(currencyProvider);
+    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
     final pctColor = isUp ? context.appColors.error : context.appColors.secondary;
     
     return Container(
@@ -770,15 +807,16 @@ class _MonthComparisonCard extends ConsumerWidget {
 // Forecast Card
 // =============================================================================
 
-class _ForecastCard extends StatelessWidget {
+class _ForecastCard extends ConsumerWidget {
   final Forecast forecast;
   final DateTime month;
   
   const _ForecastCard({required this.forecast, required this.month});
 
   @override
-  Widget build(BuildContext context) {
-    final fmt = NumberFormat.currency(symbol: '\$');
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currencyCode = ref.watch(currencyProvider);
+    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
     return Container(
       decoration: BoxDecoration(
         color: context.appColors.surfaceContainer,
@@ -1037,12 +1075,12 @@ class _MonthTotal {
   const _MonthTotal({required this.month, required this.total});
 }
 
-class _SpendingLineChart extends StatelessWidget {
+class _SpendingLineChart extends ConsumerWidget {
   final List<_MonthTotal> months;
   const _SpendingLineChart({required this.months});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final maxY = months.map((m) => m.total).reduce(math.max);
     final spots = months.asMap().entries.map((e) {
       return FlSpot(e.key.toDouble(), e.value.total);
@@ -1089,7 +1127,7 @@ class _SpendingLineChart extends StatelessWidget {
             getTooltipColor: (_) => context.appColors.surfaceContainerHigh,
             getTooltipItems: (spots) => spots
                 .map((s) => LineTooltipItem(
-                      NumberFormat.currency(symbol: '\$', decimalDigits: 0)
+                      NumberFormat.simpleCurrency(name: ref.watch(currencyProvider), decimalDigits: 0)
                           .format(s.y),
                       AppTextStyles.dataMono(color: context.appColors.onSurface),
                     ))
@@ -1150,7 +1188,8 @@ class _CategoryPieSectionState extends ConsumerState<_CategoryPieSection> {
     final entries = totals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final grandTotal = entries.fold(0.0, (s, e) => s + e.value);
-    final fmt = NumberFormat.currency(symbol: '\$');
+    final currencyCode = ref.watch(currencyProvider);
+    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
 
     return Column(
       children: [

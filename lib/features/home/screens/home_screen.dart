@@ -463,6 +463,7 @@ class _CategoryChip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(categoryProvider); // trigger rebuild on category update
     final cat = ref.watch(categoryProvider.notifier).byId(categoryId);
     final currencyCode = ref.watch(currencyProvider);
 
@@ -544,6 +545,7 @@ class _TransactionTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(categoryProvider); // trigger rebuild on category update
     final cat = ref.watch(categoryProvider.notifier).byId(expense.categoryId);
     final currencyCode = ref.watch(currencyProvider);
 
