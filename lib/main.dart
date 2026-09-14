@@ -26,11 +26,16 @@ Future<void> main() async {
     // Fall back to dart-define if .env is not found
   }
 
+  // Clean up variables (dart-define-from-file leaves literal quotes in the string)
+  final bool isEnvLoaded = dotenv.isInitialized;
+  final supabaseUrl = ((isEnvLoaded ? dotenv.env['SUPABASE_URL'] : null) ?? const String.fromEnvironment('SUPABASE_URL')).replaceAll('"', '').trim();
+  final supabaseAnonKey = ((isEnvLoaded ? dotenv.env['SUPABASE_ANON_KEY'] : null) ?? const String.fromEnvironment('SUPABASE_ANON_KEY')).replaceAll('"', '').trim();
+  final sentryDsn = ((isEnvLoaded ? dotenv.env['SENTRY_DSN'] : null) ?? const String.fromEnvironment('SENTRY_DSN')).replaceAll('"', '').trim();
+
   // Initialise Supabase
   await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL'] ?? const String.fromEnvironment('SUPABASE_URL'),
-    // ignore: deprecated_member_use
-    anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? const String.fromEnvironment('SUPABASE_ANON_KEY'),
+    url: supabaseUrl,
+    anonKey: supabaseAnonKey,
     authOptions: const FlutterAuthClientOptions(
       authFlowType: AuthFlowType.pkce, // recommended for mobile
     ),
@@ -43,9 +48,6 @@ Future<void> main() async {
   await EntitlementService().init(Supabase.instance.client);
 
   final prefs = await SharedPreferences.getInstance();
-
-  // Sentry DSN — empty string disables Sentry gracefully
-  final sentryDsn = dotenv.env['SENTRY_DSN'] ?? const String.fromEnvironment('SENTRY_DSN');
 
   if (sentryDsn.isNotEmpty) {
     await SentryFlutter.init(

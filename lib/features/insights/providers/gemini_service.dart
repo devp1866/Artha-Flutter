@@ -63,7 +63,7 @@ class GeminiService {
   final SharedPreferences _prefs;
   final String _apiKey;
 
-  GeminiService(this._prefs) : _apiKey = dotenv.env['GEMINI_API_KEY'] ?? '';
+  GeminiService(this._prefs) : _apiKey = ((dotenv.isInitialized ? dotenv.env['GEMINI_API_KEY'] : null) ?? const String.fromEnvironment('GEMINI_API_KEY')).replaceAll('"', '').trim();
 
   Future<String?> getInsightTip({
     required String userId,

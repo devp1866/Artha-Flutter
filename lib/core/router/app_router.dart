@@ -114,7 +114,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         final prefs = ref.read(sharedPreferencesProvider);
         final hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
 
-        if (!hasSeenOnboarding && state.matchedLocation != AppRoutes.onboarding) {
+        if (!hasSeenOnboarding && 
+            state.matchedLocation != AppRoutes.onboarding &&
+            state.matchedLocation != AppRoutes.setupWizard) {
           return AppRoutes.onboarding;
         }
 
