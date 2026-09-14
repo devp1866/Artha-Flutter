@@ -72,7 +72,7 @@ class SubscriptionsNotifier extends AutoDisposeAsyncNotifier<List<Subscription>>
         notifService.scheduleRenewalReminder(
           id: sub.notificationId,
           title: 'Subscription Renewal',
-          body: 'Your ${sub.name} subscription renews in 2 days.',
+          name: sub.name,
           renewalDate: sub.nextRenewalDate,
         );
       } else {

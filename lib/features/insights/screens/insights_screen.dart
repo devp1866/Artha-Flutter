@@ -293,62 +293,53 @@ class _HealthScoreCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.xl),
+          Center(
+            child: SizedBox(
+              width: 140,
+              height: 140,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    value: insight.healthScore / 100,
+                    strokeWidth: 14,
+                    backgroundColor: context.appColors.outlineVariant.withValues(alpha: 0.3),
+                    color: getGradeColor(hb.grade),
+                    strokeCap: StrokeCap.round,
+                  ),
+                  Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${insight.healthScore}',
+                          style: AppTextStyles.headlineLgMobile(color: context.appColors.onSurface).copyWith(fontWeight: FontWeight.bold, fontSize: 36),
+                        ),
+                        Text(
+                          '/ 100',
+                          style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              SizedBox(
-                width: 120,
-                height: 120,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CircularProgressIndicator(
-                      value: insight.healthScore / 100,
-                      strokeWidth: 12,
-                      backgroundColor: context.appColors.outlineVariant.withValues(alpha: 0.3),
-                      color: getGradeColor(hb.grade),
-                      strokeCap: StrokeCap.round,
-                    ),
-                    Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${insight.healthScore}',
-                            style: AppTextStyles.headlineLgMobile(color: context.appColors.onSurface).copyWith(fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            '/ 100',
-                            style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: _SubScoreBar(label: 'Budget Adherence', score: hb.budgetAdherence)),
               const SizedBox(width: AppSpacing.lg),
-              Expanded(
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: _SubScoreBar(label: 'Budget Adherence', score: hb.budgetAdherence)),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(child: _SubScoreBar(label: 'Logging Consistency', score: hb.loggingConsistency)),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        Expanded(child: _SubScoreBar(label: 'Spend Consistency', score: hb.spendConsistency)),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(child: _SubScoreBar(label: 'Monthly Trend', score: hb.monthlyTrend)),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: _SubScoreBar(label: 'Logging Consistency', score: hb.loggingConsistency)),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(child: _SubScoreBar(label: 'Spend Consistency', score: hb.spendConsistency)),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(child: _SubScoreBar(label: 'Monthly Trend', score: hb.monthlyTrend)),
             ],
           ),
         ],

@@ -25,52 +25,53 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: GestureDetector(
-          onTap: () async {
-            final newDate = await showMonthYearPicker(context, month);
-            if (newDate != null) {
-              ref.read(currentMonthProvider.notifier).state = newDate;
-            }
-          },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(monthLabel),
-              const SizedBox(width: 4),
-              const Icon(Icons.expand_more_rounded, size: 20),
-            ],
-          ),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.chevron_left_rounded),
-          tooltip: 'Previous month',
-          onPressed: () {
-            ref.read(currentMonthProvider.notifier).state =
-                DateTime(month.year, month.month - 1);
-          },
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.chevron_right_rounded),
-            tooltip: 'Next month',
-            onPressed: () {
-              final next = DateTime(month.year, month.month + 1);
-              if (next.isBefore(DateTime.now())) {
-                ref.read(currentMonthProvider.notifier).state = next;
-              }
-            },
-          ),
-          IconButton(
-            icon: Icon(
-              ref.watch(themeProvider) == ThemeMode.dark
-                  ? Icons.light_mode_rounded
-                  : Icons.dark_mode_rounded,
+        centerTitle: true,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.chevron_left_rounded),
+              tooltip: 'Previous month',
+              onPressed: () {
+                ref.read(currentMonthProvider.notifier).state =
+                    DateTime(month.year, month.month - 1);
+              },
             ),
-            tooltip: 'Toggle Theme',
-            onPressed: () => ref.read(themeProvider.notifier).toggle(),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-        ],
+            Flexible(
+              child: GestureDetector(
+                onTap: () async {
+                  final newDate = await showMonthYearPicker(context, month);
+                  if (newDate != null) {
+                    ref.read(currentMonthProvider.notifier).state = newDate;
+                  }
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        monthLabel,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.expand_more_rounded, size: 20),
+                  ],
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.chevron_right_rounded),
+              tooltip: 'Next month',
+              onPressed: () {
+                final next = DateTime(month.year, month.month + 1);
+                if (next.isBefore(DateTime.now())) {
+                  ref.read(currentMonthProvider.notifier).state = next;
+                }
+              },
+            ),
+          ],
+        ),
       ),
       body: expensesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -493,9 +494,13 @@ class _CategoryChip extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
-          Text(
-            formatCurrency(amount, currencyCode),
-            style: AppTextStyles.titleMd(color: context.appColors.onSurface),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              formatCurrency(amount, currencyCode),
+              style: AppTextStyles.titleMd(color: context.appColors.onSurface),
+            ),
           ),
         ],
       ),

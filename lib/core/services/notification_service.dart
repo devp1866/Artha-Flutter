@@ -86,7 +86,7 @@ class NotificationService {
         await scheduleRenewalReminder(
           id: intId,
           title: 'Subscription Renewal',
-          body: 'Your $name subscription renews in 2 days.',
+          name: name,
           renewalDate: nextRenewal,
         );
       }
@@ -440,56 +440,65 @@ class NotificationService {
     }
   }
 
-
-
   Future<void> scheduleRenewalReminder({
     required int id,
     required String title,
-    required String body,
+    required String name,
     required DateTime renewalDate,
     String? payload,
   }) async {
     final settings = await _getSettings();
     if (!settings.subscriptionRemindersEnabled) return;
 
-    // Schedule 2 days before renewal date at 10 AM
-    var reminderDate = renewalDate.subtract(const Duration(days: 2));
-    reminderDate = DateTime(
-      reminderDate.year,
-      reminderDate.month,
-      reminderDate.day,
-      10, // 10 AM
-      0,
-    );
-    reminderDate = _adjustForQuietHours(reminderDate, settings);
+    for (int daysBefore = 3; daysBefore >= 0; daysBefore--) {
+      var reminderDate = renewalDate.subtract(Duration(days: daysBefore));
+      reminderDate = DateTime(
+        reminderDate.year,
+        reminderDate.month,
+        reminderDate.day,
+        10, // 10 AM
+        0,
+      );
+      reminderDate = _adjustForQuietHours(reminderDate, settings);
 
-    if (reminderDate.isBefore(DateTime.now())) return;
+      if (reminderDate.isBefore(DateTime.now())) continue;
 
-    final tz.TZDateTime scheduledDate = tz.TZDateTime.from(reminderDate, tz.local);
+      final tz.TZDateTime scheduledDate = tz.TZDateTime.from(reminderDate, tz.local);
 
-    const androidDetails = AndroidNotificationDetails(
-      _remindersChannelId,
-      'Reminders',
-      channelDescription: 'Reminders for subscriptions and ledger dues',
-      importance: Importance.high,
-      priority: Priority.high,
-      color: Color(0xFF00C853), // Material green A700 to match primary concept
-    );
-    const iosDetails = DarwinNotificationDetails();
-    const details = NotificationDetails(android: androidDetails, iOS: iosDetails);
+      const androidDetails = AndroidNotificationDetails(
+        _remindersChannelId,
+        'Reminders',
+        channelDescription: 'Reminders for subscriptions and ledger dues',
+        importance: Importance.high,
+        priority: Priority.high,
+        color: Color(0xFF00C853), // Material green A700 to match primary concept
+      );
+      const iosDetails = DarwinNotificationDetails();
+      const details = NotificationDetails(android: androidDetails, iOS: iosDetails);
 
-    await _notificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      scheduledDate,
-      details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time,
-      payload: payload,
-    );
+      String body;
+      if (daysBefore == 0) {
+        body = 'Your $name subscription renews today.';
+      } else if (daysBefore == 1) {
+        body = 'Your $name subscription renews tomorrow.';
+      } else {
+        body = 'Your $name subscription renews in $daysBefore days.';
+      }
+
+      // We need a unique ID for each of the 4 notifications so they don't overwrite
+      final uniqueId = id + daysBefore; 
+
+      await _notificationsPlugin.zonedSchedule(
+        uniqueId,
+        title,
+        body,
+        scheduledDate,
+        details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+        payload: payload ?? '/subscriptions',
+      );
+    }
   }
 
   Future<void> cancelReminder(int id) async {

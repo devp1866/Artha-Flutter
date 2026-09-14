@@ -223,31 +223,31 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       _FilterChip(
                         label: 'All Time',
                         selected: filters.dateFilter == DateRangeFilterType.all,
-                        onSelected: (_) => _setDateFilter(DateRangeFilterType.all),
+                        onSelected: (val) { if (val) _setDateFilter(DateRangeFilterType.all); },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
                         label: 'This Month',
                         selected: filters.dateFilter == DateRangeFilterType.thisMonth,
-                        onSelected: (_) => _setDateFilter(DateRangeFilterType.thisMonth),
+                        onSelected: (val) { if (val) _setDateFilter(DateRangeFilterType.thisMonth); },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
                         label: 'Last Month',
                         selected: filters.dateFilter == DateRangeFilterType.lastMonth,
-                        onSelected: (_) => _setDateFilter(DateRangeFilterType.lastMonth),
+                        onSelected: (val) { if (val) _setDateFilter(DateRangeFilterType.lastMonth); },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
                         label: 'Last 3 Months',
                         selected: filters.dateFilter == DateRangeFilterType.last3Months,
-                        onSelected: (_) => _setDateFilter(DateRangeFilterType.last3Months),
+                        onSelected: (val) { if (val) _setDateFilter(DateRangeFilterType.last3Months); },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
                         label: 'Custom Range',
                         selected: filters.dateFilter == DateRangeFilterType.custom,
-                        onSelected: (_) => _pickCustomDate(),
+                        onSelected: (val) { if (val) _pickCustomDate(); },
                       ),
                     ],
                   ),
@@ -264,25 +264,25 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       _FilterChip(
                         label: 'Newest',
                         selected: filters.sortType == 0,
-                        onSelected: (_) => ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 0)),
+                        onSelected: (val) { if (val) ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 0)); },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
                         label: 'Oldest',
                         selected: filters.sortType == 1,
-                        onSelected: (_) => ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 1)),
+                        onSelected: (val) { if (val) ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 1)); },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
-                        label: 'Amount (High to Low)',
+                        label: 'Price (High to Low)',
                         selected: filters.sortType == 2,
-                        onSelected: (_) => ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 2)),
+                        onSelected: (val) { if (val) ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 2)); },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
-                        label: 'Amount (Low to High)',
+                        label: 'Price (Low to High)',
                         selected: filters.sortType == 3,
-                        onSelected: (_) => ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 3)),
+                        onSelected: (val) { if (val) ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 3)); },
                       ),
                     ],
                   ),
@@ -391,33 +391,47 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           : const _EmptyHistory();
     }
 
-    final grouped = _groupByMonth(state.expenses);
-    
-    // First, flatten the items
-    if (_expandedMonths.isEmpty && grouped.isNotEmpty) {
-      _expandedMonths.add(grouped.first.label); // Auto-expand first month
-    }
-
+    final filters = ref.read(historyFiltersProvider);
+    final isAmountSort = filters.sortType == 2 || filters.sortType == 3;
     final List<_HistoryListItem> flatList = [];
-    for (int i = 0; i < grouped.length; i++) {
-      final group = grouped[i];
-      final isExpanded = _expandedMonths.contains(group.label);
-      
-      flatList.add(_HistoryListItem(
-        isHeader: true,
-        group: group,
-        isExpanded: isExpanded,
-        isFirstInList: i == 0,
-      ));
 
-      if (isExpanded) {
-        for (int j = 0; j < group.expenses.length; j++) {
-          flatList.add(_HistoryListItem(
-            isHeader: false,
-            expense: group.expenses[j],
-            isLastInGroup: j == group.expenses.length - 1,
-            isFirstInList: false,
-          ));
+    if (isAmountSort) {
+      // Just a flat list, no month headers
+      for (int j = 0; j < state.expenses.length; j++) {
+        flatList.add(_HistoryListItem(
+          isHeader: false,
+          expense: state.expenses[j],
+          isLastInGroup: false,
+          isFirstInList: j == 0,
+        ));
+      }
+    } else {
+      final grouped = _groupByMonth(state.expenses);
+      
+      if (_expandedMonths.isEmpty && grouped.isNotEmpty) {
+        _expandedMonths.add(grouped.first.label); // Auto-expand first month
+      }
+
+      for (int i = 0; i < grouped.length; i++) {
+        final group = grouped[i];
+        final isExpanded = _expandedMonths.contains(group.label);
+        
+        flatList.add(_HistoryListItem(
+          isHeader: true,
+          group: group,
+          isExpanded: isExpanded,
+          isFirstInList: i == 0,
+        ));
+
+        if (isExpanded) {
+          for (int j = 0; j < group.expenses.length; j++) {
+            flatList.add(_HistoryListItem(
+              isHeader: false,
+              expense: group.expenses[j],
+              isLastInGroup: j == group.expenses.length - 1,
+              isFirstInList: false,
+            ));
+          }
         }
       }
     }
@@ -563,7 +577,6 @@ class _MonthHeader extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.only(
           topLeft: AppRadius.lg,
           topRight: AppRadius.lg,
@@ -577,14 +590,22 @@ class _MonthHeader extends StatelessWidget {
           bottom: BorderSide(color: isExpanded ? colors.surfaceContainerLowest : colors.surfaceContainerHighest),
         ),
       ),
-      child: InkWell(
-        onTap: onTap,
+      child: Material(
+        color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.only(
           topLeft: AppRadius.lg,
           topRight: AppRadius.lg,
           bottomLeft: isExpanded ? Radius.zero : AppRadius.lg,
           bottomRight: isExpanded ? Radius.zero : AppRadius.lg,
         ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.only(
+            topLeft: AppRadius.lg,
+            topRight: AppRadius.lg,
+            bottomLeft: isExpanded ? Radius.zero : AppRadius.lg,
+            bottomRight: isExpanded ? Radius.zero : AppRadius.lg,
+          ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Row(
@@ -620,6 +641,7 @@ class _MonthHeader extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );

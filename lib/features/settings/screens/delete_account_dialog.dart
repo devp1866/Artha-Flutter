@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -64,52 +65,61 @@ class _DeleteAccountDialogState extends ConsumerState<DeleteAccountDialog> {
     return AlertDialog(
       backgroundColor: colors.surfaceContainerHigh,
       shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+      scrollable: true,
       title: Text('Delete Account', style: AppTextStyles.titleMd(color: colors.error)),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'This action is permanent and cannot be undone.',
-              style: AppTextStyles.bodyLg(color: colors.onSurface).copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'All your expenses, ledger entries, categories, budgets, subscriptions, and receipts will be permanently wiped.',
-              style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              'Type \'confirm\' to proceed:',
-              style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            TextField(
-              controller: _passwordCtrl,
-              autofocus: true,
-              onChanged: (_) => setState(() {}),
-              style: AppTextStyles.bodyLg(color: colors.onSurface),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: colors.surfaceContainerLowest,
-                errorText: _errorMsg,
-                border: OutlineInputBorder(
-                  borderRadius: AppRadius.smAll,
-                  borderSide: BorderSide(color: colors.cardBorder),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: AppRadius.smAll,
-                  borderSide: BorderSide(color: colors.cardBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: AppRadius.smAll,
-                  borderSide: BorderSide(color: colors.error),
-                ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'This action is permanent and cannot be undone.',
+            style: AppTextStyles.bodyLg(color: colors.onSurface).copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'All your expenses, ledger entries, categories, budgets, subscriptions, and receipts will be permanently wiped.',
+            style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          GestureDetector(
+            onTap: () => launchUrl(Uri.parse('https://artha-website-devkumar.vercel.app/support')),
+            child: Text(
+              'If your problem is minor, we can help you. Contact Support.',
+              style: AppTextStyles.bodySm(color: colors.primary).copyWith(
+                decoration: TextDecoration.underline,
               ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'Type \'confirm\' to proceed:',
+            style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          TextField(
+            controller: _passwordCtrl,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            style: AppTextStyles.bodyLg(color: colors.onSurface),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: colors.surfaceContainerLowest,
+              errorText: _errorMsg,
+              border: OutlineInputBorder(
+                borderRadius: AppRadius.smAll,
+                borderSide: BorderSide(color: colors.cardBorder),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: AppRadius.smAll,
+                borderSide: BorderSide(color: colors.cardBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: AppRadius.smAll,
+                borderSide: BorderSide(color: colors.error),
+              ),
+            ),
+          ),
+        ],
       ),
       actions: [
         if (_isDeleting)

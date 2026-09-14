@@ -206,8 +206,8 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
             children: [
               // ── Scrollable content ─────────────────────────────────────────
               SingleChildScrollView(
-                padding: const EdgeInsets.only(
-                    bottom: 100), // space for sticky bar
+                padding: EdgeInsets.only(
+                    bottom: MediaQuery.of(context).padding.bottom + 120), // space for sticky bar
                 child: Column(
                   children: [
                     // ── Hero header ──────────────────────────────────────────

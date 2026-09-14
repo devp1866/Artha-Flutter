@@ -6,6 +6,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/providers/currency_provider.dart';
+import '../../../core/widgets/month_year_picker.dart';
 import '../../categories/providers/category_provider.dart';
 import '../providers/budget_provider.dart';
 
@@ -15,12 +16,59 @@ class BudgetsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
+    final month = ref.watch(analyticsMonthProvider);
+    final monthLabel = DateFormat('MMMM yyyy').format(month);
     final budgetsAsync = ref.watch(monthlyBudgetsProvider);
     final currencyCode = ref.watch(currencyProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Monthly Budgets'),
+        centerTitle: true,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.chevron_left_rounded),
+              tooltip: 'Previous month',
+              onPressed: () {
+                ref.read(analyticsMonthProvider.notifier).state =
+                    DateTime(month.year, month.month - 1);
+              },
+            ),
+            Flexible(
+              child: GestureDetector(
+                onTap: () async {
+                  final newDate = await showMonthYearPicker(context, month);
+                  if (newDate != null) {
+                    ref.read(analyticsMonthProvider.notifier).state = newDate;
+                  }
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        monthLabel,
+                        style: const TextStyle(fontSize: 16),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.expand_more_rounded, size: 20),
+                  ],
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.chevron_right_rounded),
+              tooltip: 'Next month',
+              onPressed: () {
+                ref.read(analyticsMonthProvider.notifier).state =
+                    DateTime(month.year, month.month + 1);
+              },
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
