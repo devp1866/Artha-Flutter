@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../core/providers/currency_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/month_year_picker.dart';
@@ -57,12 +60,21 @@ class HomeScreen extends ConsumerWidget {
               }
             },
           ),
+          IconButton(
+            icon: Icon(
+              ref.watch(themeProvider) == ThemeMode.dark
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_rounded,
+            ),
+            tooltip: 'Toggle Theme',
+            onPressed: () => ref.read(themeProvider.notifier).toggle(),
+          ),
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
       body: expensesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => _ErrorView(message: e.toString()),
+        error: (e, _) => const _ErrorView(message: 'Unable to load expenses. Pull down to retry.'),
         data: (expenses) => expenses.isEmpty
             ? _EmptyState(onAdd: () => context.push(AppRoutes.addExpense))
             : _HomeContent(expenses: expenses, onAdd: () => context.push(AppRoutes.addExpense)),
@@ -75,14 +87,14 @@ class HomeScreen extends ConsumerWidget {
 // Main content
 // =============================================================================
 
-class _HomeContent extends StatelessWidget {
+class _HomeContent extends ConsumerWidget {
   final List<Expense> expenses;
   final VoidCallback onAdd;
 
   const _HomeContent({required this.expenses, required this.onAdd});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final total = expenses.fold(0.0, (s, e) => s + e.amount);
 
     // Category totals
@@ -104,7 +116,9 @@ class _HomeContent extends StatelessWidget {
       color: context.appColors.primaryContainer,
       backgroundColor: context.appColors.surfaceContainerHigh,
       onRefresh: () async {
-        // Riverpod autoDispose will re-fetch on next watch
+        ref.invalidate(monthlyExpensesProvider);
+        ref.invalidate(homeBudgetsProvider);
+        await ref.read(monthlyExpensesProvider.future);
       },
       child: CustomScrollView(
         slivers: [
@@ -117,13 +131,14 @@ class _HomeContent extends StatelessWidget {
               child: Consumer(
                 builder: (context, ref, child) {
                   final budgetsAsync = ref.watch(homeBudgetsProvider);
+                  final currencyCode = ref.watch(currencyProvider);
                   return budgetsAsync.when(
                     data: (budgets) {
                       final overallBudget = budgets.where((b) => b.categoryId == null).fold(0.0, (s, b) => s + b.amount);
-                      return _RotatingStatCard(total: total, expenses: expenses, budget: overallBudget);
+                      return _RotatingStatCard(total: total, expenses: expenses, budget: overallBudget, currencyCode: currencyCode);
                     },
                     loading: () => const Center(child: CircularProgressIndicator()),
-                    error: (_, __) => _RotatingStatCard(total: total, expenses: expenses, budget: 0),
+                    error: (_, __) => _RotatingStatCard(total: total, expenses: expenses, budget: 0, currencyCode: currencyCode),
                   );
                 },
               ),
@@ -184,7 +199,51 @@ class _HomeContent extends StatelessWidget {
             ),
             SliverList(
               delegate: SliverChildBuilderDelegate(
-                (context, i) => _TransactionTile(expense: entry.value[i]),
+                (context, i) {
+                  final expense = entry.value[i];
+                  return Dismissible(
+                    key: ValueKey(expense.id),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 20),
+                      color: context.appColors.error,
+                      child: Icon(Icons.delete_outline, color: context.appColors.onError),
+                    ),
+                    onDismissed: (_) async {
+                      try {
+                        await ref.read(expenseRepositoryProvider).delete(expense.id);
+                        ref.invalidate(monthlyExpensesProvider);
+                        ref.invalidate(homeBudgetsProvider);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: const Text('Expense deleted'),
+                              action: SnackBarAction(
+                                label: 'UNDO',
+                                onPressed: () async {
+                                  await ref.read(expenseRepositoryProvider).insert(expense);
+                                  ref.invalidate(monthlyExpensesProvider);
+                                  ref.invalidate(homeBudgetsProvider);
+                                },
+                              ),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Failed to delete: $e')),
+                          );
+                        }
+                      }
+                    },
+                    child: _TransactionTile(
+                      expense: expense,
+                      onTap: () => context.push(AppRoutes.addExpense, extra: expense),
+                    ),
+                  );
+                },
                 childCount: entry.value.length,
               ),
             ),
@@ -205,7 +264,8 @@ class _RotatingStatCard extends StatefulWidget {
   final double total;
   final List<Expense> expenses;
   final double budget;
-  const _RotatingStatCard({required this.total, required this.expenses, required this.budget});
+  final String currencyCode;
+  const _RotatingStatCard({required this.total, required this.expenses, required this.budget, required this.currencyCode});
 
   @override
   State<_RotatingStatCard> createState() => _RotatingStatCardState();
@@ -255,7 +315,6 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
     final now = DateTime.now();
     
     // Page 1: Total spent
-    final fmt = NumberFormat.currency(symbol: '\$');
     final totalSpentWidget = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -265,7 +324,7 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          fmt.format(widget.total),
+          formatCurrency(widget.total, widget.currencyCode),
           style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
         ),
       ],
@@ -359,7 +418,7 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(fmt.format(0), style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+              Text(formatCurrency(0, widget.currencyCode), style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
               if (widget.total > widget.budget)
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -367,14 +426,14 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
                     Icon(Icons.warning_amber_rounded, size: 14, color: context.appColors.error),
                     const SizedBox(width: 4),
                     Text(
-                      'Over Budget by ${fmt.format(widget.total - widget.budget)}',
+                      'Over Budget by ${formatCurrency(widget.total - widget.budget, widget.currencyCode)}',
                       style: AppTextStyles.labelCaps(color: context.appColors.error),
                     ),
                   ],
                 )
               else
                 Text(
-                  'Budget: ${fmt.format(widget.budget)}',
+                  'Budget: ${formatCurrency(widget.budget, widget.currencyCode)}',
                   style: AppTextStyles.labelCaps(color: context.appColors.outline),
                 ),
             ],
@@ -404,7 +463,7 @@ class _CategoryChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cat = ref.watch(categoryProvider.notifier).byId(categoryId);
-    final fmt = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
+    final currencyCode = ref.watch(currencyProvider);
 
     return Container(
       width: 140,
@@ -435,7 +494,7 @@ class _CategoryChip extends ConsumerWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            fmt.format(amount),
+            formatCurrency(amount, currencyCode),
             style: AppTextStyles.titleMd(color: context.appColors.onSurface),
           ),
         ],
@@ -476,12 +535,12 @@ class _TransactionTile extends ConsumerWidget {
   final Expense expense;
   final VoidCallback? onTap;
 
-  const _TransactionTile({required this.expense}) : onTap = null;
+  const _TransactionTile({required this.expense, this.onTap});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cat = ref.watch(categoryProvider.notifier).byId(expense.categoryId);
-    final fmt = NumberFormat.currency(symbol: '\$');
+    final currencyCode = ref.watch(currencyProvider);
 
     return InkWell(
       onTap: onTap,
@@ -521,8 +580,8 @@ class _TransactionTile extends ConsumerWidget {
               ),
             ),
             Text(
-              '-${fmt.format(expense.amount)}',
-              style: AppTextStyles.dataMono(color: context.appColors.onSurface),
+              formatCurrency(expense.amount, currencyCode),
+              style: AppTextStyles.titleMd(color: context.appColors.onSurface),
             ),
           ],
         ),

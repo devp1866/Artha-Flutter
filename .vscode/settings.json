@@ -1,0 +1,17 @@
+{
+  // Enable Deno LS only for the edge functions folder.
+  // This suppresses "Cannot find module" and "Cannot find name 'Deno'" errors
+  // in .ts files under supabase/functions/ without affecting Flutter/Dart files.
+  "deno.enablePaths": [
+    "supabase/functions"
+  ],
+  "deno.enable": false,
+  "[typescript]": {
+    "editor.defaultFormatter": "denoland.vscode-deno"
+  },
+  "deno.lint": true,
+  "deno.suggest.imports.hosts": {
+    "https://deno.land": true,
+    "https://esm.sh": true
+  }
+}

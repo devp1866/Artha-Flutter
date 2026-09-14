@@ -9,6 +9,7 @@ import '../../../core/router/app_router.dart';
 import '../models/ledger_entry.dart';
 import '../providers/ledger_provider.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/supabase/supabase_provider.dart';
 
 class PersonDetailScreen extends ConsumerStatefulWidget {
   final String personId;
@@ -30,8 +31,113 @@ class PersonDetailScreen extends ConsumerStatefulWidget {
 class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   bool _isSettlingAll = false;
   bool _isProcessing = false;
-  void _showPersonOptions(BuildContext context, WidgetRef ref) {
-    // Empty for now, or you can implement actual options
+  void _showPersonOptions(BuildContext context, WidgetRef ref, double netBalance) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: context.appColors.surfaceContainerLow,
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(Icons.edit_rounded, color: context.appColors.onSurface),
+                title: Text('Edit Name', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showEditNameDialog(context, ref);
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.delete_rounded, color: netBalance == 0 ? context.appColors.error : context.appColors.outline),
+                title: Text('Delete Person', style: AppTextStyles.bodyLg(color: netBalance == 0 ? context.appColors.error : context.appColors.outline)),
+                subtitle: netBalance != 0 ? Text('Cannot delete while balance is unsettled', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)) : null,
+                enabled: netBalance == 0,
+                onTap: netBalance == 0
+                    ? () {
+                        Navigator.pop(ctx);
+                        _confirmDelete(context, ref);
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showEditNameDialog(BuildContext context, WidgetRef ref) async {
+    final ctrl = TextEditingController(text: widget.personName);
+    final formKey = GlobalKey<FormState>();
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Name'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: ctrl,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Name'),
+            validator: (val) => (val == null || val.trim().isEmpty) ? 'Required' : null,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(ctx, ctrl.text.trim());
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (newName != null && newName != widget.personName && mounted) {
+      try {
+        final balance = ref.read(ledgerPeopleProvider).value?.firstWhere((p) => p.person.id == widget.personId);
+        if (balance != null) {
+          final updated = balance.person.copyWith(name: newName);
+          await ref.read(ledgerRepositoryProvider).updatePerson(updated);
+          ref.invalidate(ledgerPeopleProvider);
+        }
+      } catch (e) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to update name: $e')));
+      }
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final colors = context.appColors;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Person'),
+        content: Text('Are you sure you want to delete ${widget.personName}? All their history will be permanently deleted.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Delete', style: TextStyle(color: colors.error))),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      if (!context.mounted) return;
+      try {
+        await ref.read(ledgerRepositoryProvider).deletePerson(widget.personId);
+        ref.invalidate(ledgerPeopleProvider);
+        if (context.mounted) {
+          context.pop(); // Go back
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
+        }
+      }
+    }
   }
 
   @override
@@ -55,13 +161,20 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           onPressed: () => context.pop(),
         ),
         title: Text('Personal Ledger',
-            style: AppTextStyles.titleMd(color: colors.onSurface)),
+              style: AppTextStyles.titleMd(color: context.appColors.onSurface),),
         centerTitle: true,
         actions: [
           IconButton(
             icon: Icon(Icons.more_vert_rounded, color: colors.onSurface),
             tooltip: 'More options',
-            onPressed: () => _showPersonOptions(context, ref),
+            onPressed: () {
+              final entries = entriesAsync.value ?? [];
+              double net = 0;
+              for (final e in entries.where((e) => !e.isSettled)) {
+                net += e.direction == LedgerDirection.owedToMe ? e.amount : -e.amount;
+              }
+              _showPersonOptions(context, ref, net);
+            },
           ),
         ],
       ),
@@ -339,7 +452,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           Expanded(
                             child: FilledButton(
                               onPressed: hasUnsettled && !_isSettlingAll
-                                  ? () => _settleAll(context, activeEntries)
+                                  ? () => _showSettleSheet(context, activeEntries, net)
                                   : null,
                               style: FilledButton.styleFrom(
                                 backgroundColor: hasUnsettled
@@ -457,51 +570,100 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     }
   }
 
-  Future<void> _settleAll(
-      BuildContext context, List<LedgerEntry> active) async {
-    final ok = await showDialog<bool>(
+  Future<void> _showSettleSheet(
+      BuildContext context, List<LedgerEntry> active, double net) async {
+    final colors = context.appColors;
+    final absNet = net.abs();
+    final ctrl = TextEditingController(text: absNet.toStringAsFixed(2));
+
+    final result = await showModalBottomSheet<double>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.appColors.surfaceContainerHigh,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
-        title: Row(
-          children: [
-            Icon(Icons.handshake_outlined,
-                color: context.appColors.secondaryContainer, size: 22),
-            const SizedBox(width: AppSpacing.sm),
-            const Text('Settle Up?'),
-          ],
-        ),
-        content: Text(
-          'Mark all ${active.length} unsettled ${active.length == 1 ? 'entry' : 'entries'} with ${widget.personName} as settled?\n\nThey will move to history.',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Settle Up')),
-        ],
-      ),
+      isScrollControlled: true,
+      backgroundColor: colors.surfaceContainerLow,
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xl,
+            left: AppSpacing.md,
+            right: AppSpacing.md,
+            top: AppSpacing.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Settle Up', style: AppTextStyles.titleMd(color: colors.onSurface)),
+              const SizedBox(height: AppSpacing.md),
+              Text('Total unsettled balance is ₹${absNet.toStringAsFixed(2)}.', style: AppTextStyles.bodyLg(color: colors.onSurfaceVariant)),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: ctrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: 'Amount to Settle',
+                  prefixText: '₹ ',
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => ctrl.clear(),
+                  ),
+                ),
+                autofocus: true,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              FilledButton(
+                onPressed: () {
+                  final val = double.tryParse(ctrl.text.trim()) ?? 0;
+                  if (val > 0 && val <= absNet) {
+                    Navigator.pop(ctx, val);
+                  } else {
+                    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Enter a valid amount up to the total balance.')));
+                  }
+                },
+                child: const Text('Confirm Settlement'),
+              ),
+            ],
+          ),
+        );
+      },
     );
-    if (ok == true && mounted && !_isProcessing) {
+
+    if (result != null && mounted && !_isProcessing) {
       setState(() {
         _isSettlingAll = true;
         _isProcessing = true;
       });
       try {
-        HapticFeedback.vibrate(); // Haptic for settle up success
+        HapticFeedback.vibrate();
         final repo = ref.read(ledgerRepositoryProvider);
         
-        // Cancel notifications for all active entries
-        for (final entry in active) {
-          await NotificationService().cancelLedgerReminders(entry.id);
+        if ((result - absNet).abs() < 0.01) {
+          // Full settlement
+          for (final entry in active) {
+            await NotificationService().cancelLedgerReminders(entry.id);
+          }
+          await repo.settleAllForPerson(widget.personId);
+        } else {
+          // Partial settlement -> create offsetting entry
+          final direction = net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe;
+          final entry = LedgerEntry(
+            id: '',
+            userId: ref.read(supabaseClientProvider).auth.currentUser!.id,
+            personId: widget.personId,
+            amount: result,
+            direction: direction,
+            date: DateTime.now(),
+            note: 'Partial Settlement',
+            isSettled: false, // Remains active to offset the balance
+            createdAt: DateTime.now(),
+          );
+          await repo.insertEntry(entry);
         }
 
-        await repo.settleAllForPerson(widget.personId);
         ref.invalidate(ledgerEntriesProvider(widget.personId));
         ref.invalidate(ledgerPeopleProvider);
+        ref.invalidate(unsettledEntriesWithPersonProvider);
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
       } finally {
         if (mounted) {
           setState(() {

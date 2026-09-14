@@ -24,10 +24,7 @@ final geminiTipProvider = FutureProvider.autoDispose.family<List<String>, DateTi
   final user = ref.watch(supabaseClientProvider).auth.currentUser;
   if (user == null) return ["Please sign in to see insights."];
 
-  final insightData = await ref.watch(insightComputationServiceProvider).computeInsights(
-    userId: user.id, 
-    month: month,
-  );
+  final insightData = await ref.watch(insightTipFutureProvider(month).future);
 
   final service = ref.watch(geminiServiceProvider);
 

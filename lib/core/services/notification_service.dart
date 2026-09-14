@@ -303,26 +303,44 @@ class NotificationService {
     final dialogContext = context ?? rootNavigatorKey.currentContext;
     if (dialogContext == null || !dialogContext.mounted) return;
 
-    // Show custom explanation dialog first
-    final bool? agreed = await showDialog<bool>(
+    // Show custom explanation bottom sheet first
+    final bool? agreed = await showModalBottomSheet<bool>(
       context: dialogContext,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Stay on top of your finances'),
-        content: const Text(
-            'Artha can send you reminders for upcoming subscriptions and budget alerts. '
-            'Would you like to enable notifications? You can manage them in settings later.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Not Now'),
+      isScrollControlled: true,
+      backgroundColor: Theme.of(dialogContext).colorScheme.surfaceContainerLow,
+      builder: (ctx) {
+        final colors = Theme.of(ctx).colorScheme;
+        return Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(Icons.notifications_active_rounded, size: 48, color: colors.primary),
+              const SizedBox(height: 16),
+              Text('Stay on top of your finances', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colors.onSurface), textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              Text(
+                'Artha can send you reminders for upcoming subscriptions and budget alerts. '
+                'Would you like to enable notifications? You can manage them in settings later.',
+                style: TextStyle(fontSize: 16, color: colors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Continue'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Not Now'),
+              ),
+              SizedBox(height: MediaQuery.of(ctx).padding.bottom),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (agreed == true) {

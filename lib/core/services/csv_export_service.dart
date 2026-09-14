@@ -15,7 +15,7 @@ class CsvExportService {
 
   Future<void> exportExpenses(List<Expense> expenses) async {
     final categories = _ref.read(categoryProvider);
-    final tags = _ref.read(tagsProvider).valueOrNull ?? [];
+
 
     List<List<dynamic>> rows = [];
     

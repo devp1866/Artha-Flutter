@@ -14,13 +14,12 @@ import '../../analytics/providers/budget_provider.dart';
 import '../models/insight_data.dart';
 import '../providers/insight_provider.dart';
 import '../providers/gemini_service.dart';
-import '../../../core/services/entitlement_service.dart';
 import '../../../core/services/report_service.dart';
+import '../../../core/services/entitlement_service.dart';
+import '../../../core/widgets/info_tooltip_button.dart';
+import 'widgets/weekly_heatmap.dart';
 
 
-
-// Add trend duration provider
-final trendDurationProvider = StateProvider<int>((ref) => 6);
 
 class InsightsScreen extends ConsumerWidget {
   const InsightsScreen({super.key});
@@ -59,116 +58,149 @@ class InsightsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: allAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Text(e.toString(),
-              style: AppTextStyles.bodySm(color: context.appColors.error)),
-        ),
-        data: (allExpenses) {
-          final endDate = DateTime(selectedMonth.year, selectedMonth.month + 1, 0, 23, 59, 59);
-          final startDate = DateTime(selectedMonth.year, selectedMonth.month, 1);
-          
-          final periodExpenses = allExpenses
-              .where((e) =>
-                  e.date.isAfter(startDate.subtract(const Duration(days: 1))) &&
-                  e.date.isBefore(endDate.add(const Duration(days: 1))))
-              .toList();
-
-          final trendDuration = ref.watch(trendDurationProvider);
-          final trendMonths = _buildMonthlyTotals(allExpenses, trendDuration);
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md, AppSpacing.md, AppSpacing.md, 100,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _MonthSelector(
-                  selected: selectedMonth,
-                  onPrev: () {
-                    ref.read(analyticsMonthProvider.notifier).state =
-                        DateTime(selectedMonth.year, selectedMonth.month - 1);
-                  },
-                  onNext: () {
-                    final next = DateTime(selectedMonth.year, selectedMonth.month + 1);
-                    if (next.isBefore(DateTime.now())) {
-                      ref.read(analyticsMonthProvider.notifier).state = next;
-                    }
-                  },
-                  onMonthSelected: (newDate) {
-                    ref.read(analyticsMonthProvider.notifier).state = newDate;
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                
-                insightAsync.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Center(child: Text("Failed to compute insights: $e")),
-                  data: (insightData) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _HealthScoreCard(insight: insightData),
-                        const SizedBox(height: AppSpacing.md),
-                        
-                        const _HealthScoreTrendChart(months: 6),
-                        const SizedBox(height: AppSpacing.md),
-                        
-                        _AiInsightCard(month: selectedMonth),
-                        const SizedBox(height: AppSpacing.md),
-                        
-                        _SpendingPatternsGrid(patterns: insightData.spendingPatterns),
-                        const SizedBox(height: AppSpacing.md),
-                        
-                        _SectionCard(
-                          title: 'Spending Trend',
-                          subtitle: 'Last ${trendDuration == 12 ? 'Year' : '$trendDuration months'}',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: _TrendSelector(
-                                  current: trendDuration,
-                                  onChanged: (val) => ref.read(trendDurationProvider.notifier).state = val,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              SizedBox(
-                                height: 200,
-                                child: trendMonths.isEmpty
-                                    ? const _ChartEmpty(label: 'No data yet')
-                                    : _SpendingLineChart(months: trendMonths),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-
-                        _SectionCard(
-                          title: 'Spending by Category',
-                          subtitle: DateFormat('MMMM yyyy').format(selectedMonth),
-                          child: periodExpenses.isEmpty
-                              ? const _ChartEmpty(label: 'No expenses this period')
-                              : _CategoryPieSection(expenses: periodExpenses),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-
-                        _MonthComparisonCard(comparison: insightData.monthComparison),
-                        const SizedBox(height: AppSpacing.md),
-                        
-                        _ForecastCard(forecast: insightData.forecast, month: selectedMonth),
-                      ],
-                    );
+      body: DefaultTabController(
+        length: 3,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+              child: _MonthSelector(
+                selected: selectedMonth,
+                onPrev: () {
+                  ref.read(analyticsMonthProvider.notifier).state =
+                      DateTime(selectedMonth.year, selectedMonth.month - 1);
+                },
+                onNext: () {
+                  final next = DateTime(selectedMonth.year, selectedMonth.month + 1);
+                  if (next.isBefore(DateTime.now())) {
+                    ref.read(analyticsMonthProvider.notifier).state = next;
                   }
-                ),
-              ],
+                },
+                onMonthSelected: (newDate) {
+                  ref.read(analyticsMonthProvider.notifier).state = newDate;
+                },
+              ),
             ),
-          );
-        },
+            TabBar(
+              tabs: const [
+                Tab(text: 'Overview'),
+                Tab(text: 'Trends'),
+                Tab(text: 'Categories'),
+              ],
+              labelColor: context.appColors.primary,
+              unselectedLabelColor: context.appColors.onSurfaceVariant,
+              indicatorColor: context.appColors.primary,
+              dividerColor: context.appColors.outlineVariant,
+            ),
+            Expanded(
+              child: allAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Center(
+                  child: Text('Unable to load insights.',
+                      style: AppTextStyles.bodySm(color: context.appColors.error)),
+                ),
+                data: (allExpenses) {
+                  final endDate = DateTime(selectedMonth.year, selectedMonth.month + 1, 0, 23, 59, 59);
+                  final startDate = DateTime(selectedMonth.year, selectedMonth.month, 1);
+                  
+                  final periodExpenses = allExpenses
+                      .where((e) =>
+                          e.date.isAfter(startDate.subtract(const Duration(days: 1))) &&
+                          e.date.isBefore(endDate.add(const Duration(days: 1))))
+                      .toList();
+
+                  final trendDuration = ref.watch(trendDurationProvider);
+                  final trendMonths = _buildMonthlyTotals(allExpenses, trendDuration);
+
+                  return insightAsync.when(
+                    loading: () => const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => Center(child: Text("Failed to compute insights: $e")),
+                    data: (insightData) {
+                      return TabBarView(
+                        children: [
+                          // Tab 1: Overview
+                          SingleChildScrollView(
+                            padding: const EdgeInsets.only(left: AppSpacing.md, right: AppSpacing.md, top: AppSpacing.md, bottom: 100),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _HealthScoreCard(insight: insightData),
+                                const SizedBox(height: AppSpacing.md),
+                                _ForecastCard(forecast: insightData.forecast, month: selectedMonth),
+                                const SizedBox(height: AppSpacing.md),
+                                _AiInsightCard(month: selectedMonth),
+                                const SizedBox(height: AppSpacing.md),
+                                _MonthComparisonCard(comparison: insightData.monthComparison),
+                              ],
+                            ),
+                          ),
+                          
+                          // Tab 2: Trends
+                          SingleChildScrollView(
+                            padding: const EdgeInsets.only(left: AppSpacing.md, right: AppSpacing.md, top: AppSpacing.md, bottom: 100),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const _HealthScoreTrendChart(months: 6),
+                                const SizedBox(height: AppSpacing.md),
+                                _SectionCard(
+                                  title: 'Spending Trend',
+                                  subtitle: 'Last ${trendDuration == 12 ? 'Year' : '$trendDuration months'}',
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: _TrendSelector(
+                                          current: trendDuration,
+                                          onChanged: (val) => ref.read(trendDurationProvider.notifier).state = val,
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.sm),
+                                      SizedBox(
+                                        height: 200,
+                                        child: trendMonths.isEmpty
+                                            ? const _ChartEmpty(label: 'No data yet')
+                                            : _SpendingLineChart(months: trendMonths),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                WeeklyHeatmap(expenses: allExpenses),
+                              ],
+                            ),
+                          ),
+
+                          // Tab 3: Categories
+                          SingleChildScrollView(
+                            padding: const EdgeInsets.only(left: AppSpacing.md, right: AppSpacing.md, top: AppSpacing.md, bottom: 100),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _SectionCard(
+                                  title: 'Spending by Category',
+                                  subtitle: DateFormat('MMMM yyyy').format(selectedMonth),
+                                  child: periodExpenses.isEmpty
+                                      ? const _ChartEmpty(label: 'No expenses this period')
+                                      : _CategoryPieSection(expenses: periodExpenses),
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                _SpendingPatternsGrid(patterns: insightData.spendingPatterns),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
+
     );
   }
 
@@ -187,17 +219,6 @@ class InsightsScreen extends ConsumerWidget {
 }
 
 // Custom future provider to get the insight data and trigger gemini tip
-final insightTipFutureProvider = FutureProvider.family.autoDispose<InsightData, DateTime>((ref, month) async {
-  final user = ref.watch(supabaseClientProvider).auth.currentUser;
-  if (user == null) throw Exception("User not logged in");
-  
-  final data = await ref.watch(insightComputationServiceProvider).computeInsights(
-    userId: user.id,
-    month: month,
-  );
-  return data;
-});
-
 // =============================================================================
 // Health Score Card
 // =============================================================================
@@ -240,8 +261,15 @@ class _HealthScoreCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Financial Health Score',
-                        style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+                    Row(
+                      children: [
+                        Text('Financial Health Score',
+                            style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+                        const InfoTooltipButton(
+                          text: 'A holistic measure of your financial behavior based on your budget, spending consistency, and logging habits.',
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 4),
                     Text(hb.summary,
                         style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
@@ -264,19 +292,65 @@ class _HealthScoreCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            '${insight.healthScore} / 100',
-            style: AppTextStyles.headlineLgMobile(color: context.appColors.onSurface),
+          const SizedBox(height: AppSpacing.xl),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 120,
+                height: 120,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CircularProgressIndicator(
+                      value: insight.healthScore / 100,
+                      strokeWidth: 12,
+                      backgroundColor: context.appColors.outlineVariant.withValues(alpha: 0.3),
+                      color: getGradeColor(hb.grade),
+                      strokeCap: StrokeCap.round,
+                    ),
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${insight.healthScore}',
+                            style: AppTextStyles.headlineLgMobile(color: context.appColors.onSurface).copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            '/ 100',
+                            style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: _SubScoreBar(label: 'Budget Adherence', score: hb.budgetAdherence)),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(child: _SubScoreBar(label: 'Logging Consistency', score: hb.loggingConsistency)),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      children: [
+                        Expanded(child: _SubScoreBar(label: 'Spend Consistency', score: hb.spendConsistency)),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(child: _SubScoreBar(label: 'Monthly Trend', score: hb.monthlyTrend)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          _SubScoreBar(label: 'Budget Adherence', score: hb.budgetAdherence),
-          const SizedBox(height: AppSpacing.sm),
-          _SubScoreBar(label: 'Logging Consistency', score: hb.loggingConsistency),
-          const SizedBox(height: AppSpacing.sm),
-          _SubScoreBar(label: 'Spend Consistency', score: hb.spendConsistency),
-          const SizedBox(height: AppSpacing.sm),
-          _SubScoreBar(label: 'Monthly Trend', score: hb.monthlyTrend),
         ],
       ),
     );
@@ -289,18 +363,31 @@ class _SubScoreBar extends StatelessWidget {
 
   const _SubScoreBar({required this.label, required this.score});
 
+  String _getTooltip(String lbl) {
+    switch(lbl) {
+      case 'Budget Adherence': return 'How well you stuck to your planned budgets.';
+      case 'Logging Consistency': return 'How frequently and reliably you track your expenses.';
+      case 'Spend Consistency': return 'How regular your spending is without extreme spikes.';
+      case 'Monthly Trend': return 'How this month compares to your recent average.';
+      default: return 'More details about $lbl.';
+    }
+  }
+
+
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
-            Text('${score.toStringAsFixed(0)}%', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+            Expanded(
+              child: Text(label, style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant), overflow: TextOverflow.ellipsis),
+            ),
+            InfoTooltipButton(text: _getTooltip(label)),
           ],
         ),
+        Text('${score.toStringAsFixed(0)}%', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
         const SizedBox(height: AppSpacing.xs),
         ClipRRect(
           borderRadius: AppRadius.pill,
@@ -368,20 +455,94 @@ class _AiInsightCard extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           tipAsync.when(
-            loading: () => const Text("Generating insights..."),
-            error: (e, _) => Text("Failed to generate insights.", style: AppTextStyles.bodySm(color: context.appColors.error)),
-            data: (tips) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: tips.map((tip) => Padding(
-                padding: const EdgeInsets.only(bottom: 6.0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text("• ", style: AppTextStyles.bodyLg(color: context.appColors.primary)),
-                    Expanded(child: Text(tip, style: AppTextStyles.bodyLg(color: context.appColors.onSurface))),
-                  ],
+            loading: () => Column(
+              children: List.generate(3, (index) => Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Container(
+                  height: 60,
+                  decoration: BoxDecoration(
+                    color: context.appColors.outlineVariant.withValues(alpha: 0.1),
+                    borderRadius: AppRadius.mdAll,
+                  ),
                 ),
-              )).toList(),
+              )),
+            ),
+            error: (e, _) => Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: context.appColors.surfaceContainerHigh,
+                borderRadius: AppRadius.mdAll,
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: context.appColors.onSurfaceVariant),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text("Insights currently unavailable.", style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                  ),
+                ],
+              ),
+            ),
+            data: (tips) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: tips.map((tip) {
+                final lower = tip.toLowerCase();
+                IconData icon = Icons.lightbulb_outline_rounded;
+                if (lower.contains('budget')) {
+                  icon = Icons.account_balance_wallet_outlined;
+                } else if (lower.contains('trend') || lower.contains('increase') || lower.contains('decrease')) {
+                  icon = Icons.trending_up_rounded;
+                } else if (lower.contains('category')) {
+                  icon = Icons.category_outlined;
+                }
+                
+                // Try to split into headline and detail (assume Gemini uses a colon or hyphen)
+                String headline = 'Insight';
+                String detail = tip;
+                if (tip.contains(':')) {
+                  final parts = tip.split(':');
+                  headline = parts[0].trim();
+                  detail = parts.sublist(1).join(':').trim();
+                } else if (tip.contains('-')) {
+                  final parts = tip.split('-');
+                  headline = parts[0].trim();
+                  detail = parts.sublist(1).join('-').trim();
+                }
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: context.appColors.surface,
+                    borderRadius: AppRadius.mdAll,
+                    border: Border.all(color: context.appColors.outlineVariant.withValues(alpha: 0.5)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: context.appColors.primaryContainer.withValues(alpha: 0.3),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(icon, color: context.appColors.primary, size: 20),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(headline, style: AppTextStyles.labelCaps(color: context.appColors.onSurface).copyWith(fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 2),
+                            Text(detail, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
             ),
           ),
         ],
@@ -404,9 +565,9 @@ class _SpendingPatternsGrid extends ConsumerWidget {
     final dowName = patterns.highestSpendingDayOfWeek >= 1 && patterns.highestSpendingDayOfWeek <= 7 
         ? dowNames[patterns.highestSpendingDayOfWeek] : 'N/A';
         
-    final catName = patterns.mostFrequentCategoryId != null 
-        ? ref.watch(categoryProvider.notifier).byId(patterns.mostFrequentCategoryId!).name
-        : 'N/A';
+    final cat = patterns.mostFrequentCategoryId != null 
+        ? ref.watch(categoryProvider.notifier).byId(patterns.mostFrequentCategoryId!)
+        : null;
         
     final fmt = NumberFormat.currency(symbol: '\$');
 
@@ -420,21 +581,73 @@ class _SpendingPatternsGrid extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Spending Patterns', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
-          const SizedBox(height: AppSpacing.md),
           Row(
             children: [
-              Expanded(child: _PatternStat(label: 'Highest Spend Day', value: dowName)),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(child: _PatternStat(label: 'Most Frequent', value: catName)),
+              Text('Spending Patterns', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+              const InfoTooltipButton(
+                text: 'Key insights about your spending habits based on this month\'s transactions.',
+              ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
-              Expanded(child: _PatternStat(label: 'Total Txs', value: patterns.totalTransactionCount.toString())),
+              Expanded(
+                child: _VisualPatternStat(
+                  label: 'Highest Spend Day',
+                  value: dowName,
+                  icon: Icons.calendar_month_rounded,
+                  iconColor: context.appColors.secondary,
+                ),
+              ),
               const SizedBox(width: AppSpacing.md),
-              Expanded(child: _PatternStat(label: 'Avg per Tx', value: fmt.format(patterns.averageExpenseAmount))),
+              Expanded(
+                child: cat != null 
+                  ? _VisualPatternStat(
+                      label: 'Most Frequent',
+                      value: cat.name,
+                      customIcon: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: cat.color.withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(cat.icon, color: cat.color, size: 16),
+                      ),
+                    )
+                  : const _VisualPatternStat(
+                      label: 'Most Frequent',
+                      value: 'N/A',
+                      icon: Icons.category_rounded,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: _VisualPatternStat(
+                  label: 'Total Txs',
+                  value: patterns.totalTransactionCount.toString(),
+                  icon: Icons.receipt_long_rounded,
+                  iconColor: context.appColors.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Avg per Tx', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+                    const SizedBox(height: 4),
+                    Text(
+                      fmt.format(patterns.averageExpenseAmount),
+                      style: AppTextStyles.headlineLgMobile(color: context.appColors.primary),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ],
@@ -443,10 +656,20 @@ class _SpendingPatternsGrid extends ConsumerWidget {
   }
 }
 
-class _PatternStat extends StatelessWidget {
+class _VisualPatternStat extends StatelessWidget {
   final String label;
   final String value;
-  const _PatternStat({required this.label, required this.value});
+  final IconData? icon;
+  final Color? iconColor;
+  final Widget? customIcon;
+
+  const _VisualPatternStat({
+    required this.label,
+    required this.value,
+    this.icon,
+    this.iconColor,
+    this.customIcon,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -454,8 +677,21 @@ class _PatternStat extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
-        const SizedBox(height: 2),
-        Text(value, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            if (customIcon != null)
+              Padding(padding: const EdgeInsets.only(right: 6.0), child: customIcon!)
+            else if (icon != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 6.0),
+                child: Icon(icon, size: 18, color: iconColor ?? context.appColors.onSurfaceVariant),
+              ),
+            Expanded(
+              child: Text(value, style: AppTextStyles.bodyLg(color: context.appColors.onSurface), overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -487,15 +723,30 @@ class _MonthComparisonCard extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Month Comparison', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
-              Text(
-                '${isUp ? '↑' : '↓'} ${comparison.percentageChange.abs().toStringAsFixed(1)}%',
-                style: AppTextStyles.dataMono(color: pctColor),
+              Row(
+                children: [
+                  Text('Month Comparison', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+                  const InfoTooltipButton(
+                    text: 'Compares how much you spent this month vs the same time last month. Red = spending more, Green = spending less.',
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  Icon(
+                    isUp ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                    color: pctColor,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${comparison.percentageChange.abs().toStringAsFixed(1)}%',
+                    style: AppTextStyles.dataMono(color: pctColor),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 2),
-          Text('Compares this month vs last month', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
           const SizedBox(height: AppSpacing.md),
           if (comparison.categoryBreakdown.isEmpty)
              Text('No data to compare.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant))
@@ -550,7 +801,14 @@ class _ForecastCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Forecast', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+              Row(
+                children: [
+                  Text('Forecast', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+                  const InfoTooltipButton(
+                    text: "Based on your spending pace so far this month, this is our estimate of what you'll spend by month-end. It updates daily.",
+                  ),
+                ],
+              ),
               if (forecast.onTrack)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -558,7 +816,13 @@ class _ForecastCard extends StatelessWidget {
                     color: context.appColors.secondary.withValues(alpha: 0.1),
                     borderRadius: AppRadius.pill,
                   ),
-                  child: Text('ON TRACK', style: AppTextStyles.labelCaps(color: context.appColors.secondary)),
+                  child: Row(
+                    children: [
+                      Icon(Icons.check_circle_outline, color: context.appColors.secondary, size: 14),
+                      const SizedBox(width: 4),
+                      Text('ON TRACK', style: AppTextStyles.labelCaps(color: context.appColors.secondary)),
+                    ],
+                  ),
                 )
               else
                  Container(
@@ -567,7 +831,13 @@ class _ForecastCard extends StatelessWidget {
                     color: context.appColors.error.withValues(alpha: 0.1),
                     borderRadius: AppRadius.pill,
                   ),
-                  child: Text('OFF TRACK', style: AppTextStyles.labelCaps(color: context.appColors.error)),
+                  child: Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: context.appColors.error, size: 14),
+                      const SizedBox(width: 4),
+                      Text('OFF TRACK', style: AppTextStyles.labelCaps(color: context.appColors.error)),
+                    ],
+                  ),
                 )
             ],
           ),
@@ -576,8 +846,26 @@ class _ForecastCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
-              Expanded(child: _PatternStat(label: 'Projected Total', value: fmt.format(forecast.projectedMonthTotal))),
-              Expanded(child: _PatternStat(label: 'Trailing 3M Avg Daily', value: fmt.format(forecast.trailing3MonthAverageDailyRate))),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Projected Total', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+                    const SizedBox(height: 2),
+                    Text(fmt.format(forecast.projectedMonthTotal), style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Trailing 3M Avg Daily', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+                    const SizedBox(height: 2),
+                    Text(fmt.format(forecast.trailing3MonthAverageDailyRate), style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  ],
+                ),
+              ),
             ],
           ),
         ],

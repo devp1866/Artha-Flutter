@@ -26,4 +26,22 @@ class Budget {
       amount: (map['amount'] as num).toDouble(),
     );
   }
+
+  Budget copyWith({
+    String? id,
+    String? userId,
+    int? year,
+    int? month,
+    String? categoryId,
+    double? amount,
+  }) {
+    return Budget(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      year: year ?? this.year,
+      month: month ?? this.month,
+      categoryId: categoryId ?? this.categoryId,
+      amount: amount ?? this.amount,
+    );
+  }
 }

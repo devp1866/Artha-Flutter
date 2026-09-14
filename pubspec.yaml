@@ -54,6 +54,7 @@ dependencies:
   quick_actions: ^1.0.7
   qr_flutter: ^4.1.0
   app_settings: ^9.0.0
+  package_info_plus: ^9.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -64,9 +65,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # .env must be declared as an asset so flutter_dotenv can load it
   assets:
-    - .env
     - assets/images/app_icon.png
 
 flutter_launcher_icons:

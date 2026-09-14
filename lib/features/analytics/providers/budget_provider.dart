@@ -26,6 +26,17 @@ class BudgetRepository {
 
     return (rows as List).map((r) => Budget.fromMap(r)).toList();
   }
+
+  Future<void> updateBudget(Budget b) async {
+    await _client
+        .from('budgets')
+        .update({'amount': b.amount})
+        .eq('id', b.id);
+  }
+
+  Future<void> deleteBudget(String id) async {
+    await _client.from('budgets').delete().eq('id', id);
+  }
 }
 
 // =============================================================================

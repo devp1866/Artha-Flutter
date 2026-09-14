@@ -11,20 +11,25 @@ import '../../features/shell/main_shell.dart';
 import '../../features/home/screens/home_screen.dart';
 import '../../features/expenses/screens/add_expense_screen.dart';
 import '../../features/history/screens/history_screen.dart';
+import '../../features/categories/screens/categories_screen.dart';
 import '../../features/subscriptions/screens/subscriptions_screen.dart';
 import '../../features/subscriptions/screens/add_subscription_screen.dart';
 import '../../features/subscriptions/models/subscription.dart';
 import '../../features/insights/screens/insights_screen.dart';
 import '../../features/analytics/screens/year_in_review_screen.dart';
-import '../../features/categories/screens/categories_screen.dart';
+import '../../features/analytics/screens/budgets_screen.dart';
+import '../../features/analytics/screens/edit_budget_screen.dart';
+import '../../features/analytics/models/budget.dart';
 import '../../features/settings/screens/settings_screen.dart';
 import '../../features/settings/screens/add_budget_screen.dart';
 import '../../features/settings/screens/add_recurring_expense_screen.dart';
 import '../../features/settings/screens/recurring_expenses_screen.dart';
 import '../../features/settings/screens/manage_imports_screen.dart';
 import '../../features/settings/screens/notification_settings_screen.dart';
+import '../../features/expenses/models/expense.dart';
 import '../../features/auth/screens/update_password_screen.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
+import '../../features/onboarding/screens/setup_wizard_screen.dart';
 import '../../features/auth/screens/totp_verify_screen.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../features/ledger/screens/ledger_shell.dart';
@@ -40,6 +45,7 @@ abstract final class AppRoutes {
   static const String emailConfirm = '/confirm-email';
   static const String totpVerify = '/totp-verify';
   static const String onboarding = '/onboarding';
+  static const String setupWizard = '/setup-wizard';
   static const String shell = '/';
   static const String home = '/home';
   static const String addExpense = '/add';
@@ -51,6 +57,8 @@ abstract final class AppRoutes {
   static const String yearInReview = '/year-in-review';
   static const String manageImports = '/settings/manage-imports';
   static const String addBudget = '/settings/add-budget';
+  static const String budgets = '/settings/budgets';
+  static const String editBudget = '/settings/edit-budget';
   static const String recurringExpenses = '/settings/recurring-expenses';
   static const String addRecurringExpense = '/settings/add-recurring-expense';
   static const String categories = '/settings/categories';
@@ -157,7 +165,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.addExpense,
         name: 'addExpense',
-        builder: (context, state) => const AddExpenseScreen(),
+        builder: (context, state) {
+          final existing = state.extra as Expense?;
+          return AddExpenseScreen(existing: existing);
+        },
       ),
       GoRoute(
         path: AppRoutes.updatePassword,
@@ -168,6 +179,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.onboarding,
         name: 'onboarding',
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.setupWizard,
+        name: 'setupWizard',
+        builder: (context, state) => const SetupWizardScreen(),
       ),
       GoRoute(
         path: AppRoutes.totpVerify,
@@ -227,6 +243,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AddBudgetScreen(),
       ),
       GoRoute(
+        path: AppRoutes.budgets,
+        name: 'budgets',
+        builder: (context, state) => const BudgetsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.editBudget,
+        name: 'editBudget',
+        builder: (context, state) {
+          final budget = state.extra as Budget;
+          return EditBudgetScreen(budget: budget);
+        },
+      ),
+      GoRoute(
         path: AppRoutes.recurringExpenses,
         name: 'recurringExpenses',
         builder: (context, state) => const RecurringExpensesScreen(),
@@ -276,6 +305,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.subscriptions,
+        name: 'subscriptions',
         builder: (context, state) => const SubscriptionsScreen(),
       ),
       GoRoute(

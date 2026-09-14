@@ -21,6 +21,18 @@ final insightComputationServiceProvider = Provider<InsightComputationService>((r
   return InsightComputationService(insightRepo, expenseRepo, budgetRepo);
 });
 
+// Custom future provider to get the insight data and trigger gemini tip
+final insightTipFutureProvider = FutureProvider.family.autoDispose<InsightData, DateTime>((ref, month) async {
+  final user = ref.watch(supabaseClientProvider).auth.currentUser;
+  if (user == null) throw Exception("User not logged in");
+  
+  final data = await ref.watch(insightComputationServiceProvider).computeInsights(
+    userId: user.id,
+    month: month,
+  );
+  return data;
+});
+
 // Provides recent insights for the trend chart
 final recentInsightsFutureProvider = FutureProvider.family.autoDispose<List<InsightData>, int>((ref, months) async {
   final user = ref.watch(supabaseClientProvider).auth.currentUser;
@@ -28,3 +40,6 @@ final recentInsightsFutureProvider = FutureProvider.family.autoDispose<List<Insi
   final repo = ref.watch(insightRepositoryProvider);
   return await repo.fetchRecentInsights(user.id, months);
 });
+
+// Add trend duration provider
+final trendDurationProvider = StateProvider<int>((ref) => 6);

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/router/app_router.dart';
 import '../../categories/providers/category_provider.dart';
 
 import '../../../core/services/recurring_processor_service.dart';
@@ -83,7 +84,7 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
         if (context.canPop()) {
           context.pop();
         } else {
-          context.go('/settings');
+          context.go(AppRoutes.settings);
         }
       }
     } catch (e) {
@@ -113,7 +114,7 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
             if (context.canPop()) {
               context.pop();
             } else {
-              context.go('/settings');
+              context.go(AppRoutes.settings);
             }
           },
         ),

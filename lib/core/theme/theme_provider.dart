@@ -26,6 +26,11 @@ class ThemeNotifier extends Notifier<ThemeMode> {
     state = mode;
   }
 
+  Future<void> toggle() async {
+    final nextMode = state == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+    await setThemeMode(nextMode);
+  }
+
   ThemeMode _parseThemeMode(String? themeString) {
     switch (themeString) {
       case 'light':

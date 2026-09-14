@@ -20,13 +20,17 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Load .env file first
-  await dotenv.load(fileName: '.env');
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (_) {
+    // Fall back to dart-define if .env is not found
+  }
 
   // Initialise Supabase
   await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL'] ?? '',
+    url: dotenv.env['SUPABASE_URL'] ?? const String.fromEnvironment('SUPABASE_URL'),
     // ignore: deprecated_member_use
-    anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? '',
+    anonKey: dotenv.env['SUPABASE_ANON_KEY'] ?? const String.fromEnvironment('SUPABASE_ANON_KEY'),
     authOptions: const FlutterAuthClientOptions(
       authFlowType: AuthFlowType.pkce, // recommended for mobile
     ),
@@ -41,7 +45,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
 
   // Sentry DSN — empty string disables Sentry gracefully
-  final sentryDsn = dotenv.env['SENTRY_DSN'] ?? '';
+  final sentryDsn = dotenv.env['SENTRY_DSN'] ?? const String.fromEnvironment('SENTRY_DSN');
 
   if (sentryDsn.isNotEmpty) {
     await SentryFlutter.init(
@@ -61,6 +65,7 @@ Future<void> main() async {
 }
 
 void _runApp(SharedPreferences prefs) {
+  // Fallback to Sentryless run if disabled or missing DSN
   runApp(
     ProviderScope(
       overrides: [

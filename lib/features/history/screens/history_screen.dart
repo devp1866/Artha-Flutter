@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
@@ -686,20 +688,7 @@ class _SwipeableTransactionRow extends StatelessWidget {
   }
 
   void _edit(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.92,
-        maxChildSize: 0.97,
-        builder: (_, ctrl) => ProviderScope(
-          overrides: const [],
-          child: AddExpenseScreen(existing: expense),
-        ),
-      ),
-    );
+    context.push(AppRoutes.addExpense, extra: expense);
   }
 
   @override

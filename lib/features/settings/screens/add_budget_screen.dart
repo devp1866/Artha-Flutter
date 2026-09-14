@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/providers/currency_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
@@ -59,7 +62,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
         if (context.canPop()) {
           context.pop();
         } else {
-          context.go('/settings');
+          context.go(AppRoutes.settings);
         }
       }
     } catch (e) {
@@ -89,7 +92,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
             if (context.canPop()) {
               context.pop();
             } else {
-              context.go('/settings');
+              context.go(AppRoutes.settings);
             }
           },
         ),
@@ -106,7 +109,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
               style: AppTextStyles.headlineLg(color: context.appColors.onSurface),
               decoration: InputDecoration(
                 labelText: 'Budget Amount',
-                prefixText: '\$ ',
+                prefixText: '${ref.watch(currencyProvider)} ',
                 prefixStyle: AppTextStyles.headlineLg(color: context.appColors.onSurfaceVariant),
               ),
             ),
@@ -120,7 +123,8 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
                     initialValue: _selectedMonth,
                     decoration: const InputDecoration(labelText: 'Month'),
                     items: List.generate(12, (i) => i + 1).map((m) {
-                      return DropdownMenuItem(value: m, child: Text('Month $m'));
+                      final monthName = DateFormat('MMMM').format(DateTime(2000, m));
+                      return DropdownMenuItem(value: m, child: Text(monthName));
                     }).toList(),
                     onChanged: (v) => setState(() => _selectedMonth = v!),
                   ),

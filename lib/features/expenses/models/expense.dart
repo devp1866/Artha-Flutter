@@ -40,6 +40,7 @@ class Expense {
   }
 
   Map<String, dynamic> toInsertMap() => {
+        'id': id,
         'user_id': userId,
         'category_id': categoryId,
         'amount': amount,

@@ -12,9 +12,12 @@ import '../../../core/supabase/supabase_provider.dart';
 
 import 'delete_account_dialog.dart';
 import 'totp_enroll_screen.dart';
+import 'password_confirm_dialog.dart';
 
 import '../../../core/providers/auto_logout_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/providers/currency_provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -63,14 +66,25 @@ class SettingsScreen extends ConsumerWidget {
                           }
                         } else {
                           // Disable MFA
-                          final client = ref.read(supabaseClientProvider);
-                          final factors = await client.auth.mfa.listFactors();
-                          for (final factor in factors.totp) {
-                            if (factor.status == FactorStatus.verified) {
-                              await client.auth.mfa.unenroll(factor.id);
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) => const PasswordConfirmDialog(),
+                          );
+                          
+                          if (confirmed == true) {
+                            final client = ref.read(supabaseClientProvider);
+                            final factors = await client.auth.mfa.listFactors();
+                            for (final factor in factors.totp) {
+                              if (factor.status == FactorStatus.verified) {
+                                await client.auth.mfa.unenroll(factor.id);
+                              }
                             }
+                            ref.invalidate(mfaStatusProvider);
+                          } else {
+                            // Reset switch if not confirmed by just invalidating
+                            ref.invalidate(mfaStatusProvider);
                           }
-                          ref.invalidate(mfaStatusProvider);
                         }
                       },
                     ),
@@ -108,6 +122,24 @@ class SettingsScreen extends ConsumerWidget {
             title: 'Preferences',
             child: Column(
               children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.attach_money_rounded, color: context.appColors.primary),
+                  title: Text('Currency', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  trailing: Text(ref.watch(currencyProvider), style: AppTextStyles.bodyLg(color: context.appColors.onSurfaceVariant)),
+                  onTap: () {
+                    showModalBottomSheet(
+                      context: context,
+                      builder: (ctx) => _CurrencyPickerSheet(
+                        current: ref.watch(currencyProvider),
+                        onSelect: (code) {
+                          ref.read(currencyProvider.notifier).setCurrency(code);
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                    );
+                  },
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.dark_mode_outlined, color: context.appColors.primary),
@@ -213,7 +245,7 @@ class SettingsScreen extends ConsumerWidget {
                   leading: Icon(Icons.account_balance_wallet_rounded, color: context.appColors.primary),
                   title: Text('Monthly Budgets', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () => context.push(AppRoutes.addBudget),
+                  onTap: () => context.push(AppRoutes.budgets),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -282,11 +314,17 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: Icon(Icons.open_in_new_rounded, size: 20, color: context.appColors.onSurfaceVariant),
                   onTap: () => launchUrl(Uri.parse('https://artha-website-devkumar.vercel.app/privacy')),
                 ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.info_outline_rounded, color: context.appColors.primary),
-                  title: Text('App Version', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  subtitle: Text('1.0.0', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                FutureBuilder<PackageInfo>(
+                  future: PackageInfo.fromPlatform(),
+                  builder: (context, snapshot) {
+                    final version = snapshot.hasData ? '${snapshot.data!.version} (${snapshot.data!.buildNumber})' : 'Loading...';
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.info_outline_rounded, color: context.appColors.primary),
+                      title: Text('App Version', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                      subtitle: Text(version, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                    );
+                  }
                 ),
               ],
             ),
@@ -338,6 +376,46 @@ class _SectionCard extends StatelessWidget {
             child,
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CurrencyPickerSheet extends StatelessWidget {
+  final String current;
+  final ValueChanged<String> onSelect;
+
+  const _CurrencyPickerSheet({required this.current, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final currencies = {
+      'USD': 'US Dollar (\$)',
+      'EUR': 'Euro (€)',
+      'GBP': 'British Pound (£)',
+      'INR': 'Indian Rupee (₹)',
+      'JPY': 'Japanese Yen (¥)',
+      'AUD': 'Australian Dollar (A\$)',
+      'CAD': 'Canadian Dollar (C\$)',
+      'CHF': 'Swiss Franc (CHF)',
+      'CNY': 'Chinese Yuan (CN¥)',
+      'SGD': 'Singapore Dollar (S\$)',
+      'AED': 'UAE Dirham (AED)',
+    };
+
+    return Container(
+      color: context.appColors.surfaceContainer,
+      child: ListView.builder(
+        itemCount: currencies.length,
+        itemBuilder: (context, index) {
+          final code = currencies.keys.elementAt(index);
+          final name = currencies.values.elementAt(index);
+          return ListTile(
+            title: Text(name, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+            trailing: current == code ? Icon(Icons.check, color: context.appColors.primary) : null,
+            onTap: () => onSelect(code),
+          );
+        },
       ),
     );
   }

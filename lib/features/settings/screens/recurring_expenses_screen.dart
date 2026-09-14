@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../core/providers/currency_provider.dart';
 import '../models/recurring_expense.dart';
 import '../providers/recurring_expense_provider.dart';
 
@@ -14,6 +16,7 @@ class RecurringExpensesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final expensesAsync = ref.watch(recurringExpensesProvider);
+    final currencyCode = ref.watch(currencyProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -48,7 +51,7 @@ class RecurringExpensesScreen extends ConsumerWidget {
             separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
             itemBuilder: (context, index) {
               final expense = expenses[index];
-              return _RecurringExpenseCard(expense: expense, ref: ref);
+              return _RecurringExpenseCard(expense: expense, ref: ref, currencyCode: currencyCode);
             },
           );
         },
@@ -60,8 +63,9 @@ class RecurringExpensesScreen extends ConsumerWidget {
 class _RecurringExpenseCard extends StatelessWidget {
   final RecurringExpense expense;
   final WidgetRef ref;
+  final String currencyCode;
 
-  const _RecurringExpenseCard({required this.expense, required this.ref});
+  const _RecurringExpenseCard({required this.expense, required this.ref, required this.currencyCode});
 
   Future<void> _delete(BuildContext context) async {
     final confirm = await showDialog<bool>(
@@ -98,7 +102,6 @@ class _RecurringExpenseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat.currency(symbol: '\$');
     final cat = expense.categoryId != null ? ref.watch(categoryProvider.notifier).byId(expense.categoryId!) : null;
 
     return Container(
@@ -125,13 +128,13 @@ class _RecurringExpenseCard extends StatelessWidget {
               children: [
                 Text(expense.name, style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
                 Text(
-                  '${expense.frequency} • Next: ${DateFormat('MMM d').format(expense.nextDate)}',
+                  '${expense.frequency} • Next: ${DateFormat('MMM d, yyyy').format(expense.nextDate)}',
                   style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
                 ),
               ],
             ),
           ),
-          Text(fmt.format(expense.amount), style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+          Text(formatCurrency(expense.amount, currencyCode), style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
           IconButton(
             tooltip: 'Delete recurring expense',
             icon: Icon(Icons.delete_outline_rounded, color: context.appColors.error),

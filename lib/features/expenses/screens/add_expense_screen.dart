@@ -219,21 +219,6 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
       if (!mounted) return;
       
-      final currentMonthExpenses = ref.read(monthlyExpensesProvider).value ?? [];
-      final currentTotal = currentMonthExpenses.fold(0.0, (s, e) => s + e.amount);
-      final newTotal = currentTotal + (widget.existing != null ? (amount - widget.existing!.amount) : amount);
-      
-      final currentCategoryExpenses = currentMonthExpenses.where((e) => e.categoryId == effectiveCategoryId);
-      final currentCategoryTotal = currentCategoryExpenses.fold(0.0, (s, e) => s + e.amount);
-      final newCategoryTotal = currentCategoryTotal + (widget.existing != null ? (amount - widget.existing!.amount) : amount);
-
-      // Fetch active budgets
-      final budgets = await ref.read(homeBudgetsProvider.future);
-      final overallBudget = budgets.where((b) => b.categoryId == null).firstOrNull;
-      final categoryBudget = budgets.where((b) => b.categoryId == effectiveCategoryId).firstOrNull;
-
-      final prefs = ref.read(sharedPreferencesProvider);
-      final monthKey = DateFormat('yyyy-MM').format(_selectedDate);
 
       // We call the central notification service to check and alert.
       // We do it asynchronously without awaiting so the UI isn't blocked.

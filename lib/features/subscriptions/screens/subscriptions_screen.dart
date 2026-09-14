@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../categories/providers/category_provider.dart';
@@ -8,6 +7,8 @@ import '../../../core/widgets/empty_state_widget.dart';
 import '../providers/subscription_provider.dart';
 import '../models/subscription.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../core/providers/currency_provider.dart';
 
 class SubscriptionsScreen extends ConsumerWidget {
   const SubscriptionsScreen({super.key});
@@ -15,6 +16,7 @@ class SubscriptionsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final subsAsync = ref.watch(subscriptionsProvider);
+    final currencyCode = ref.watch(currencyProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -28,7 +30,7 @@ class SubscriptionsScreen extends ConsumerWidget {
       ),
       body: subsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e', style: AppTextStyles.bodySm(color: context.appColors.error))),
+        error: (e, _) => Center(child: Text('Unable to load subscriptions.\nPlease pull down to retry.', textAlign: TextAlign.center, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant))),
         data: (subs) {
           if (subs.isEmpty) {
             return _EmptySubscriptions();
@@ -38,7 +40,6 @@ class SubscriptionsScreen extends ConsumerWidget {
           final inactiveSubs = subs.where((s) => !s.isActive).toList();
           
           final totalMonthlyCost = activeSubs.fold(0.0, (sum, s) => sum + s.monthlyCost);
-          final fmt = NumberFormat.currency(symbol: '\$');
 
           return ListView(
             padding: const EdgeInsets.all(AppSpacing.md),
@@ -59,7 +60,7 @@ class SubscriptionsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      fmt.format(totalMonthlyCost),
+                      formatCurrency(totalMonthlyCost, currencyCode),
                       style: AppTextStyles.headlineLg(color: context.appColors.primary),
                     ),
                   ],
@@ -70,14 +71,14 @@ class SubscriptionsScreen extends ConsumerWidget {
               if (activeSubs.isNotEmpty) ...[
                 Text('Active Subscriptions', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
                 const SizedBox(height: AppSpacing.sm),
-                ...activeSubs.map((s) => _SubscriptionCard(subscription: s, ref: ref)),
+                ...activeSubs.map((s) => _SubscriptionCard(subscription: s, ref: ref, currencyCode: currencyCode)),
                 const SizedBox(height: AppSpacing.lg),
               ],
 
               if (inactiveSubs.isNotEmpty) ...[
                 Text('Inactive', style: AppTextStyles.titleMd(color: context.appColors.onSurfaceVariant)),
                 const SizedBox(height: AppSpacing.sm),
-                ...inactiveSubs.map((s) => _SubscriptionCard(subscription: s, ref: ref)),
+                ...inactiveSubs.map((s) => _SubscriptionCard(subscription: s, ref: ref, currencyCode: currencyCode)),
               ],
 
               if (activeSubs.isEmpty && inactiveSubs.isEmpty)
@@ -100,23 +101,39 @@ class SubscriptionsScreen extends ConsumerWidget {
 class _SubscriptionCard extends StatelessWidget {
   final Subscription subscription;
   final WidgetRef ref;
+  final String currencyCode;
 
-  const _SubscriptionCard({required this.subscription, required this.ref});
+  const _SubscriptionCard({required this.subscription, required this.ref, required this.currencyCode});
 
   @override
   Widget build(BuildContext context) {
     final cat = ref.watch(categoryProvider.notifier).byId(subscription.categoryId);
-    final fmt = NumberFormat.currency(symbol: '\$');
     
     final daysUntil = subscription.nextRenewalDate.difference(DateTime.now()).inDays;
     final String renewalText;
+    Color urgencyColor = context.appColors.onSurfaceVariant;
+    
     if (daysUntil < 0) {
       renewalText = 'Overdue';
+      urgencyColor = context.appColors.error;
     } else if (daysUntil == 0) {
       renewalText = 'Renews today';
+      urgencyColor = context.appColors.error;
+    } else if (daysUntil <= 2) {
+      renewalText = 'Renews in $daysUntil days';
+      urgencyColor = context.appColors.error;
+    } else if (daysUntil <= 7) {
+      renewalText = 'Renews in $daysUntil days';
+      urgencyColor = Colors.amber.shade700;
     } else {
       renewalText = 'Renews in $daysUntil days';
     }
+
+    // Calculate annual cost based on billing cycle
+    double annualCost = subscription.amount;
+    if (subscription.billingCycle == 'monthly') annualCost *= 12;
+    if (subscription.billingCycle == 'weekly') annualCost *= 52;
+    if (subscription.billingCycle == 'daily') annualCost *= 365;
 
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -145,14 +162,24 @@ class _SubscriptionCard extends StatelessWidget {
           children: [
             const SizedBox(height: 4),
             Text(
-              '${fmt.format(subscription.amount)} / ${subscription.billingCycle}',
+              '${formatCurrency(subscription.amount, currencyCode)} / ${subscription.billingCycle} • ${formatCurrency(annualCost, currencyCode)} / yr',
               style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
             ),
-            if (subscription.isActive)
-              Text(
-                renewalText,
-                style: AppTextStyles.labelCaps(color: daysUntil <= 2 ? context.appColors.error : context.appColors.primary),
+            if (subscription.isActive) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: urgencyColor.withValues(alpha: 0.1),
+                  borderRadius: AppRadius.smAll,
+                  border: Border.all(color: urgencyColor.withValues(alpha: 0.5)),
+                ),
+                child: Text(
+                  renewalText,
+                  style: AppTextStyles.labelCaps(color: urgencyColor),
+                ),
               ),
+            ],
           ],
         ),
         trailing: Switch(
