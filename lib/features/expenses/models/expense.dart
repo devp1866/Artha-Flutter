@@ -39,15 +39,20 @@ class Expense {
     );
   }
 
-  Map<String, dynamic> toInsertMap() => {
-        'id': id,
-        'user_id': userId,
-        'category_id': categoryId,
-        'amount': amount,
-        'expense_date': DateFormat('yyyy-MM-dd').format(date),
-        'note': note,
-        if (importJobId != null) 'import_job_id': importJobId,
-      };
+  Map<String, dynamic> toInsertMap() {
+    final map = <String, dynamic>{
+      'user_id': userId,
+      'category_id': categoryId,
+      'amount': amount,
+      'expense_date': DateFormat('yyyy-MM-dd').format(date),
+      'note': note,
+      if (importJobId != null) 'import_job_id': importJobId,
+    };
+    if (id.isNotEmpty) {
+      map['id'] = id;
+    }
+    return map;
+  }
 
   Expense copyWith({
     String? categoryId,

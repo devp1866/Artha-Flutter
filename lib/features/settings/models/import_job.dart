@@ -24,11 +24,14 @@ class ImportJob {
   }
 
   Map<String, dynamic> toInsertMap() {
-    return {
-      'id': id,
+    final map = <String, dynamic>{
       'user_id': userId,
       'file_name': fileName,
       'row_count': rowCount,
     };
+    if (id.isNotEmpty) {
+      map['id'] = id;
+    }
+    return map;
   }
 }
