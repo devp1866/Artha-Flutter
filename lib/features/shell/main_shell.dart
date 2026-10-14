@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
@@ -46,6 +47,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   void _onTabTapped(int index) {
     if (index == _currentIndex) return;
+    HapticFeedback.selectionClick();
     setState(() => _currentIndex = index);
     context.go(_tabs[index].route);
   }
@@ -61,7 +63,10 @@ class _MainShellState extends ConsumerState<MainShell> {
         onTap: _onTabTapped,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push(AppRoutes.addExpense),
+        onPressed: () {
+          HapticFeedback.lightImpact();
+          context.push(AppRoutes.addExpense);
+        },
         backgroundColor: context.appColors.primaryContainer,
         foregroundColor: context.appColors.onPrimaryContainer,
         elevation: 4,

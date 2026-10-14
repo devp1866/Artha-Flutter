@@ -16,6 +16,10 @@ import '../../tags/models/tag.dart';
 import '../../tags/providers/tag_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../insights/providers/insight_provider.dart';
+import '../../../core/providers/currency_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/math_evaluator.dart';
+import '../widgets/fintech_keypad.dart';
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
   /// If non-null, we're editing an existing expense.
@@ -133,8 +137,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   String? _validateAmount() {
     final text = _amountCtrl.text.trim().replaceAll(',', '');
     if (text.isEmpty) return 'Amount is required';
-    final val = double.tryParse(text);
-    if (val == null) return 'Enter a valid number';
+    final val = MathEvaluator.evaluate(text);
+    if (val == null) return 'Enter a valid amount or formula';
     if (val <= 0) return 'Amount must be greater than 0';
     return null;
   }
@@ -166,7 +170,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
       if (userId == null) throw Exception('Not signed in');
 
-      final amount = double.parse(_amountCtrl.text.trim().replaceAll(',', ''));
+      final evaluated = MathEvaluator.evaluate(_amountCtrl.text.trim().replaceAll(',', ''));
+      if (evaluated == null || evaluated <= 0) {
+        _showSnack('Enter a valid amount', isError: true);
+        setState(() => _isSaving = false);
+        return;
+      }
+      final amount = evaluated;
       final repo = ref.read(expenseRepositoryProvider);
 
       // Resolve category: if "Other" with custom text, upsert a real DB category first
@@ -712,7 +722,7 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
 // Amount section — big centered input + date pill
 // =============================================================================
 
-class _AmountSection extends StatelessWidget {
+class _AmountSection extends ConsumerWidget {
   final TextEditingController controller;
   final DateTime selectedDate;
   final VoidCallback onDateTap;
@@ -724,7 +734,9 @@ class _AmountSection extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currencyCode = ref.watch(currencyProvider);
+    final currencySymbol = getCurrencySymbol(currencyCode);
     final dateLabel = DateFormat('EEE, MMM d').format(selectedDate);
     final isToday = DateFormat('yyyy-MM-dd').format(selectedDate) ==
         DateFormat('yyyy-MM-dd').format(DateTime.now());
@@ -738,7 +750,7 @@ class _AmountSection extends StatelessWidget {
           textBaseline: TextBaseline.alphabetic,
           children: [
             Text(
-              '\$',
+              currencySymbol,
               style: AppTextStyles.headlineLg(color: context.appColors.onSurfaceVariant),
             ),
             const SizedBox(width: 4),
@@ -746,9 +758,9 @@ class _AmountSection extends StatelessWidget {
               child: TextField(
                 controller: controller,
                 autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: TextInputType.text,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                  FilteringTextInputFormatter.allow(RegExp(r'[\d.,+\-*/×÷ ]')),
                 ],
                 style: AppTextStyles.dataMonoHero(color: context.appColors.onSurface),
                 textAlign: TextAlign.center,
@@ -767,41 +779,143 @@ class _AmountSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
-        GestureDetector(
-          onTap: onDateTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.xs + 2,
-            ),
-            decoration: BoxDecoration(
-              color: context.appColors.surfaceContainerHigh,
-              borderRadius: AppRadius.pill,
-              border: Border.all(color: context.appColors.cardBorder),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.calendar_today_rounded,
-                  size: 16,
-                  color: context.appColors.primary,
+
+        // Live math evaluation preview pill (e.g. 150 + 45 -> = ₹195.00)
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, _) {
+            final text = value.text.trim();
+            final containsOp = text.contains(RegExp(r'[+\-*/×÷]'));
+            if (!containsOp) return const SizedBox(height: AppSpacing.xs);
+            final result = MathEvaluator.evaluate(text);
+            if (result == null) return const SizedBox(height: AppSpacing.xs);
+
+            return Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  controller.text = result == result.roundToDouble()
+                      ? result.toInt().toString()
+                      : result.toStringAsFixed(2);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: context.appColors.primaryContainer.withValues(alpha: 0.15),
+                    borderRadius: AppRadius.pill,
+                    border: Border.all(
+                      color: context.appColors.primaryContainer.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.functions_rounded, size: 14, color: context.appColors.primaryContainer),
+                      const SizedBox(width: 4),
+                      Text(
+                        '= ${formatCurrency(result, currencyCode)}',
+                        style: AppTextStyles.dataMono(color: context.appColors.primaryContainer),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '(tap to apply)',
+                        style: AppTextStyles.labelCaps(
+                          color: context.appColors.onSurfaceVariant.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  isToday ? 'Today, ${DateFormat('MMM d').format(selectedDate)}' : dateLabel,
-                  style: AppTextStyles.bodySm(color: context.appColors.onSurface),
+              ),
+            );
+          },
+        ),
+
+        const SizedBox(height: AppSpacing.xs),
+
+        // Action buttons: Date picker and Calculator modal
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            GestureDetector(
+              onTap: onDateTap,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs + 2,
                 ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.arrow_drop_down_rounded,
-                  size: 18,
-                  color: context.appColors.onSurfaceVariant,
+                decoration: BoxDecoration(
+                  color: context.appColors.surfaceContainerHigh,
+                  borderRadius: AppRadius.pill,
+                  border: Border.all(color: context.appColors.cardBorder),
                 ),
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.calendar_today_rounded,
+                      size: 16,
+                      color: context.appColors.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      isToday ? 'Today, ${DateFormat('MMM d').format(selectedDate)}' : dateLabel,
+                      style: AppTextStyles.bodySm(color: context.appColors.onSurface),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.arrow_drop_down_rounded,
+                      size: 18,
+                      color: context.appColors.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: AppSpacing.sm),
+            GestureDetector(
+              onTap: () {
+                HapticFeedback.lightImpact();
+                FintechCalculatorSheet.show(
+                  context: context,
+                  initialValue: controller.text,
+                  currencyCode: currencyCode,
+                  onApply: (val) {
+                    controller.text = val == val.roundToDouble()
+                        ? val.toInt().toString()
+                        : val.toStringAsFixed(2);
+                  },
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs + 2,
+                ),
+                decoration: BoxDecoration(
+                  color: context.appColors.surfaceContainerHigh,
+                  borderRadius: AppRadius.pill,
+                  border: Border.all(color: context.appColors.cardBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.calculate_rounded,
+                      size: 16,
+                      color: context.appColors.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      'Calculator',
+                      style: AppTextStyles.bodySm(color: context.appColors.onSurface),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
