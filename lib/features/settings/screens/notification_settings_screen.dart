@@ -4,6 +4,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/notification_service.dart';
 import '../providers/notification_settings_provider.dart';
 
+import 'package:app_settings/app_settings.dart';
+
 class NotificationSettingsScreen extends ConsumerStatefulWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -46,15 +48,29 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
                 border: Border.all(color: context.appColors.error.withValues(alpha: 0.5)),
                 borderRadius: AppRadius.lgAll,
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.warning_amber_rounded, color: context.appColors.error),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text(
-                      'Notifications are disabled in your system settings. Turn them on to receive alerts.',
-                      style: AppTextStyles.bodySm(color: context.appColors.onSurface),
-                    ),
+                  Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: context.appColors.error),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Text(
+                          'Notifications are disabled in your system settings. Turn them on to receive updates and alerts.',
+                          style: AppTextStyles.bodySm(color: context.appColors.onSurface),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  FilledButton.tonalIcon(
+                    onPressed: () async {
+                      await AppSettings.openAppSettings(type: AppSettingsType.notification);
+                      Future.delayed(const Duration(seconds: 1), _checkOsPermissions);
+                    },
+                    icon: const Icon(Icons.settings_outlined, size: 16),
+                    label: const Text('Open System Notification Settings'),
                   ),
                 ],
               ),

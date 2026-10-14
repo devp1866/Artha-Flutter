@@ -2,43 +2,63 @@ import 'package:home_widget/home_widget.dart';
 
 // =============================================================================
 // Widget Service
-// Bridge between Flutter and the Android home screen widget.
-// Saves the current month's total to SharedPreferences and triggers a widget
-// refresh so the OS redraws it with the latest value.
+// Bridge between Flutter and Android Home Screen Widgets.
+// Syncs current month total, label, and budget status across all widget sizes:
+// - ArthaWidget (3x2 Medium)
+// - ArthaQuickAddWidget (2x1 Compact)
+// - ArthaBudgetWidget (4x2 Expanded)
 // =============================================================================
 
 class WidgetService {
   static const String _appGroupId = 'com.artha.app.widget';
-  static const String _androidWidgetName = 'ArthaWidget';
   static const String _keyMonthTotal = 'month_total';
   static const String _keyMonthLabel = 'month_label';
+  static const String _keyBudgetRemaining = 'budget_remaining';
 
-  /// Updates the home screen widget with the current month's total spend.
-  /// Call after every expense insert, update, or delete.
+  /// Updates the home screen widgets with the latest spend and budget figures.
+  /// Call after expense insert, update, or delete.
   static Future<void> updateMonthlyTotal({
     required double total,
-    required String monthLabel, // e.g. "August 2025"
+    required String monthLabel,
+    double? budgetRemaining,
   }) async {
     try {
       await HomeWidget.saveWidgetData<double>(_keyMonthTotal, total);
       await HomeWidget.saveWidgetData<String>(_keyMonthLabel, monthLabel);
+      if (budgetRemaining != null) {
+        await HomeWidget.saveWidgetData<double>(
+            _keyBudgetRemaining, budgetRemaining);
+      }
+
+      // Update Medium 3x2 Widget
       await HomeWidget.updateWidget(
-        androidName: _androidWidgetName,
-        qualifiedAndroidName: '$_appGroupId.$_androidWidgetName',
+        androidName: 'ArthaWidget',
+        qualifiedAndroidName: 'com.artha.app.ArthaWidget',
+      );
+
+      // Update Compact 2x1 Quick Add Widget
+      await HomeWidget.updateWidget(
+        androidName: 'ArthaQuickAddWidget',
+        qualifiedAndroidName: 'com.artha.app.ArthaQuickAddWidget',
+      );
+
+      // Update Expanded 4x2 Budget Pulse Widget
+      await HomeWidget.updateWidget(
+        androidName: 'ArthaBudgetWidget',
+        qualifiedAndroidName: 'com.artha.app.ArthaBudgetWidget',
       );
     } catch (_) {
-      // Widget update failures are non-critical — swallow silently
+      // Widget update failures are non-critical
     }
   }
 
-  /// Initialize the widget background click handler.
-  /// Call once at startup so "Add Expense" taps from the widget are handled.
+  /// Initialize widget background click listener and app group ID.
   static Future<void> init(Function(Uri?) onCallback) async {
     try {
       await HomeWidget.setAppGroupId(_appGroupId);
       HomeWidget.widgetClicked.listen(onCallback);
     } catch (_) {
-      // No widget installed — ignore
+      // Ignore if no widget installed
     }
   }
 }

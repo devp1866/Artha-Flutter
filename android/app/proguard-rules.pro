@@ -11,3 +11,8 @@
 
 # Keep flutter_local_notifications classes
 -keep class com.dexterous.flutterlocalnotifications.** { *; }
+
+# Keep home screen widget providers and remote views
+-keep class com.artha.app.** { *; }
+-keep class * extends android.appwidget.AppWidgetProvider { *; }
+

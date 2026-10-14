@@ -12,12 +12,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /**
- * Artha Home Screen Widget
- *
- * Reads month_total and month_label from SharedPreferences (written by
- * the Flutter home_widget package), then renders them via RemoteViews.
- *
- * Tapping "Add Expense" deep-links into the app via a custom URI scheme.
+ * Artha Spend & Quick Add Widget (Medium 3x2)
  */
 class ArthaWidget : AppWidgetProvider() {
 
@@ -44,10 +39,18 @@ class ArthaWidget : AppWidgetProvider() {
             val prefs: SharedPreferences =
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-            val total = prefs.getFloat(KEY_MONTH_TOTAL, 0f).toDouble()
+            val total = try {
+                prefs.getFloat(KEY_MONTH_TOTAL, 0f).toDouble()
+            } catch (_: Exception) {
+                try {
+                    prefs.getString(KEY_MONTH_TOTAL, "0")?.toDoubleOrNull() ?: 0.0
+                } catch (_: Exception) {
+                    0.0
+                }
+            }
+
             val monthLabel = prefs.getString(KEY_MONTH_LABEL, "This Month") ?: "This Month"
 
-            // Format: ₹1,234.56
             val fmt = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
             val totalFormatted = fmt.format(total)
 

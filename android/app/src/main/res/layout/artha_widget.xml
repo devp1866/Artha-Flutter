@@ -70,8 +70,7 @@
         <ImageView
             android:layout_width="18dp"
             android:layout_height="18dp"
-            android:src="@drawable/ic_shortcut_add_expense"
-            android:tint="#4F46E5" />
+            android:src="@drawable/ic_shortcut_add_expense" />
 
         <TextView
             android:layout_width="wrap_content"

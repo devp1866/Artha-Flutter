@@ -682,44 +682,37 @@ class _SwipeableTransactionRow extends ConsumerWidget {
     // Optimistic remove from paginated buffer
     ref.read(historyPaginatedProvider.notifier).removeOptimistically(expense);
 
-    bool undoPressed = false;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Expense deleted'),
-        duration: const Duration(seconds: 5),
-        backgroundColor: context.appColors.surfaceContainerHighest,
-        action: SnackBarAction(
-          label: 'Undo',
-          textColor: context.appColors.primary,
-          onPressed: () {
-            undoPressed = true;
-            HapticFeedback.lightImpact();
-            ref.read(historyPaginatedProvider.notifier).addOptimistically(expense);
-          },
+    // Fire backend delete immediately
+    final deleteFuture = ref.read(expenseRepositoryProvider).delete(expense.id);
+    ref.invalidate(monthlyExpensesProvider);
+    ref.invalidate(allExpensesProvider);
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Expense deleted'),
+          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+          backgroundColor: context.appColors.surfaceContainerHighest,
+          action: SnackBarAction(
+            label: 'Undo',
+            textColor: context.appColors.primary,
+            onPressed: () async {
+              HapticFeedback.lightImpact();
+              try {
+                await deleteFuture;
+              } catch (_) {}
+              await ref.read(expenseRepositoryProvider).insert(expense);
+              ref.read(historyPaginatedProvider.notifier).addOptimistically(expense);
+              ref.invalidate(monthlyExpensesProvider);
+              ref.invalidate(allExpensesProvider);
+            },
+          ),
         ),
-      ),
-    );
-
-    await Future.delayed(const Duration(seconds: 5));
-
-    if (!undoPressed) {
-      try {
-        await ref.read(expenseRepositoryProvider).delete(expense.id);
-        ref.invalidate(monthlyExpensesProvider);
-        ref.invalidate(historyPaginatedProvider);
-        ref.invalidate(allExpensesProvider);
-      } catch (e) {
-        if (context.mounted) {
-          ref.read(historyPaginatedProvider.notifier).addOptimistically(expense);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to delete: $e'),
-              backgroundColor: context.appColors.errorContainer,
-            ),
-          );
-        }
-      }
+      );
     }
   }
 

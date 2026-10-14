@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Artha monthly spend widget</string>
+    <string name="widget_description">Artha Monthly Spend (3x2)</string>
+    <string name="quick_widget_description">Artha Quick Log and Spend (2x1)</string>
+    <string name="budget_widget_description">Artha Financial Pulse and Budget (4x2)</string>
 </resources>

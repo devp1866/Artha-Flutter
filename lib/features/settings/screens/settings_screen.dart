@@ -339,7 +339,7 @@ class SettingsScreen extends ConsumerWidget {
                 FutureBuilder<PackageInfo>(
                   future: PackageInfo.fromPlatform(),
                   builder: (context, snapshot) {
-                    final version = snapshot.hasData ? '${snapshot.data!.version} (${snapshot.data!.buildNumber})' : 'Loading...';
+                    final version = snapshot.hasData ? snapshot.data!.version : '1.0.3';
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.info_outline_rounded, color: context.appColors.primary),

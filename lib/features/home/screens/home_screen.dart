@@ -15,6 +15,9 @@ import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
 import '../../../core/providers/privacy_provider.dart';
+import '../../history/providers/history_paginated_provider.dart';
+import '../../../core/services/notification_service.dart';
+import '../../../core/services/widget_service.dart';
 import 'package:flutter/services.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -23,6 +26,27 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final expensesAsync = ref.watch(monthlyExpensesProvider);
+
+    // Request notification permission if needed (prompt new users on registration/onboarding)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService().requestPermissionIfNeeded(context);
+    });
+
+    // Keep home screen widgets updated with latest spend & budget figures
+    ref.listen(monthlyExpensesProvider, (_, next) {
+      next.whenData((expenses) {
+        final total = expenses.fold(0.0, (s, e) => s + e.amount);
+        final monthLabel = DateFormat('MMMM yyyy').format(ref.read(currentMonthProvider));
+        final budgets = ref.read(homeBudgetsProvider).valueOrNull ?? [];
+        final totalBudget = budgets.fold(0.0, (s, b) => s + b.amount);
+        final remaining = (totalBudget > total) ? (totalBudget - total) : 0.0;
+        WidgetService.updateMonthlyTotal(
+          total: total,
+          monthLabel: monthLabel,
+          budgetRemaining: remaining,
+        );
+      });
+    });
 
     return Scaffold(
       appBar: AppBar(
@@ -282,28 +306,42 @@ class _HomeContent extends ConsumerWidget {
                       child: Icon(Icons.delete_outline, color: context.appColors.onError),
                     ),
                     confirmDismiss: (_) async {
-                      bool undone = false;
+                      HapticFeedback.mediumImpact();
+                      // Optimistically remove from paginated history
+                      ref.read(historyPaginatedProvider.notifier).removeOptimistically(expense);
+
+                      // Fire backend delete immediately
+                      final deleteFuture = ref.read(expenseRepositoryProvider).delete(expense.id);
+                      ref.invalidate(monthlyExpensesProvider);
+                      ref.invalidate(allExpensesProvider);
+                      ref.invalidate(homeBudgetsProvider);
+
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).clearSnackBars();
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: const Text('Expense deleted'),
+                            duration: const Duration(seconds: 3),
+                            behavior: SnackBarBehavior.floating,
+                            margin: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+                            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
                             action: SnackBarAction(
                               label: 'UNDO',
-                              onPressed: () { undone = true; },
+                              textColor: context.appColors.primary,
+                              onPressed: () async {
+                                HapticFeedback.lightImpact();
+                                try {
+                                  await deleteFuture;
+                                } catch (_) {}
+                                await ref.read(expenseRepositoryProvider).insert(expense);
+                                ref.read(historyPaginatedProvider.notifier).addOptimistically(expense);
+                                ref.invalidate(monthlyExpensesProvider);
+                                ref.invalidate(allExpensesProvider);
+                                ref.invalidate(homeBudgetsProvider);
+                              },
                             ),
                           ),
-                        ).closed.then((_) async {
-                          if (!undone) {
-                            try {
-                              await ref.read(expenseRepositoryProvider).delete(expense.id);
-                              ref.invalidate(monthlyExpensesProvider);
-                              ref.invalidate(homeBudgetsProvider);
-                            } catch (e) {
-                              ref.invalidate(monthlyExpensesProvider);
-                            }
-                          }
-                        });
+                        );
                       }
                       return true;
                     },
