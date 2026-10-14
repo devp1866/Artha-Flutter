@@ -15,4 +15,5 @@
 # Keep home screen widget providers and remote views
 -keep class com.artha.app.** { *; }
 -keep class * extends android.appwidget.AppWidgetProvider { *; }
+-keep class es.antonborri.home_widget.** { *; }
 

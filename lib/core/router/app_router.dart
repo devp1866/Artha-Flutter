@@ -83,7 +83,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: notifier,
     initialLocation: AppRoutes.login,
     debugLogDiagnostics: true,
+    errorBuilder: (context, state) => const HomeScreen(),
     redirect: (BuildContext context, GoRouterState state) {
+      final uri = state.uri;
+
+      // Handle artha:// custom scheme or direct aliases
+      if (uri.scheme == 'artha') {
+        if (uri.host == 'add-expense' || uri.path.contains('add-expense')) {
+          return AppRoutes.addExpense;
+        }
+        if (uri.host == 'insights' || uri.path.contains('insights')) {
+          return AppRoutes.analytics;
+        }
+        return AppRoutes.home;
+      }
+
       final session = ref.read(supabaseClientProvider).auth.currentSession;
       final isConfirmed =
           session != null && session.user.emailConfirmedAt != null;
@@ -123,9 +137,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         // Check for pending deep link
         final pendingLink = ref.read(pendingDeepLinkProvider);
         if (pendingLink != null && hasSeenOnboarding) {
-          // Clear it synchronously so we don't loop
-          // Wait, state providers shouldn't be mutated inside redirect directly without scheduleMicrotask
-          // Actually it's fine, but better to clear it carefully.
           WidgetsBinding.instance.addPostFrameCallback((_) {
             ref.read(pendingDeepLinkProvider.notifier).state = null;
           });
@@ -143,6 +154,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null; // no redirect
     },
     routes: [
+      // Root route fallback
+      GoRoute(
+        path: '/',
+        name: 'root',
+        redirect: (context, state) => AppRoutes.home,
+      ),
+      GoRoute(
+        path: '/add-expense',
+        redirect: (context, state) => AppRoutes.addExpense,
+      ),
+      GoRoute(
+        path: '/insights',
+        redirect: (context, state) => AppRoutes.analytics,
+      ),
       // Auth routes
       GoRoute(
         path: AppRoutes.login,

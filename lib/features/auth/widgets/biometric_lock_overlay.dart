@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
+import '../../../core/services/app_haptics.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/theme/app_theme.dart';
@@ -105,13 +105,13 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay> wit
       );
 
       if (authenticated) {
-        HapticFeedback.lightImpact(); // Success
+        AppHaptics.lightImpact(); // Success
         setState(() => _isLocked = false);
       } else {
-        HapticFeedback.heavyImpact(); // Failed attempt
+        AppHaptics.heavyImpact(); // Failed attempt
       }
     } catch (e) {
-      HapticFeedback.heavyImpact(); // Error or canceled
+      AppHaptics.heavyImpact(); // Error or canceled
       // Ignore exceptions (e.g., user canceled, etc.) - screen remains locked
     } finally {
       _isAuthenticating = false;

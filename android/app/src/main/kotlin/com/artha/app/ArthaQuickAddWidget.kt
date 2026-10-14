@@ -1,78 +1,43 @@
 package com.artha.app
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.widget.RemoteViews
-import java.text.NumberFormat
-import java.util.Locale
+import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
  * Artha Quick Log & Spend Widget (Compact 2x1)
  */
-class ArthaQuickAddWidget : AppWidgetProvider() {
+class ArthaQuickAddWidget : HomeWidgetProvider() {
 
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
+        widgetData: SharedPreferences,
     ) {
         appWidgetIds.forEach { widgetId ->
-            updateWidget(context, appWidgetManager, widgetId)
-        }
-    }
+            val totalFormatted = widgetData.getString("month_total_formatted", null)
+                ?: widgetData.getString("month_total", null)?.let { "₹$it" }
+                ?: "₹0"
+            val monthLabel = widgetData.getString("month_label", "This Month") ?: "This Month"
 
-    companion object {
-        private const val PREFS_NAME = "com.artha.app.widget"
-        private const val KEY_MONTH_TOTAL = "month_total"
-        private const val KEY_MONTH_LABEL = "month_label"
+            val views = RemoteViews(context.packageName, R.layout.artha_quick_add_widget).apply {
+                setTextViewText(R.id.widget_quick_month_total, totalFormatted)
+                setTextViewText(R.id.widget_quick_month_label, monthLabel)
 
-        fun updateWidget(
-            context: Context,
-            appWidgetManager: AppWidgetManager,
-            widgetId: Int,
-        ) {
-            val prefs: SharedPreferences =
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
-            val total = try {
-                prefs.getFloat(KEY_MONTH_TOTAL, 0f).toDouble()
-            } catch (_: Exception) {
-                try {
-                    prefs.getString(KEY_MONTH_TOTAL, "0")?.toDoubleOrNull() ?: 0.0
-                } catch (_: Exception) {
-                    0.0
-                }
+                // Launch Add Expense screen via official HomeWidgetLaunchIntent
+                val pendingIntent = HomeWidgetLaunchIntent.getActivity(
+                    context,
+                    MainActivity::class.java,
+                    Uri.parse("artha://add-expense"),
+                )
+                setOnClickPendingIntent(R.id.widget_quick_add_btn, pendingIntent)
+                setOnClickPendingIntent(R.id.widget_quick_add_root, pendingIntent)
             }
-
-            val monthLabel = prefs.getString(KEY_MONTH_LABEL, "This Month") ?: "This Month"
-
-            val fmt = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
-            val totalFormatted = fmt.format(total)
-
-            val views = RemoteViews(context.packageName, R.layout.artha_quick_add_widget)
-            views.setTextViewText(R.id.widget_quick_month_total, totalFormatted)
-            views.setTextViewText(R.id.widget_quick_month_label, monthLabel)
-
-            // Deep-link to Add Expense screen when button or widget is tapped
-            val deepLinkIntent = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("artha://add-expense"),
-                context,
-                MainActivity::class.java,
-            ).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pendingIntent = PendingIntent.getActivity(
-                context, widgetId, deepLinkIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            views.setOnClickPendingIntent(R.id.widget_quick_add_btn, pendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_quick_add_root, pendingIntent)
 
             appWidgetManager.updateAppWidget(widgetId, views)
         }

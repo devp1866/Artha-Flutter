@@ -18,7 +18,7 @@ import '../../../core/providers/privacy_provider.dart';
 import '../../history/providers/history_paginated_provider.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/widget_service.dart';
-import 'package:flutter/services.dart';
+import '../../../core/services/app_haptics.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -32,20 +32,30 @@ class HomeScreen extends ConsumerWidget {
       NotificationService().requestPermissionIfNeeded(context);
     });
 
-    // Keep home screen widgets updated with latest spend & budget figures
+    // Helper to keep home screen widgets synchronized with latest figures
+    void syncWidget(List<Expense> expenses) {
+      final total = expenses.fold(0.0, (s, e) => s + e.amount);
+      final monthLabel = DateFormat('MMMM yyyy').format(ref.read(currentMonthProvider));
+      final budgets = ref.read(homeBudgetsProvider).valueOrNull ?? [];
+      final totalBudget = budgets.fold(0.0, (s, b) => s + b.amount);
+      final remaining = (totalBudget > total) ? (totalBudget - total) : 0.0;
+      final currency = ref.read(currencyProvider);
+      WidgetService.updateMonthlyTotal(
+        total: total,
+        monthLabel: monthLabel,
+        budgetRemaining: remaining,
+        currencyCode: currency,
+      );
+    }
+
+    // Immediately sync if data is already available
+    if (expensesAsync.hasValue) {
+      syncWidget(expensesAsync.value!);
+    }
+
+    // Keep home screen widgets updated on subsequent changes
     ref.listen(monthlyExpensesProvider, (_, next) {
-      next.whenData((expenses) {
-        final total = expenses.fold(0.0, (s, e) => s + e.amount);
-        final monthLabel = DateFormat('MMMM yyyy').format(ref.read(currentMonthProvider));
-        final budgets = ref.read(homeBudgetsProvider).valueOrNull ?? [];
-        final totalBudget = budgets.fold(0.0, (s, b) => s + b.amount);
-        final remaining = (totalBudget > total) ? (totalBudget - total) : 0.0;
-        WidgetService.updateMonthlyTotal(
-          total: total,
-          monthLabel: monthLabel,
-          budgetRemaining: remaining,
-        );
-      });
+      next.whenData(syncWidget);
     });
 
     return Scaffold(
@@ -70,7 +80,7 @@ class HomeScreen extends ConsumerWidget {
                 ? 'Show balances'
                 : 'Hide balances (Privacy Mode)',
             onPressed: () {
-              HapticFeedback.lightImpact();
+              AppHaptics.lightImpact();
               ref.read(privacyModeProvider.notifier).toggle();
             },
           ),
@@ -306,7 +316,7 @@ class _HomeContent extends ConsumerWidget {
                       child: Icon(Icons.delete_outline, color: context.appColors.onError),
                     ),
                     confirmDismiss: (_) async {
-                      HapticFeedback.mediumImpact();
+                      AppHaptics.mediumImpact();
                       // Optimistically remove from paginated history
                       ref.read(historyPaginatedProvider.notifier).removeOptimistically(expense);
 
@@ -329,7 +339,7 @@ class _HomeContent extends ConsumerWidget {
                               label: 'UNDO',
                               textColor: context.appColors.primary,
                               onPressed: () async {
-                                HapticFeedback.lightImpact();
+                                AppHaptics.lightImpact();
                                 try {
                                   await deleteFuture;
                                 } catch (_) {}

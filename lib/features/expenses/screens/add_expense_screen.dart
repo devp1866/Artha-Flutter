@@ -10,6 +10,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/services/widget_service.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../tags/models/tag.dart';
@@ -248,9 +249,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         // Get updated monthly expenses total
         final monthlyTotal = (ref.read(monthlyExpensesProvider).valueOrNull ?? [])
             .fold(0.0, (s, e) => s + e.amount);
+        final currency = ref.read(currencyProvider);
         unawaited(WidgetService.updateMonthlyTotal(
           total: monthlyTotal + (widget.existing == null ? amount : 0),
           monthLabel: monthLabel,
+          currencyCode: currency,
         ));
       }
 
@@ -267,7 +270,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         existingAmount: widget.existing?.amount,
       );
 
-      HapticFeedback.lightImpact();
+      AppHaptics.lightImpact();
 
       _showSnack(
         widget.existing != null ? 'Expense updated!' : 'Expense saved!',
@@ -794,7 +797,7 @@ class _AmountSection extends ConsumerWidget {
               padding: const EdgeInsets.only(top: 4, bottom: 8),
               child: GestureDetector(
                 onTap: () {
-                  HapticFeedback.lightImpact();
+                  AppHaptics.lightImpact();
                   controller.text = result == result.roundToDouble()
                       ? result.toInt().toString()
                       : result.toStringAsFixed(2);
@@ -876,7 +879,7 @@ class _AmountSection extends ConsumerWidget {
             const SizedBox(width: AppSpacing.sm),
             GestureDetector(
               onTap: () {
-                HapticFeedback.lightImpact();
+                AppHaptics.lightImpact();
                 FintechCalculatorSheet.show(
                   context: context,
                   initialValue: controller.text,

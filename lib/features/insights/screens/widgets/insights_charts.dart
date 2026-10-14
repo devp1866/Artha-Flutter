@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../../../core/services/app_haptics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -44,13 +44,13 @@ class MonthSelector extends StatelessWidget {
           icon: const Icon(Icons.chevron_left_rounded),
           color: context.appColors.primary,
           onPressed: () {
-            HapticFeedback.lightImpact();
+            AppHaptics.lightImpact();
             onPrev();
           },
         ),
         GestureDetector(
           onTap: () async {
-            HapticFeedback.selectionClick();
+            AppHaptics.selectionClick();
             final newDate = await showMonthYearPicker(context, selected);
             if (newDate != null) {
               onMonthSelected(newDate);
@@ -89,7 +89,7 @@ class MonthSelector extends StatelessWidget {
           onPressed: isCurrentMonth
               ? null
               : () {
-                  HapticFeedback.lightImpact();
+                  AppHaptics.lightImpact();
                   onNext();
                 },
         ),
@@ -124,7 +124,7 @@ class TrendSelector extends StatelessWidget {
       selected: {current},
       onSelectionChanged: (set) {
         if (set.isNotEmpty) {
-          HapticFeedback.selectionClick();
+          AppHaptics.selectionClick();
           onChanged(set.first);
         }
       },
@@ -279,7 +279,7 @@ class SpendingLineChart extends ConsumerWidget {
         lineTouchData: LineTouchData(
           touchCallback: (event, response) {
             if (event is FlTapUpEvent || event is FlPanDownEvent) {
-              HapticFeedback.selectionClick();
+              AppHaptics.selectionClick();
             }
           },
           touchTooltipData: LineTouchTooltipData(
@@ -371,7 +371,7 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
                   pieTouchData: PieTouchData(
                     touchCallback: (event, response) {
                       if (event is FlTapUpEvent || event is FlPanDownEvent) {
-                        HapticFeedback.selectionClick();
+                        AppHaptics.selectionClick();
                       }
                       setState(() {
                         if (!event.isInterestedForInteractions ||
@@ -553,7 +553,7 @@ class HealthScoreTrendChart extends ConsumerWidget {
                 lineTouchData: LineTouchData(
                   touchCallback: (event, response) {
                     if (event is FlTapUpEvent || event is FlPanDownEvent) {
-                      HapticFeedback.selectionClick();
+                      AppHaptics.selectionClick();
                     }
                   },
                   touchTooltipData: LineTouchTooltipData(

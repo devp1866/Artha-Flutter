@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
@@ -66,7 +66,7 @@ class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
   }
 
   void _onKeyPress(String key) {
-    HapticFeedback.lightImpact();
+    AppHaptics.lightImpact();
     setState(() {
       if (key == 'C') {
         _expression = '';
@@ -75,7 +75,7 @@ class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
           _expression = _expression.substring(0, _expression.length - 1);
         }
       } else if (key == '=') {
-        HapticFeedback.mediumImpact();
+        AppHaptics.mediumImpact();
         if (_evaluatedResult != null && _evaluatedResult! > 0) {
           _expression = _evaluatedResult == _evaluatedResult!.roundToDouble()
               ? _evaluatedResult!.toInt().toString()
@@ -110,7 +110,7 @@ class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
   }
 
   void _applyPercentage(double percent) {
-    HapticFeedback.mediumImpact();
+    AppHaptics.mediumImpact();
     setState(() {
       final base = _evaluatedResult ?? MathEvaluator.evaluate(_expression) ?? 0.0;
       if (base > 0) {
@@ -125,7 +125,7 @@ class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
   }
 
   void _confirm() {
-    HapticFeedback.mediumImpact();
+    AppHaptics.mediumImpact();
     final result = _evaluatedResult ?? MathEvaluator.evaluate(_expression) ?? 0.0;
     widget.onApply(result);
     Navigator.of(context).pop();

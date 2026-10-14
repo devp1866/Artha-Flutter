@@ -1,4 +1,5 @@
 import 'package:home_widget/home_widget.dart';
+import '../utils/currency_formatter.dart';
 
 // =============================================================================
 // Widget Service
@@ -12,8 +13,10 @@ import 'package:home_widget/home_widget.dart';
 class WidgetService {
   static const String _appGroupId = 'com.artha.app.widget';
   static const String _keyMonthTotal = 'month_total';
+  static const String _keyMonthTotalFormatted = 'month_total_formatted';
   static const String _keyMonthLabel = 'month_label';
   static const String _keyBudgetRemaining = 'budget_remaining';
+  static const String _keyBudgetRemainingFormatted = 'budget_remaining_formatted';
 
   /// Updates the home screen widgets with the latest spend and budget figures.
   /// Call after expense insert, update, or delete.
@@ -21,13 +24,22 @@ class WidgetService {
     required double total,
     required String monthLabel,
     double? budgetRemaining,
+    String currencyCode = 'INR',
   }) async {
     try {
-      await HomeWidget.saveWidgetData<double>(_keyMonthTotal, total);
+      final formattedTotal = formatCurrency(total, currencyCode);
+      final formattedRemaining = budgetRemaining != null
+          ? '${formatCurrency(budgetRemaining, currencyCode)} left'
+          : 'No Budget';
+
+      await HomeWidget.saveWidgetData<String>(_keyMonthTotalFormatted, formattedTotal);
       await HomeWidget.saveWidgetData<String>(_keyMonthLabel, monthLabel);
+      await HomeWidget.saveWidgetData<String>(_keyBudgetRemainingFormatted, formattedRemaining);
+
+      // Legacy fallback keys
+      await HomeWidget.saveWidgetData<String>(_keyMonthTotal, total.toStringAsFixed(2));
       if (budgetRemaining != null) {
-        await HomeWidget.saveWidgetData<double>(
-            _keyBudgetRemaining, budgetRemaining);
+        await HomeWidget.saveWidgetData<String>(_keyBudgetRemaining, budgetRemaining.toStringAsFixed(2));
       }
 
       // Update Medium 3x2 Widget
@@ -56,6 +68,14 @@ class WidgetService {
   static Future<void> init(Function(Uri?) onCallback) async {
     try {
       await HomeWidget.setAppGroupId(_appGroupId);
+
+      // Check cold-start launch from home screen widget
+      final initialUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+      if (initialUri != null) {
+        onCallback(initialUri);
+      }
+
+      // Listen to runtime widget clicks while app is in background/foreground
       HomeWidget.widgetClicked.listen(onCallback);
     } catch (_) {
       // Ignore if no widget installed

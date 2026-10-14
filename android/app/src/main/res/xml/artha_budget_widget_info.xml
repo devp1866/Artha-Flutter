@@ -9,6 +9,7 @@
     android:minResizeHeight="90dp"
     android:updatePeriodMillis="3600000"
     android:initialLayout="@layout/artha_budget_widget"
+    android:previewLayout="@layout/artha_budget_widget"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/budget_widget_description" />

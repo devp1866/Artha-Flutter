@@ -15,6 +15,7 @@ import 'core/widgets/auto_logout_overlay.dart';
 import 'core/services/shortcuts_service.dart';
 import 'core/services/entitlement_service.dart';
 import 'core/services/sentry_service.dart';
+import 'core/services/widget_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -101,9 +102,23 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
       }
     });
 
-    // Initialize app shortcuts (long-press icon on Android)
+    // Initialize app shortcuts & home screen widget actions
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ShortcutsService.init(ref.read(appRouterProvider));
+      WidgetService.init((uri) {
+        if (uri == null) return;
+        final router = ref.read(appRouterProvider);
+        final uriStr = uri.toString();
+        if (uri.scheme == 'artha' || uriStr.contains('add-expense') || uriStr.contains('insights')) {
+          if (uri.host == 'add-expense' || uriStr.contains('add-expense')) {
+            router.push(AppRoutes.addExpense);
+          } else if (uri.host == 'insights' || uriStr.contains('insights')) {
+            router.go(AppRoutes.analytics);
+          } else {
+            router.go(AppRoutes.home);
+          }
+        }
+      });
       NotificationService().checkColdStartDeepLink(ref);
       NotificationService().calculateAndScheduleWeeklyDigest(ref);
       NotificationService().rescheduleAll(ref);

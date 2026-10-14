@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../../core/services/app_haptics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -198,7 +198,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
       ref.invalidate(ledgerEntriesProvider(personId));
       ref.invalidate(unsettledEntriesWithPersonProvider);
 
-      HapticFeedback.lightImpact();
+      AppHaptics.lightImpact();
 
       if (mounted) context.pop();
     } catch (e) {

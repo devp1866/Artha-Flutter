@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'app_haptics.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -635,7 +635,7 @@ class NotificationService {
 
     if (alerts.isNotEmpty) {
       if (shouldHaptic) {
-        HapticFeedback.heavyImpact();
+        AppHaptics.heavyImpact();
       }
       final body = alerts.join('\n');
       await showBudgetAlert(

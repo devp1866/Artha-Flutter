@@ -46,6 +46,13 @@
                     android:scheme="io.supabase.artha"
                     android:host="login-callback" />
             </intent-filter>
+            <!-- Artha Widget & Internal Deep Links -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="artha" />
+            </intent-filter>
         </activity>
         <!-- Home Screen Widgets (Multiple sizes: 3x2, 2x1, 4x2) -->
         <receiver

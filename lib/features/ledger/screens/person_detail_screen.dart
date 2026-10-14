@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../../core/services/app_haptics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
@@ -585,7 +585,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     if (ok == true && mounted && !_isProcessing) {
       setState(() => _isProcessing = true);
       try {
-        HapticFeedback.mediumImpact(); // Haptic for delete
+        AppHaptics.mediumImpact(); // Haptic for delete
         final repo = ref.read(ledgerRepositoryProvider);
         await NotificationService().cancelLedgerReminders(entry.id);
         await repo.deleteEntry(entry.id);
@@ -669,7 +669,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         _isProcessing = true;
       });
       try {
-        HapticFeedback.vibrate();
+        AppHaptics.heavyImpact();
         final repo = ref.read(ledgerRepositoryProvider);
         
         if ((result - absNet).abs() < 0.01) {

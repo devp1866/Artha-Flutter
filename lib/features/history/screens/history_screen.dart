@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/services/app_haptics.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/router/app_router.dart';
@@ -678,7 +678,7 @@ class _SwipeableTransactionRow extends ConsumerWidget {
   });
 
   Future<void> _softDelete(BuildContext context, WidgetRef ref) async {
-    HapticFeedback.mediumImpact();
+    AppHaptics.mediumImpact();
     // Optimistic remove from paginated buffer
     ref.read(historyPaginatedProvider.notifier).removeOptimistically(expense);
 
@@ -701,7 +701,7 @@ class _SwipeableTransactionRow extends ConsumerWidget {
             label: 'Undo',
             textColor: context.appColors.primary,
             onPressed: () async {
-              HapticFeedback.lightImpact();
+              AppHaptics.lightImpact();
               try {
                 await deleteFuture;
               } catch (_) {}
