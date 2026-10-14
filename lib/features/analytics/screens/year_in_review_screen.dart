@@ -13,6 +13,8 @@ import '../../expenses/providers/expense_provider.dart';
 import '../../ledger/models/ledger_entry.dart';
 import '../../ledger/providers/ledger_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 
 // Provider to fetch ledger entries for the year
 final yearlyLedgerProvider = FutureProvider.family<List<LedgerEntry>, int>((ref, year) async {
@@ -120,8 +122,11 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       ),
       extendBodyBehindAppBar: true,
       body: allAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e', style: AppTextStyles.bodyLg())),
+        loading: () => const SafeArea(child: ListShimmer(count: 3, itemHeight: 160)),
+        error: (e, _) => AppErrorView(
+          message: 'Unable to load your year in review.',
+          onRetry: () => ref.invalidate(allExpensesProvider),
+        ),
         data: (expenses) {
           final thisYear = expenses.where((e) => e.date.year == _selectedYear).toList();
           final lastYear = expenses.where((e) => e.date.year == _selectedYear - 1).toList();

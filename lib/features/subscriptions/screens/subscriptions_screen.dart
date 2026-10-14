@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 import '../providers/subscription_provider.dart';
 import '../models/subscription.dart';
 import '../../../core/router/app_router.dart';
@@ -29,11 +31,20 @@ class SubscriptionsScreen extends ConsumerWidget {
         child: Icon(Icons.add_rounded, color: context.appColors.onPrimaryContainer),
       ),
       body: subsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Unable to load subscriptions.\nPlease pull down to retry.', textAlign: TextAlign.center, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant))),
+        loading: () => const ListShimmer(),
+        error: (e, _) => AppErrorView(
+          message: 'Unable to load subscriptions.',
+          onRetry: () => ref.invalidate(subscriptionsProvider),
+        ),
         data: (subs) {
           if (subs.isEmpty) {
-            return _EmptySubscriptions();
+            return EmptyStateWidget(
+              icon: Icons.event_repeat_rounded,
+              title: 'No subscriptions yet',
+              subtitle: 'Track your recurring bills.',
+              ctaLabel: 'Add Subscription',
+              onCta: () => context.push(AppRoutes.addSubscription),
+            );
           }
 
           final activeSubs = subs.where((s) => s.isActive).toList();
@@ -191,24 +202,6 @@ class _SubscriptionCard extends StatelessWidget {
           // Open edit screen
           context.push('${AppRoutes.addSubscription}?id=${subscription.id}', extra: subscription);
         },
-      ),
-    );
-  }
-}
-
-class _EmptySubscriptions extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.event_repeat_rounded, size: 56, color: context.appColors.outline),
-          const SizedBox(height: AppSpacing.md),
-          Text('No subscriptions yet', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
-          const SizedBox(height: AppSpacing.xs),
-          Text('Track your recurring bills here.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-        ],
       ),
     );
   }

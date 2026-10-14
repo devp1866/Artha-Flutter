@@ -54,6 +54,8 @@ class HealthBreakdown {
   final double loggingConsistency;
   final double spendConsistency;
   final double monthlyTrend;
+  final double budgetCoverage;
+  final int streak;
   final String grade;
   final String summary;
 
@@ -62,6 +64,8 @@ class HealthBreakdown {
     required this.loggingConsistency,
     required this.spendConsistency,
     required this.monthlyTrend,
+    this.budgetCoverage = 50.0,
+    this.streak = 0,
     required this.grade,
     required this.summary,
   });
@@ -72,6 +76,8 @@ class HealthBreakdown {
       loggingConsistency: (map['loggingConsistency'] as num).toDouble(),
       spendConsistency: (map['spendConsistency'] as num).toDouble(),
       monthlyTrend: (map['monthlyTrend'] as num).toDouble(),
+      budgetCoverage: (map['budgetCoverage'] as num?)?.toDouble() ?? 50.0,
+      streak: (map['streak'] as num?)?.toInt() ?? 0,
       grade: map['grade'] as String,
       summary: map['summary'] as String,
     );
@@ -82,6 +88,8 @@ class HealthBreakdown {
         'loggingConsistency': loggingConsistency,
         'spendConsistency': spendConsistency,
         'monthlyTrend': monthlyTrend,
+        'budgetCoverage': budgetCoverage,
+        'streak': streak,
         'grade': grade,
         'summary': summary,
       };
@@ -126,11 +134,13 @@ class Forecast {
   final double projectedMonthTotal;
   final double trailing3MonthAverageDailyRate;
   final bool onTrack;
+  final double subscriptionCost;
 
   const Forecast({
     required this.projectedMonthTotal,
     required this.trailing3MonthAverageDailyRate,
     required this.onTrack,
+    this.subscriptionCost = 0.0,
   });
 
   factory Forecast.fromMap(Map<String, dynamic> map) {
@@ -138,6 +148,7 @@ class Forecast {
       projectedMonthTotal: (map['projectedMonthTotal'] as num).toDouble(),
       trailing3MonthAverageDailyRate: (map['trailing3MonthAverageDailyRate'] as num).toDouble(),
       onTrack: map['onTrack'] as bool,
+      subscriptionCost: (map['subscriptionCost'] as num?)?.toDouble() ?? 0.0,
     );
   }
 
@@ -145,6 +156,7 @@ class Forecast {
         'projectedMonthTotal': projectedMonthTotal,
         'trailing3MonthAverageDailyRate': trailing3MonthAverageDailyRate,
         'onTrack': onTrack,
+        'subscriptionCost': subscriptionCost,
       };
 }
 

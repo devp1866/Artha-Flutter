@@ -5,7 +5,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../features/expenses/models/expense.dart';
 import '../../features/categories/providers/category_provider.dart';
-import '../../features/tags/providers/tag_provider.dart';
 
 final csvExportServiceProvider = Provider((ref) => CsvExportService(ref));
 

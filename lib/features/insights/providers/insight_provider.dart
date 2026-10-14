@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
 import '../../expenses/providers/expense_provider.dart';
+import '../../subscriptions/providers/subscription_provider.dart';
 import 'insight_computation_service.dart';
 import 'insight_repository.dart';
 import '../models/insight_data.dart';
@@ -18,7 +19,7 @@ final insightComputationServiceProvider = Provider<InsightComputationService>((r
   final insightRepo = ref.watch(insightRepositoryProvider);
   final expenseRepo = ref.watch(expenseRepositoryProvider);
   final budgetRepo = ref.watch(budgetRepositoryProvider);
-  return InsightComputationService(insightRepo, expenseRepo, budgetRepo);
+  return InsightComputationService(insightRepo, expenseRepo, budgetRepo, ref.watch(subscriptionRepositoryProvider));
 });
 
 // Custom future provider to get the insight data and trigger gemini tip

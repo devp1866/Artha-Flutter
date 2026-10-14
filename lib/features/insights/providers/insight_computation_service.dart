@@ -5,6 +5,8 @@ import '../../analytics/models/budget.dart';
 import '../../analytics/providers/budget_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
+import '../../subscriptions/models/subscription.dart';
+import '../../subscriptions/providers/subscription_provider.dart';
 import '../models/insight_data.dart';
 import 'insight_repository.dart';
 
@@ -12,8 +14,9 @@ class InsightComputationService {
   final InsightRepository _insightRepo;
   final ExpenseRepository _expenseRepo;
   final BudgetRepository _budgetRepo;
+  final SubscriptionRepository _subRepo;
 
-  InsightComputationService(this._insightRepo, this._expenseRepo, this._budgetRepo);
+  InsightComputationService(this._insightRepo, this._expenseRepo, this._budgetRepo, this._subRepo);
 
   /// Computes the insights for a given [month] and [userId].
   /// If [forceRefresh] is false and cache is fresh, returns cached data.
@@ -35,11 +38,14 @@ class InsightComputationService {
       }
     }
 
-    // 2. Fetch required data
-    // For insights we need: current month expenses, previous month expenses, trailing 3 months for average, budgets.
-    // It's easier to fetch all expenses for the user and filter in memory, assuming reasonable volume, 
-    // or fetch specific ranges. We'll fetch all and filter to be safe and simple for patterns over time.
-    final allExpenses = await _expenseRepo.fetchAll(userId: userId);
+    // 2. Fetch required data — only the last 4 months (current + 3 trailing)
+    final rangeStart = DateTime(targetMonth.year, targetMonth.month - 3, 1);
+    final rangeEnd = DateTime(targetMonth.year, targetMonth.month + 1, 0);
+    final allExpenses = await _expenseRepo.fetchForRange(
+      userId: userId,
+      from: rangeStart,
+      to: rangeEnd,
+    );
     
     // Budgets for current month
     final budgets = await _budgetRepo.fetchForMonth(
@@ -73,11 +79,29 @@ class InsightComputationService {
     final isCurrentMonth = targetMonth.year == now.year && targetMonth.month == now.month;
     final daysInMonth = _daysInMonth(targetMonth.year, targetMonth.month);
     
+    // Active subscriptions not already reflected in this month's expenses
+    double subscriptionCost = 0;
+    if (isCurrentMonth) {
+      try {
+        final subs = await _subRepo.fetchAll(userId);
+        final notes = currentMonthExpenses
+            .map((e) => (e.note ?? '').toLowerCase())
+            .toList();
+        for (final Subscription s in subs.where((s) => s.isActive)) {
+          final name = s.name.toLowerCase();
+          final captured = name.isNotEmpty && notes.any((n) => n.contains(name));
+          if (!captured) subscriptionCost += s.monthlyCost;
+        }
+      } catch (_) {
+        subscriptionCost = 0;
+      }
+    }
+
     double projectedMonthTotal = 0;
     if (isCurrentMonth) {
       final elapsedDays = max(1, now.day);
       final dailyRateSoFar = currentTotal / elapsedDays;
-      projectedMonthTotal = dailyRateSoFar * daysInMonth;
+      projectedMonthTotal = dailyRateSoFar * daysInMonth + subscriptionCost;
     } else {
       projectedMonthTotal = currentTotal;
     }
@@ -97,6 +121,7 @@ class InsightComputationService {
       projectedMonthTotal: projectedMonthTotal,
       trailing3MonthAverageDailyRate: trailing3MonthDailyRate,
       onTrack: onTrack,
+      subscriptionCost: subscriptionCost,
     );
 
     // --- Spending Patterns ---
@@ -137,10 +162,12 @@ class InsightComputationService {
     );
 
     // Calculate total score
-    final totalScore = ((healthBreakdown.budgetAdherence + 
-                        healthBreakdown.loggingConsistency + 
-                        healthBreakdown.spendConsistency + 
-                        healthBreakdown.monthlyTrend) / 4).round();
+    final bonus = healthBreakdown.streak >= 5 ? 3 : 0;
+    final totalScore = (((healthBreakdown.budgetAdherence +
+                        healthBreakdown.loggingConsistency +
+                        healthBreakdown.spendConsistency +
+                        healthBreakdown.monthlyTrend +
+                        healthBreakdown.budgetCoverage) / 5).round() + bonus);
 
     // 5. Build Result
     final insightData = InsightData(
@@ -254,6 +281,7 @@ class InsightComputationService {
         loggingConsistency: 0.0,
         spendConsistency: 0.0,
         monthlyTrend: 0.0,
+        budgetCoverage: 0.0,
         grade: 'N/A',
         summary: 'Not enough data yet. Log some expenses to generate a health score!',
       );
@@ -270,51 +298,69 @@ class InsightComputationService {
             overBudgetCategories++;
           }
         } else {
-          // Overall budget
           if (currentTotal > b.amount) {
-            overBudgetCategories++; // We count overall budget as a category for adherence
+            overBudgetCategories++;
           }
         }
       }
       budgetAdherenceScore = 100.0 - ((overBudgetCategories / budgets.length) * 100.0);
     }
 
-    // 2. Logging Consistency
+    // 2. Logging Consistency — based on active weeks (7-day blocks)
     final now = DateTime.now();
-    final endRef = (targetMonth.year == now.year && targetMonth.month == now.month)
-        ? now
-        : DateTime(targetMonth.year, targetMonth.month + 1, 0); // last day of month
-
-    // Look back 30 days from endRef, regardless of month boundary, for consistency.
-    // Wait, the requirement says "computed live from expense dates". 
-    // We only passed currentMonthExpenses. To look back 30 days we might need previous month's expenses.
-    // However, if we just check active days WITHIN the month up to 30 days, that might be simpler.
-    // Let's use currentMonthExpenses only.
-    final activeDays = currentMonthExpenses.map((e) => e.date.day).toSet().length;
-    final daysToConsider = min(30, endRef.day);
-    double loggingConsistencyScore = daysToConsider > 0 ? (activeDays / daysToConsider) * 100.0 : 100.0;
-
-    // 3. Spend Consistency
-    // this month's projected total vs last month's actual - closer scores higher.
-    double spendConsistencyScore = 100.0;
-    if (lastTotal > 0) {
-      final diff = (projectedMonthTotal - lastTotal).abs();
-      spendConsistencyScore = max(0.0, 100.0 - (diff / lastTotal) * 100.0);
+    final isCurrent = targetMonth.year == now.year && targetMonth.month == now.month;
+    final endRef = isCurrent ? now : DateTime(targetMonth.year, targetMonth.month + 1, 0);
+    final totalWeeks = max(1, (endRef.day / 7).ceil());
+    final activeWeeks = currentMonthExpenses
+        .map((e) => (e.date.day - 1) ~/ 7)
+        .where((w) => w < totalWeeks)
+        .toSet()
+        .length;
+    double loggingConsistencyScore = (activeWeeks / totalWeeks) * 100.0;
+    if (currentMonthExpenses.isNotEmpty) {
+      loggingConsistencyScore = max(30.0, loggingConsistencyScore);
     }
 
-    // 4. Monthly Trend
-    // rewards flat/declining spend vs last month.
+    // 3. Spend Consistency — lower spend than last month is always perfect
+    double spendConsistencyScore = 100.0;
+    if (lastTotal > 0 && projectedMonthTotal > lastTotal) {
+      spendConsistencyScore =
+          max(0.0, 100.0 - ((projectedMonthTotal - lastTotal) / lastTotal) * 100.0);
+    }
+
+    // 4. Monthly Trend — 10% tolerance, floor of 20
     double monthlyTrendScore = 100.0;
     if (lastTotal > 0) {
-      final change = (projectedMonthTotal / lastTotal) - 1; 
-      // if change <= 0 (declined or flat), perfect score
-      // if change > 0, reduce score. e.g. 10% increase -> 90 score.
-      if (change > 0) {
-        monthlyTrendScore = max(0.0, 100.0 - (change * 100.0));
+      final change = (projectedMonthTotal / lastTotal) - 1;
+      if (change > 0.10) {
+        monthlyTrendScore = max(20.0, 100.0 - ((change - 0.10) * 100.0));
       }
     }
 
-    final totalScore = ((budgetAdherenceScore + loggingConsistencyScore + spendConsistencyScore + monthlyTrendScore) / 4).round();
+    // 5. Budget Coverage
+    double budgetCoverageScore = 50.0;
+    if (budgets.isNotEmpty) {
+      budgetCoverageScore = 75.0;
+      final hasOverall = budgets.any((b) => b.categoryId == null);
+      final sortedCats = categoryTotalsCurrent.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final topTwo = sortedCats.take(2).map((e) => e.key).toList();
+      final budgetedCats = budgets.where((b) => b.categoryId != null).map((b) => b.categoryId).toSet();
+      if (hasOverall || (topTwo.isNotEmpty && topTwo.every(budgetedCats.contains))) {
+        budgetCoverageScore = 100.0;
+      }
+    }
+
+    // Streak — max consecutive days with at least 1 expense
+    final loggedDays = currentMonthExpenses.map((e) => e.date.day).toSet().toList()..sort();
+    int streak = 0, run = 0, prev = -2;
+    for (final d in loggedDays) {
+      run = (d == prev + 1) ? run + 1 : 1;
+      streak = max(streak, run);
+      prev = d;
+    }
+
+    final totalScore = (((budgetAdherenceScore + loggingConsistencyScore + spendConsistencyScore + monthlyTrendScore + budgetCoverageScore) / 5).round() + (streak >= 5 ? 3 : 0)).clamp(0, 100);
 
     String grade;
     String summary;
@@ -340,6 +386,8 @@ class InsightComputationService {
       loggingConsistency: loggingConsistencyScore.clamp(0, 100),
       spendConsistency: spendConsistencyScore.clamp(0, 100),
       monthlyTrend: monthlyTrendScore.clamp(0, 100),
+      budgetCoverage: budgetCoverageScore.clamp(0, 100),
+      streak: streak,
       grade: grade,
       summary: summary,
     );

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -7,7 +8,7 @@ void main() {
     // Read .env
     final envFile = File('.env');
     if (!envFile.existsSync()) {
-      print('.env file not found');
+      debugPrint('.env file not found');
       return;
     }
     
@@ -20,7 +21,7 @@ void main() {
       if (line.startsWith('SUPABASE_ANON_KEY=')) key = line.split('=')[1].trim();
     }
 
-    print('Initializing SupabaseClient...');
+    debugPrint('Initializing SupabaseClient...');
     final supabase = SupabaseClient(url, key);
 
     // We are NOT logged in right now.
@@ -28,14 +29,14 @@ void main() {
     // RLS policy should deny access or return 0 rows.
     try {
       final data = await supabase.from('expenses').select().limit(5);
-      print('Anonymous fetch returned: ${data.length} rows');
+      debugPrint('Anonymous fetch returned: ${data.length} rows');
       
       // Since it's anonymous, RLS should mean we see 0 rows.
       expect(data.length, 0, reason: 'RLS should prevent anonymous users from seeing data');
-      print('✅ RLS prevents anonymous data access (0 rows returned).');
+      debugPrint('✅ RLS prevents anonymous data access (0 rows returned).');
     } catch (e) {
       // It might throw a PostgrestException if policy completely denies.
-      print('✅ RLS prevented access with error: $e');
+      debugPrint('✅ RLS prevented access with error: $e');
     }
   });
 }

@@ -20,8 +20,28 @@ import '../../../core/services/report_service.dart';
 import '../../../core/services/entitlement_service.dart';
 import '../../../core/widgets/info_tooltip_button.dart';
 import 'widgets/weekly_heatmap.dart';
+import 'widgets/tag_breakdown_section.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 
+class _InsightsShimmer extends StatelessWidget {
+  const _InsightsShimmer();
 
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      children: const [
+        ShimmerBox.card(height: 180),
+        SizedBox(height: AppSpacing.md),
+        ShimmerBox.card(height: 140),
+        SizedBox(height: AppSpacing.md),
+        ShimmerBox.card(height: 120),
+      ],
+    );
+  }
+}
 
 class InsightsScreen extends ConsumerWidget {
   const InsightsScreen({super.key});
@@ -83,6 +103,7 @@ class InsightsScreen extends ConsumerWidget {
                 },
               ),
             ),
+            const SizedBox(height: 8),
             TabBar(
               tabs: const [
                 Tab(text: 'Overview'),
@@ -92,14 +113,17 @@ class InsightsScreen extends ConsumerWidget {
               labelColor: context.appColors.primary,
               unselectedLabelColor: context.appColors.onSurfaceVariant,
               indicatorColor: context.appColors.primary,
+              indicatorWeight: 3,
+              labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              unselectedLabelStyle: const TextStyle(fontSize: 15),
               dividerColor: context.appColors.outlineVariant,
             ),
             Expanded(
               child: allAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(
-                  child: Text('Unable to load insights.',
-                      style: AppTextStyles.bodySm(color: context.appColors.error)),
+                loading: () => const _InsightsShimmer(),
+                error: (e, _) => AppErrorView(
+                  message: 'Unable to load insights.',
+                  onRetry: () => ref.invalidate(allExpensesProvider),
                 ),
                 data: (allExpenses) {
                   final endDate = DateTime(selectedMonth.year, selectedMonth.month + 1, 0, 23, 59, 59);
@@ -115,8 +139,11 @@ class InsightsScreen extends ConsumerWidget {
                   final trendMonths = _buildMonthlyTotals(allExpenses, trendDuration);
 
                   return insightAsync.when(
-                    loading: () => const Center(child: CircularProgressIndicator()),
-                    error: (e, _) => Center(child: Text("Failed to compute insights: $e")),
+                    loading: () => const _InsightsShimmer(),
+                    error: (e, _) => AppErrorView(
+                      message: 'Failed to compute insights.',
+                      onRetry: () => ref.invalidate(insightTipFutureProvider(selectedMonth)),
+                    ),
                     data: (insightData) {
                       return TabBarView(
                         children: [
@@ -189,6 +216,8 @@ class InsightsScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: AppSpacing.md),
                                 _SpendingPatternsGrid(patterns: insightData.spendingPatterns),
+                                const SizedBox(height: AppSpacing.md),
+                                TagBreakdownSection(expenses: periodExpenses),
                               ],
                             ),
                           ),
@@ -220,14 +249,13 @@ class InsightsScreen extends ConsumerWidget {
   }
 }
 
-// Custom future provider to get the insight data and trigger gemini tip
-// =============================================================================
-// Health Score Card
-// =============================================================================
+// ─────────────────────────────────────────────────────────────────────────────
+// Card and pattern widgets → see insights_screen_cards.dart (part of this file)
+// Chart and helper widgets  → see insights_screen_charts.dart (part of this file)
+// ─────────────────────────────────────────────────────────────────────────────
 
 class _HealthScoreCard extends StatelessWidget {
   final InsightData insight;
-  
   const _HealthScoreCard({required this.insight});
 
   @override
@@ -342,6 +370,27 @@ class _HealthScoreCard extends StatelessWidget {
               Expanded(child: _SubScoreBar(label: 'Spend Consistency', score: hb.spendConsistency)),
               const SizedBox(width: AppSpacing.lg),
               Expanded(child: _SubScoreBar(label: 'Monthly Trend', score: hb.monthlyTrend)),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(child: _SubScoreBar(label: 'Budget Coverage', score: hb.budgetCoverage)),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: hb.streak >= 2
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF9800).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text('🔥 ${hb.streak}-day streak',
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ],
           ),
         ],
@@ -734,8 +783,6 @@ class _MonthComparisonCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isUp = comparison.percentageChange >= 0;
-    final currencyCode = ref.watch(currencyProvider);
-    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
     final pctColor = isUp ? context.appColors.error : context.appColors.secondary;
     
     return Container(
@@ -882,6 +929,9 @@ class _ForecastCard extends ConsumerWidget {
                     Text('Projected Total', style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
                     const SizedBox(height: 2),
                     Text(fmt.format(forecast.projectedMonthTotal), style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                    if (forecast.subscriptionCost > 0)
+                      Text('incl. ${fmt.format(forecast.subscriptionCost)} subscriptions',
+                          style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -1301,7 +1351,7 @@ class _HealthScoreTrendChart extends ConsumerWidget {
       child: SizedBox(
         height: 180,
         child: recentAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const ShimmerBox.card(height: 180),
           error: (e, _) => Center(
             child: Text('Failed to load trend',
                 style: AppTextStyles.bodySm(color: context.appColors.error)),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/expenses/models/expense.dart';
 import '../../features/expenses/providers/expense_provider.dart';
@@ -103,6 +104,10 @@ class RecurringProcessorService {
             date: nextDate,
             existingAmount: null,
           );
+
+          if (nextDate == today) {
+            unawaited(NotificationService().showAutoLogged(name: rec.name, amount: rec.amount));
+          }
 
           // Advance nextDate
           nextDate = _advanceDate(nextDate, rec.frequency);

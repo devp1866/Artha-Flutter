@@ -92,39 +92,16 @@ class NotificationService {
       }
     }
 
-    // 2. Reschedule Ledger Reminders
+    // 2. Ledger: single daily summary instead of per-entry reminders
     if (settings.ledgerRemindersEnabled) {
-      final ledgerRows = await client
-          .from('ledger_entries')
-          .select('*, ledger_people(name)')
-          .eq('user_id', userId)
-          .eq('is_settled', false);
-          
-      for (final row in ledgerRows as List) {
-        final rawDate = row['entry_date'];
-        if (rawDate == null) continue; // skip entries with no date
-        final date = DateTime.tryParse(rawDate.toString());
-        if (date == null) continue; // skip unparseable dates
-        final amount = double.parse(row['amount'].toString());
-        final directionStr = row['direction'] as String;
-        final isOwedToMe = directionStr == 'gave';
-        final personId = row['person_id'] as String;
-        final personData = row['ledger_people'];
-        if (personData == null) continue;
-        final personName = personData['name'] as String;
-        final idStr = row['id'] as String;
-
-        await scheduleLedgerReminders(
-          entryId: idStr,
-          entryDate: date,
-          personId: personId,
-          personName: personName,
-          amount: amount,
-          isOwedToMe: isOwedToMe,
-        );
-      }
+      await _scheduleLedgerSummary(client, userId, settings);
+    } else {
+      await _notificationsPlugin.cancel(9994);
     }
-    
+
+    // Snapshot of spending used by the smart notifications below
+    await _loadSnapshot(client, userId);
+
     // 3. New Notification Types
     if (settings.dailyLoggingReminderEnabled) {
       await _scheduleDailyLoggingReminder(settings);
@@ -133,11 +110,11 @@ class NotificationService {
     }
 
     if (settings.midMonthBudgetCheckEnabled) {
-      // In a real app we'd calculate pace here, but for simplicity we'll just schedule it
-      // Let's call the calculation logic if needed, or simply schedule a generic mid-month reminder
       await _scheduleMidMonthBudgetCheck(settings);
+      await _scheduleEndOfMonthEncouragement(settings);
     } else {
       await _notificationsPlugin.cancel(9997);
+      await _notificationsPlugin.cancel(9995);
     }
 
     if (settings.savingsMilestoneEnabled) {
@@ -152,8 +129,13 @@ class NotificationService {
   }
 
   Future<void> _scheduleDailyLoggingReminder(NotificationSettings settings) async {
+    final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
     var targetDate = DateTime(now.year, now.month, now.day, settings.dailyLoggingTime.hour, settings.dailyLoggingTime.minute);
+    // Already logged today → start the daily repeat from tomorrow
+    if (prefs.getString('last_logged_date') == _dateKey(now)) {
+      targetDate = targetDate.add(const Duration(days: 1));
+    }
     
     if (now.isAfter(targetDate)) {
       targetDate = targetDate.add(const Duration(days: 1));
@@ -162,14 +144,14 @@ class NotificationService {
     targetDate = _adjustForQuietHours(targetDate, settings);
     final scheduledDate = tz.TZDateTime.from(targetDate, tz.local);
 
-    final androidDetails = AndroidNotificationDetails(
+    const androidDetails = AndroidNotificationDetails(
       _remindersChannelId,
       'Daily Reminders',
       channelDescription: 'Daily logging reminders',
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
     );
-    final details = NotificationDetails(android: androidDetails, iOS: const DarwinNotificationDetails());
+    const details = NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails());
 
     await _notificationsPlugin.zonedSchedule(
       9996,
@@ -196,19 +178,19 @@ class NotificationService {
     targetDate = _adjustForQuietHours(targetDate, settings);
     final scheduledDate = tz.TZDateTime.from(targetDate, tz.local);
 
-    final androidDetails = AndroidNotificationDetails(
+    const androidDetails = AndroidNotificationDetails(
       _budgetChannelId,
       'Budget Alerts',
       channelDescription: 'Budget tracking alerts',
       importance: Importance.high,
       priority: Priority.high,
     );
-    final details = NotificationDetails(android: androidDetails, iOS: const DarwinNotificationDetails());
+    const details = NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails());
 
     await _notificationsPlugin.zonedSchedule(
       9997,
       'Mid-Month Check-in',
-      'We\'re halfway through the month. Check your budget pace!',
+      _midMonthBody(),
       scheduledDate,
       details,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -230,19 +212,19 @@ class NotificationService {
     targetDate = _adjustForQuietHours(targetDate, settings);
     final scheduledDate = tz.TZDateTime.from(targetDate, tz.local);
 
-    final androidDetails = AndroidNotificationDetails(
+    const androidDetails = AndroidNotificationDetails(
       _digestChannelId,
       'Savings Milestones',
       channelDescription: 'Monthly savings achievements',
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
     );
-    final details = NotificationDetails(android: androidDetails, iOS: const DarwinNotificationDetails());
+    const details = NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails());
 
     await _notificationsPlugin.zonedSchedule(
       9998,
       'Monthly Review',
-      'A new month has started! Let\'s see how much you saved last month.',
+      _monthlyReviewBody(targetDate),
       scheduledDate,
       details,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -376,7 +358,7 @@ class NotificationService {
     required bool isOwedToMe,
   }) async {
     final settings = await _getSettings();
-    if (!settings.ledgerRemindersEnabled) return;
+    if (!settings.ledgerRemindersEnabled || !_perEntryLedgerReminders) return;
 
     // We schedule 4 reminders: 30, 90, 180, 365 days after entryDate
     final offsets = [30, 90, 180, 365];
@@ -516,17 +498,19 @@ class NotificationService {
     final lifecycleState = WidgetsBinding.instance.lifecycleState;
     if (lifecycleState == AppLifecycleState.resumed) {
       final context = rootNavigatorKey.currentContext;
-      if (context != null) {
+      if (context != null && context.mounted) {
         final currentRoute = GoRouter.of(context).routerDelegate.currentConfiguration.last.matchedLocation;
         if (currentRoute == AppRoutes.home || currentRoute == AppRoutes.analytics) {
           // Subtle in-app indicator
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('$title: $body'),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-          return;
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('$title: $body'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+            return;
+          }
         }
       }
     }
@@ -612,6 +596,7 @@ class NotificationService {
     final monthKey = '${date.year}-${date.month.toString().padLeft(2, '0')}';
     
     List<String> alerts = [];
+    final daysLeft = DateTime(date.year, date.month + 1, 0).day - date.day;
     bool shouldHaptic = false;
 
     Future<void> evaluate(double next, double limit, String catId, String catName) async {
@@ -623,13 +608,13 @@ class NotificationService {
         if (!(prefs.getBool(key100) ?? false)) {
           shouldHaptic = true;
           await prefs.setBool(key100, true);
-          alerts.add("100% of $catName budget");
+          alerts.add('🚨 $catName budget exceeded — ₹${(next - limit).toStringAsFixed(0)} over.');
         }
       } else if (next >= limit * 0.8) {
         if (!(prefs.getBool(key80) ?? false)) {
           shouldHaptic = true;
           await prefs.setBool(key80, true);
-          alerts.add("${(next/limit*100).toStringAsFixed(0)}% of $catName budget");
+          alerts.add('⚠️ $catName budget is ${(next / limit * 100).toStringAsFixed(0)}% used. ₹${(limit - next).toStringAsFixed(0)} remaining for $daysLeft days.');
         }
       }
     }
@@ -652,7 +637,7 @@ class NotificationService {
       if (shouldHaptic) {
         HapticFeedback.heavyImpact();
       }
-      final body = "You've used ${alerts.join(' and ')} this month.";
+      final body = alerts.join('\n');
       await showBudgetAlert(
         title: 'Budget Alert',
         body: body,
@@ -745,6 +730,184 @@ class NotificationService {
     } catch (e) {
       debugPrint('Failed to schedule weekly digest: $e');
     }
+  }
+
+  /// Instant notification shown when a recurring expense is auto-logged today.
+  Future<void> showAutoLogged({required String name, required double amount}) async {
+    const androidDetails = AndroidNotificationDetails(
+      _remindersChannelId,
+      'Reminders',
+      channelDescription: 'Reminders for subscriptions and ledger dues',
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+      color: Color(0xFF00C853),
+    );
+    await _notificationsPlugin.show(
+      DateTime.now().microsecondsSinceEpoch & 0x7FFFFFFF,
+      'Expense auto-logged',
+      '₹${amount.toStringAsFixed(0)} $name was auto-logged today',
+      const NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails()),
+      payload: '/history',
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Smart notification helpers
+  // ---------------------------------------------------------------------------
+
+  static const bool _perEntryLedgerReminders = false;
+  static const List<String> _monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  final Map<String, double> _monthTotals = {};
+  double? _overallBudget;
+
+  String _dateKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  String _monthKey(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
+
+  /// Call after the user logs an expense so today's reminder is skipped.
+  Future<void> markLoggedToday() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('last_logged_date', _dateKey(DateTime.now()));
+    final settings = NotificationSettings.fromPrefs(prefs);
+    if (settings.dailyLoggingReminderEnabled) {
+      await _scheduleDailyLoggingReminder(settings);
+    }
+  }
+
+  Future<void> _loadSnapshot(dynamic client, String userId) async {
+    _monthTotals.clear();
+    _overallBudget = null;
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month - 2, 1);
+    final rows = await client
+        .from('expenses')
+        .select('amount, expense_date')
+        .eq('user_id', userId)
+        .gte('expense_date', _dateKey(start));
+    for (final row in rows as List) {
+      final d = DateTime.tryParse(row['expense_date'].toString());
+      if (d == null) continue;
+      final k = _monthKey(d);
+      _monthTotals[k] = (_monthTotals[k] ?? 0) + double.parse(row['amount'].toString());
+    }
+    final b = await client
+        .from('budgets')
+        .select('amount')
+        .eq('user_id', userId)
+        .eq('year', now.year)
+        .eq('month', now.month)
+        .isFilter('category_id', null)
+        .maybeSingle();
+    if (b != null) _overallBudget = double.parse(b['amount'].toString());
+  }
+
+  String _midMonthBody() {
+    final now = DateTime.now();
+    final spent = _monthTotals[_monthKey(now)] ?? 0;
+    final dim = DateTime(now.year, now.month + 1, 0).day;
+    final monthPct = now.day / dim * 100;
+    final budget = _overallBudget;
+    if (budget != null && budget > 0) {
+      final usedPct = spent / budget * 100;
+      final projected = spent / now.day * dim;
+      if (projected <= budget) {
+        return "You've spent ${usedPct.round()}% of your budget in ${monthPct.round()}% of the month. You're on track! ✅";
+      }
+      return "Slow down — at this pace you'll overspend by ₹${(projected - budget).toStringAsFixed(0)}.";
+    }
+    return "You've spent ₹${spent.toStringAsFixed(0)} so far this month. Set a budget to track your pace!";
+  }
+
+  String _monthlyReviewBody(DateTime target) {
+    final prev = DateTime(target.year, target.month - 1, 1);
+    final prev2 = DateTime(target.year, target.month - 2, 1);
+    final p = _monthTotals[_monthKey(prev)] ?? 0;
+    final p2 = _monthTotals[_monthKey(prev2)] ?? 0;
+    final name = _monthNames[prev.month - 1];
+    if (p == 0) return 'A new month has started! Log your expenses to see how you do.';
+    if (p2 == 0) return "$name wrap-up: You spent ₹${p.toStringAsFixed(0)}. Let's make this month count! 💪";
+    final other = _monthNames[prev2.month - 1];
+    final diff = (p - p2).abs().toStringAsFixed(0);
+    if (p <= p2) {
+      return '$name wrap-up: You spent ₹${p.toStringAsFixed(0)} — ₹$diff less than $other. Great job! 📉';
+    }
+    return "$name: ₹${p.toStringAsFixed(0)} spent — ₹$diff more than $other. Let's do better this month!";
+  }
+
+  Future<void> _scheduleEndOfMonthEncouragement(NotificationSettings settings) async {
+    final now = DateTime.now();
+    final dim = DateTime(now.year, now.month + 1, 0).day;
+    var target = DateTime(now.year, now.month, dim - 3, 10, 0);
+    final spent = _monthTotals[_monthKey(now)] ?? 0;
+    final budget = _overallBudget;
+    if (budget == null || budget <= 0 || spent > budget || !target.isAfter(now)) {
+      await _notificationsPlugin.cancel(9995);
+      return;
+    }
+    target = _adjustForQuietHours(target, settings);
+    const androidDetails = AndroidNotificationDetails(
+      _budgetChannelId,
+      'Budget Alerts',
+      channelDescription: 'Budget tracking alerts',
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+    );
+    await _notificationsPlugin.zonedSchedule(
+      9995,
+      "You're on track! 🎉",
+      "3 days left in ${_monthNames[now.month - 1]} and you're still under budget! Keep it up 🎉",
+      tz.TZDateTime.from(target, tz.local),
+      const NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails()),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      payload: '/insights',
+    );
+  }
+
+  Future<void> _scheduleLedgerSummary(dynamic client, String userId, NotificationSettings settings) async {
+    final rows = await client
+        .from('ledger_entries')
+        .select('amount, direction')
+        .eq('user_id', userId)
+        .eq('is_settled', false);
+    int count = 0;
+    double total = 0;
+    for (final row in rows as List) {
+      if (row['direction'] == 'settlement') continue;
+      count++;
+      total += double.parse(row['amount'].toString());
+    }
+    if (count == 0) {
+      await _notificationsPlugin.cancel(9994);
+      return;
+    }
+    final now = DateTime.now();
+    var target = DateTime(now.year, now.month, now.day, 10, 0);
+    if (now.isAfter(target)) target = target.add(const Duration(days: 1));
+    target = _adjustForQuietHours(target, settings);
+    const androidDetails = AndroidNotificationDetails(
+      _remindersChannelId,
+      'Reminders',
+      channelDescription: 'Reminders for subscriptions and ledger dues',
+      importance: Importance.high,
+      priority: Priority.high,
+      color: Color(0xFF00C853),
+    );
+    await _notificationsPlugin.zonedSchedule(
+      9994,
+      'Pending Settlements',
+      'You have $count pending settlement${count == 1 ? '' : 's'} totaling ₹${total.toStringAsFixed(0)}',
+      tz.TZDateTime.from(target, tz.local),
+      const NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails()),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      matchDateTimeComponents: DateTimeComponents.time,
+      payload: AppRoutes.ledger,
+    );
   }
 
   Future<void> scheduleWeeklyDigest({

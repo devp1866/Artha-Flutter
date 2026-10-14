@@ -119,7 +119,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       
       state = state.copyWith(status: AuthStatus.authenticated);
-    } on AuthException catch (e) {
+    } on AuthException catch (_) {
       state = state.copyWith(
         status: AuthStatus.error,
         errorMessage: 'Invalid verification code. Please try again.',

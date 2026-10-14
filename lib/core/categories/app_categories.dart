@@ -85,11 +85,21 @@ abstract final class AppCategories {
   }
 
   /// Builds an ad-hoc category for custom user-defined labels.
-  static AppCategory customFallback(String label) => AppCategory(
-        id: label,
-        name: label.isEmpty ? 'Other' : label,
-        icon: Icons.category_rounded,
-        color: const Color(0xFF918FA1),
-        bgColor: const Color(0xFF1F1F28),
-      );
+  static AppCategory customFallback(String label) {
+    // Detect raw UUIDs — don't show them as category names
+    final uuidRegex = RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+      caseSensitive: false,
+    );
+    final displayName = uuidRegex.hasMatch(label.trim())
+        ? 'Custom' // Still loading from DB
+        : (label.isEmpty ? 'Other' : label);
+    return AppCategory(
+      id: label,
+      name: displayName,
+      icon: Icons.category_rounded,
+      color: const Color(0xFF918FA1),
+      bgColor: const Color(0xFF1F1F28),
+    );
+  }
 }

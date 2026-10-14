@@ -9,6 +9,10 @@ import '../../../core/providers/currency_provider.dart';
 import '../../../core/widgets/month_year_picker.dart';
 import '../../categories/providers/category_provider.dart';
 import '../providers/budget_provider.dart';
+import '../../subscriptions/providers/subscription_provider.dart';
+import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 
 class BudgetsScreen extends ConsumerWidget {
   const BudgetsScreen({super.key});
@@ -20,6 +24,9 @@ class BudgetsScreen extends ConsumerWidget {
     final monthLabel = DateFormat('MMMM yyyy').format(month);
     final budgetsAsync = ref.watch(monthlyBudgetsProvider);
     final currencyCode = ref.watch(currencyProvider);
+    final subsTotal = (ref.watch(subscriptionsProvider).valueOrNull ?? [])
+        .where((s) => s.isActive)
+        .fold<double>(0, (sum, s) => sum + s.monthlyCost);
 
     return Scaffold(
       appBar: AppBar(
@@ -80,28 +87,62 @@ class BudgetsScreen extends ConsumerWidget {
       body: budgetsAsync.when(
         data: (budgets) {
           if (budgets.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.account_balance_wallet_outlined, size: 64, color: colors.onSurfaceVariant.withValues(alpha: 0.5)),
-                  const SizedBox(height: AppSpacing.md),
-                  Text('No budgets set for this month', style: AppTextStyles.bodyLg(color: colors.onSurfaceVariant)),
-                  const SizedBox(height: AppSpacing.lg),
-                  ElevatedButton(
-                    onPressed: () => context.push(AppRoutes.addBudget),
-                    child: const Text('Create Budget'),
-                  ),
-                ],
-              ),
+            return EmptyStateWidget(
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'No budgets set',
+              subtitle: 'Create one to track your spending.',
+              ctaLabel: 'Create Budget',
+              onCta: () => context.push(AppRoutes.addBudget),
             );
           }
 
           return ListView.separated(
             padding: const EdgeInsets.all(AppSpacing.md),
-            itemCount: budgets.length,
+            itemCount: budgets.length + (subsTotal > 0 ? 1 : 0),
             separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
             itemBuilder: (context, i) {
+              if (i == budgets.length) {
+                final overall = budgets.where((b) => b.categoryId == null).firstOrNull;
+                final pct = overall != null && overall.amount > 0 ? subsTotal / overall.amount : null;
+                return Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: AppRadius.mdAll,
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: 0.12),
+                          borderRadius: AppRadius.smAll,
+                        ),
+                        child: Icon(Icons.subscriptions_rounded, color: colors.primary),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Subscriptions', style: AppTextStyles.titleMd(color: colors.onSurface)),
+                            const SizedBox(height: 2),
+                            Text(
+                              pct != null
+                                  ? '${(pct * 100).toStringAsFixed(0)}% of your overall budget'
+                                  : 'Monthly recurring cost',
+                              style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(formatCurrency(subsTotal, currencyCode), style: AppTextStyles.titleMd(color: colors.primary)),
+                    ],
+                  ),
+                );
+              }
               final budget = budgets[i];
               final cat = budget.categoryId != null 
                   ? ref.watch(categoryProvider.notifier).byId(budget.categoryId!)
@@ -185,9 +226,17 @@ class BudgetsScreen extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(catName, style: AppTextStyles.titleMd(color: colors.onSurface)),
+                              Row(
+                                children: [
+                                  Flexible(child: Text(catName, style: AppTextStyles.titleMd(color: colors.onSurface))),
+                                  if (budget.categoryId == null && subsTotal > 0) ...[
+                                    const SizedBox(width: 6),
+                                    Text('📱 Auto', style: AppTextStyles.bodySm(color: colors.onSurfaceVariant)),
+                                  ],
+                                ],
+                              ),
                               const SizedBox(height: 2),
-                              Text('${DateFormat('MMMM yyyy').format(DateTime(budget.year, budget.month))}', style: AppTextStyles.bodySm(color: colors.onSurfaceVariant)),
+                              Text(DateFormat('MMMM yyyy').format(DateTime(budget.year, budget.month)), style: AppTextStyles.bodySm(color: colors.onSurfaceVariant)),
                             ],
                           ),
                         ),
@@ -203,8 +252,11 @@ class BudgetsScreen extends ConsumerWidget {
             },
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        loading: () => const ListShimmer(),
+        error: (e, _) => AppErrorView(
+          message: 'Unable to load budgets.',
+          onRetry: () => ref.invalidate(monthlyBudgetsProvider),
+        ),
       ),
     );
   }

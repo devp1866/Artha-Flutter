@@ -6,56 +6,128 @@ import 'package:intl/intl.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/theme_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/month_year_picker.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
+import '../../../core/providers/privacy_provider.dart';
+import 'package:flutter/services.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = ref.watch(currentMonthProvider);
-    final monthLabel = DateFormat('MMMM yyyy').format(month);
     final expensesAsync = ref.watch(monthlyExpensesProvider);
 
     return Scaffold(
       appBar: AppBar(
-        centerTitle: true,
-        title: Row(
+        centerTitle: false,
+        title: Text(
+          'Artha',
+          style: AppTextStyles.titleMd(color: context.appColors.primary)
+              .copyWith(fontWeight: FontWeight.w800, letterSpacing: 0.5),
+        ),
+        actions: [
+          IconButton(
+            icon: Icon(
+              ref.watch(privacyModeProvider)
+                  ? Icons.visibility_off_rounded
+                  : Icons.visibility_rounded,
+              color: ref.watch(privacyModeProvider)
+                  ? context.appColors.primary
+                  : context.appColors.onSurfaceVariant,
+            ),
+            tooltip: ref.watch(privacyModeProvider)
+                ? 'Show balances'
+                : 'Hide balances (Privacy Mode)',
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              ref.read(privacyModeProvider.notifier).toggle();
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.notifications_none_rounded),
+            tooltip: 'Notifications',
+            onPressed: () => context.push(AppRoutes.notificationSettings),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: Column(
+        children: [
+          const _MonthPill(),
+          Expanded(
+            child: expensesAsync.when(
+              loading: () => const HomeShimmer(),
+              error: (e, _) => AppErrorView(
+                message: 'Unable to load expenses.',
+                onRetry: () => ref.invalidate(monthlyExpensesProvider),
+              ),
+              data: (expenses) => expenses.isEmpty
+                  ? _EmptyState(onAdd: () => context.push(AppRoutes.addExpense))
+                  : _HomeContent(expenses: expenses, onAdd: () => context.push(AppRoutes.addExpense)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Month pill  ←  October 2026  →
+// =============================================================================
+
+class _MonthPill extends ConsumerWidget {
+  const _MonthPill();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final month = ref.watch(currentMonthProvider);
+    final label = DateFormat('MMMM yyyy').format(month);
+    final canGoNext = DateTime(month.year, month.month + 1).isBefore(DateTime.now());
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Container(
+        decoration: BoxDecoration(
+          color: context.appColors.surfaceContainerHigh,
+          borderRadius: AppRadius.pill,
+          border: Border.all(color: context.appColors.cardBorder),
+        ),
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
               icon: const Icon(Icons.chevron_left_rounded),
               tooltip: 'Previous month',
+              visualDensity: VisualDensity.compact,
               onPressed: () {
                 ref.read(currentMonthProvider.notifier).state =
                     DateTime(month.year, month.month - 1);
               },
             ),
-            Flexible(
-              child: GestureDetector(
-                onTap: () async {
-                  final newDate = await showMonthYearPicker(context, month);
-                  if (newDate != null) {
-                    ref.read(currentMonthProvider.notifier).state = newDate;
-                  }
-                },
+            InkWell(
+              borderRadius: AppRadius.pill,
+              onTap: () async {
+                final newDate = await showMonthYearPicker(context, month);
+                if (newDate != null) {
+                  ref.read(currentMonthProvider.notifier).state = newDate;
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 8),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Flexible(
-                      child: Text(
-                        monthLabel,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                    Text(label, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                     const SizedBox(width: 4),
-                    const Icon(Icons.expand_more_rounded, size: 20),
+                    const Icon(Icons.expand_more_rounded, size: 18),
                   ],
                 ),
               ),
@@ -63,22 +135,14 @@ class HomeScreen extends ConsumerWidget {
             IconButton(
               icon: const Icon(Icons.chevron_right_rounded),
               tooltip: 'Next month',
-              onPressed: () {
-                final next = DateTime(month.year, month.month + 1);
-                if (next.isBefore(DateTime.now())) {
-                  ref.read(currentMonthProvider.notifier).state = next;
-                }
-              },
+              visualDensity: VisualDensity.compact,
+              onPressed: canGoNext
+                  ? () => ref.read(currentMonthProvider.notifier).state =
+                      DateTime(month.year, month.month + 1)
+                  : null,
             ),
           ],
         ),
-      ),
-      body: expensesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => const _ErrorView(message: 'Unable to load expenses. Pull down to retry.'),
-        data: (expenses) => expenses.isEmpty
-            ? _EmptyState(onAdd: () => context.push(AppRoutes.addExpense))
-            : _HomeContent(expenses: expenses, onAdd: () => context.push(AppRoutes.addExpense)),
       ),
     );
   }
@@ -138,7 +202,7 @@ class _HomeContent extends ConsumerWidget {
                       final overallBudget = budgets.where((b) => b.categoryId == null).fold(0.0, (s, b) => s + b.amount);
                       return _RotatingStatCard(total: total, expenses: expenses, budget: overallBudget, currencyCode: currencyCode);
                     },
-                    loading: () => const Center(child: CircularProgressIndicator()),
+                    loading: () => const ShimmerBox.card(height: 110),
                     error: (_, __) => _RotatingStatCard(total: total, expenses: expenses, budget: 0, currencyCode: currencyCode),
                   );
                 },
@@ -148,21 +212,27 @@ class _HomeContent extends ConsumerWidget {
 
           // ── Category chips ─────────────────────────────────────────────
           SliverToBoxAdapter(
-            child: SizedBox(
-              height: 148,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                itemCount: topCategories.length,
-                separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
-                itemBuilder: (context, i) {
-                  final entry = topCategories[i];
-                  return _CategoryChip(
-                    categoryId: entry.key,
-                    amount: entry.value,
-                  );
-                },
-              ),
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+              child: topCategories.length <= 1
+                  ? const SizedBox(width: double.infinity)
+                  : SizedBox(
+                      height: 148,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                        itemCount: topCategories.length > 10 ? 10 : topCategories.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
+                        itemBuilder: (context, i) {
+                          final entry = topCategories[i];
+                          return _CategoryChip(
+                            categoryId: entry.key,
+                            amount: entry.value,
+                          );
+                        },
+                      ),
+                    ),
             ),
           ),
 
@@ -211,33 +281,31 @@ class _HomeContent extends ConsumerWidget {
                       color: context.appColors.error,
                       child: Icon(Icons.delete_outline, color: context.appColors.onError),
                     ),
-                    onDismissed: (_) async {
-                      try {
-                        await ref.read(expenseRepositoryProvider).delete(expense.id);
-                        ref.invalidate(monthlyExpensesProvider);
-                        ref.invalidate(homeBudgetsProvider);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: const Text('Expense deleted'),
-                              action: SnackBarAction(
-                                label: 'UNDO',
-                                onPressed: () async {
-                                  await ref.read(expenseRepositoryProvider).insert(expense);
-                                  ref.invalidate(monthlyExpensesProvider);
-                                  ref.invalidate(homeBudgetsProvider);
-                                },
-                              ),
+                    confirmDismiss: (_) async {
+                      bool undone = false;
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).clearSnackBars();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text('Expense deleted'),
+                            action: SnackBarAction(
+                              label: 'UNDO',
+                              onPressed: () { undone = true; },
                             ),
-                          );
-                        }
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Failed to delete: $e')),
-                          );
-                        }
+                          ),
+                        ).closed.then((_) async {
+                          if (!undone) {
+                            try {
+                              await ref.read(expenseRepositoryProvider).delete(expense.id);
+                              ref.invalidate(monthlyExpensesProvider);
+                              ref.invalidate(homeBudgetsProvider);
+                            } catch (e) {
+                              ref.invalidate(monthlyExpensesProvider);
+                            }
+                          }
+                        });
                       }
+                      return true;
                     },
                     child: _TransactionTile(
                       expense: expense,
@@ -261,7 +329,7 @@ class _HomeContent extends ConsumerWidget {
 // Hero card — total spent + budget bar
 // =============================================================================
 
-class _RotatingStatCard extends StatefulWidget {
+class _RotatingStatCard extends ConsumerStatefulWidget {
   final double total;
   final List<Expense> expenses;
   final double budget;
@@ -269,10 +337,10 @@ class _RotatingStatCard extends StatefulWidget {
   const _RotatingStatCard({required this.total, required this.expenses, required this.budget, required this.currencyCode});
 
   @override
-  State<_RotatingStatCard> createState() => _RotatingStatCardState();
+  ConsumerState<_RotatingStatCard> createState() => _RotatingStatCardState();
 }
 
-class _RotatingStatCardState extends State<_RotatingStatCard> {
+class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
   final PageController _pageController = PageController();
   Timer? _timer;
   int _currentPage = 0;
@@ -315,6 +383,8 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     
+    final isMasked = ref.watch(privacyModeProvider);
+
     // Page 1: Total spent
     final totalSpentWidget = Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -325,7 +395,7 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          formatCurrency(widget.total, widget.currencyCode),
+          formatCurrency(widget.total, widget.currencyCode, isMasked: isMasked),
           style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
         ),
       ],
@@ -419,7 +489,7 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(formatCurrency(0, widget.currencyCode), style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+              Text(formatCurrency(0, widget.currencyCode, isMasked: isMasked), style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
               if (widget.total > widget.budget)
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -427,14 +497,14 @@ class _RotatingStatCardState extends State<_RotatingStatCard> {
                     Icon(Icons.warning_amber_rounded, size: 14, color: context.appColors.error),
                     const SizedBox(width: 4),
                     Text(
-                      'Over Budget by ${formatCurrency(widget.total - widget.budget, widget.currencyCode)}',
+                      'Over Budget by ${formatCurrency(widget.total - widget.budget, widget.currencyCode, isMasked: isMasked)}',
                       style: AppTextStyles.labelCaps(color: context.appColors.error),
                     ),
                   ],
                 )
               else
                 Text(
-                  'Budget: ${formatCurrency(widget.budget, widget.currencyCode)}',
+                  'Budget: ${formatCurrency(widget.budget, widget.currencyCode, isMasked: isMasked)}',
                   style: AppTextStyles.labelCaps(color: context.appColors.outline),
                 ),
             ],
@@ -466,6 +536,8 @@ class _CategoryChip extends ConsumerWidget {
     ref.watch(categoryProvider); // trigger rebuild on category update
     final cat = ref.watch(categoryProvider.notifier).byId(categoryId);
     final currencyCode = ref.watch(currencyProvider);
+
+    final isMasked = ref.watch(privacyModeProvider);
 
     return Container(
       width: 140,
@@ -499,7 +571,7 @@ class _CategoryChip extends ConsumerWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              formatCurrency(amount, currencyCode),
+              formatCurrency(amount, currencyCode, isMasked: isMasked),
               style: AppTextStyles.titleMd(color: context.appColors.onSurface),
             ),
           ),
@@ -587,7 +659,7 @@ class _TransactionTile extends ConsumerWidget {
               ),
             ),
             Text(
-              formatCurrency(expense.amount, currencyCode),
+              formatCurrency(expense.amount, currencyCode, isMasked: ref.watch(privacyModeProvider)),
               style: AppTextStyles.titleMd(color: context.appColors.onSurface),
             ),
           ],
@@ -650,37 +722,3 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-// =============================================================================
-// Error view
-// =============================================================================
-
-class _ErrorView extends StatelessWidget {
-  final String message;
-  const _ErrorView({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.stackGap),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline_rounded, color: context.appColors.error, size: 40),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Something went wrong',
-              style: AppTextStyles.titleMd(color: context.appColors.onSurface),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              message,
-              style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

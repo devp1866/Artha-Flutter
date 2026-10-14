@@ -75,7 +75,7 @@ class GeminiService {
     bool forceRefresh = false,
   }) async {
     final cacheKey = 'gemini_tip_${userId}_${month.year}_${month.month}';
-    final lastFetchKey = 'gemini_last_fetch_${userId}';
+    final lastFetchKey = 'gemini_last_fetch_$userId';
 
     final now = DateTime.now();
     final isFirstHalf = now.hour < 12;

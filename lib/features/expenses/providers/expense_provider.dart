@@ -1,7 +1,15 @@
+import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/expense.dart';
+
+/// Thrown when the device has no internet connection.
+class OfflineException implements Exception {
+  const OfflineException();
+  @override
+  String toString() => 'No internet connection. Please check your network and try again.';
+}
 
 // =============================================================================
 // Repository
@@ -38,6 +46,24 @@ class ExpenseRepository {
         .from('expenses')
         .select('*, tags(*)')
         .eq('user_id', userId)
+        .order('expense_date', ascending: false);
+
+    return (rows as List).map((r) => Expense.fromMap(r)).toList();
+  }
+
+  /// Fetch expenses for [userId] within a date range (inclusive).
+  /// Use instead of [fetchAll] when you only need a limited time window.
+  Future<List<Expense>> fetchForRange({
+    required String userId,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final rows = await _client
+        .from('expenses')
+        .select('*, tags(*)')
+        .eq('user_id', userId)
+        .gte('expense_date', _fmt(from))
+        .lte('expense_date', _fmt(to))
         .order('expense_date', ascending: false);
 
     return (rows as List).map((r) => Expense.fromMap(r)).toList();
@@ -106,26 +132,28 @@ class ExpenseRepository {
 
   /// Insert a new expense. Returns the created row.
   Future<Expense> insert(Expense expense) async {
-    final row = await _client
-        .from('expenses')
-        .insert(expense.toInsertMap())
-        .select('*, tags(*)')
-        .single();
+    try {
+      final row = await _client
+          .from('expenses')
+          .insert(expense.toInsertMap())
+          .select('*, tags(*)')
+          .single();
 
-    final createdExpense = Expense.fromMap(row);
+      final createdExpense = Expense.fromMap(row);
 
-    if (expense.tags.isNotEmpty) {
-      final tagInserts = expense.tags.map((t) => {
-        'expense_id': createdExpense.id,
-        'tag_id': t.id,
-      }).toList();
-      await _client.from('expense_tags').insert(tagInserts);
-      
-      // Return with tags since they were just inserted
-      return createdExpense.copyWith(tags: expense.tags);
+      if (expense.tags.isNotEmpty) {
+        final tagInserts = expense.tags.map((t) => {
+          'expense_id': createdExpense.id,
+          'tag_id': t.id,
+        }).toList();
+        await _client.from('expense_tags').insert(tagInserts);
+        return createdExpense.copyWith(tags: expense.tags);
+      }
+
+      return createdExpense;
+    } on SocketException {
+      throw const OfflineException();
     }
-
-    return createdExpense;
   }
 
   /// Bulk insert a list of expenses efficiently in batches
@@ -196,13 +224,17 @@ class ExpenseRepository {
 
   /// Delete an expense by id.
   Future<void> delete(String id) async {
-    final oldRow = await _client.from('expenses').select('tags(id)').eq('id', id).maybeSingle();
-    final oldTagIds = (oldRow?['tags'] as List?)?.map((t) => t['id'] as String).toList() ?? [];
+    try {
+      final oldRow = await _client.from('expenses').select('tags(id)').eq('id', id).maybeSingle();
+      final oldTagIds = (oldRow?['tags'] as List?)?.map((t) => t['id'] as String).toList() ?? [];
 
-    await _client.from('expenses').delete().eq('id', id);
+      await _client.from('expenses').delete().eq('id', id);
 
-    if (oldTagIds.isNotEmpty) {
-      await _cleanupOrphanedTags(oldTagIds);
+      if (oldTagIds.isNotEmpty) {
+        await _cleanupOrphanedTags(oldTagIds);
+      }
+    } on SocketException {
+      throw const OfflineException();
     }
   }
 

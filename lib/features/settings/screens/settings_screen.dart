@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/router/app_router.dart';
@@ -19,12 +20,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/providers/currency_provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import 'package:shared_preferences/shared_preferences.dart';
-
-final userNameProvider = FutureProvider.autoDispose<String?>((ref) async {
-  final prefs = await SharedPreferences.getInstance();
-  return prefs.getString('user_name');
-});
+import '../../../core/providers/user_provider.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -139,9 +135,20 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.attach_money_rounded, color: context.appColors.primary),
+                  leading: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: context.appColors.primary.withValues(alpha: 0.12),
+                    child: Text(
+                      NumberFormat.simpleCurrency(name: ref.watch(currencyProvider)).currencySymbol,
+                      style: AppTextStyles.bodyLg(color: context.appColors.primary),
+                    ),
+                  ),
                   title: Text('Currency', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: Text(ref.watch(currencyProvider), style: AppTextStyles.bodyLg(color: context.appColors.onSurfaceVariant)),
+                  subtitle: Text(
+                    'Currently: ${ref.watch(currencyProvider)} (${NumberFormat.simpleCurrency(name: ref.watch(currencyProvider)).currencySymbol})',
+                    style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
                   onTap: () {
                     showModalBottomSheet(
                       context: context,

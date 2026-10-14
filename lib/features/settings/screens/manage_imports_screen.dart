@@ -10,6 +10,7 @@ import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../models/import_job.dart';
 import '../providers/import_job_provider.dart';
+import '../../../core/widgets/shimmer_box.dart';
 
 class ManageImportsScreen extends ConsumerStatefulWidget {
   const ManageImportsScreen({super.key});
@@ -175,8 +176,14 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
                 Text('Past Imports', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
                 const SizedBox(height: AppSpacing.sm),
                 jobsAsync.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Text('Error loading imports: $e', style: TextStyle(color: context.appColors.error)),
+                  loading: () => const Column(
+                    children: [
+                      ShimmerBox.card(height: 56),
+                      SizedBox(height: AppSpacing.sm),
+                      ShimmerBox.card(height: 56),
+                    ],
+                  ),
+                  error: (e, _) => Text('Unable to load imports.', style: TextStyle(color: context.appColors.error)),
                   data: (jobs) {
                     if (jobs.isEmpty) {
                       return Text('No previous imports found.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant));

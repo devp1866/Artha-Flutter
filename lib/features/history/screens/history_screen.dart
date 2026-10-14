@@ -9,12 +9,13 @@ import '../../../core/theme/app_theme.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
-import '../../expenses/screens/add_expense_screen.dart';
 import '../../tags/providers/tag_provider.dart';
 import '../providers/history_paginated_provider.dart';
 import '../../../core/services/csv_export_service.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -381,13 +382,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Widget _buildResults(HistoryPaginatedState state) {
     // Initial load
     if (state.isLoadingMore && state.expenses.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const ListShimmer(count: 6, itemHeight: 64);
     }
 
     if (state.error != null && state.expenses.isEmpty) {
-      return Center(
-        child: Text(state.error!,
-            style: AppTextStyles.bodySm(color: context.appColors.error)),
+      return AppErrorView(
+        message: 'Unable to load history.',
+        onRetry: () => ref.read(historyPaginatedProvider.notifier).resetAndFetch(),
       );
     }
 
@@ -598,7 +599,8 @@ class _MonthHeader extends ConsumerWidget {
         ),
       ),
       child: Material(
-        color: colors.surfaceContainerLow,
+        color: isExpanded ? colors.surfaceContainerHigh : colors.surfaceContainerLow,
+        animationDuration: const Duration(milliseconds: 250),
         borderRadius: BorderRadius.only(
           topLeft: AppRadius.lg,
           topRight: AppRadius.lg,
@@ -625,10 +627,17 @@ class _MonthHeader extends ConsumerWidget {
                       group.label,
                       style: AppTextStyles.titleMd(color: colors.onSurface),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${group.expenses.length} transaction${group.expenses.length == 1 ? '' : 's'}',
-                      style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest.withValues(alpha: 0.6),
+                        borderRadius: AppRadius.pill,
+                      ),
+                      child: Text(
+                        '${group.expenses.length} transaction${group.expenses.length == 1 ? '' : 's'}',
+                        style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                      ),
                     ),
                   ],
                 ),

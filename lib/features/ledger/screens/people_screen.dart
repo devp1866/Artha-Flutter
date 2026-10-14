@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 import '../models/ledger_person.dart';
 import '../providers/ledger_provider.dart';
 
@@ -240,16 +242,17 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
         ],
       ),
       body: peopleAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-            child: Text('Error loading people',
-                style: AppTextStyles.bodyLg(color: colors.onSurface))),
+        loading: () => const ListShimmer(),
+        error: (e, _) => AppErrorView(
+          message: 'Unable to load your ledger.',
+          onRetry: () => ref.invalidate(ledgerPeopleProvider),
+        ),
         data: (allPeople) {
           if (allPeople.isEmpty) {
             return const EmptyStateWidget(
               icon: Icons.people_outline_rounded,
-              title: 'No Ledger Entries',
-              subtitle: 'Add a person to keep track of shared expenses.',
+              title: 'No people added',
+              subtitle: 'Start tracking who owes you.',
             );
           }
 

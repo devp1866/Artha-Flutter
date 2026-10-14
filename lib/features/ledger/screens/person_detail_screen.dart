@@ -10,6 +10,8 @@ import '../models/ledger_entry.dart';
 import '../providers/ledger_provider.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 
 class PersonDetailScreen extends ConsumerStatefulWidget {
   final String personId;
@@ -31,6 +33,8 @@ class PersonDetailScreen extends ConsumerStatefulWidget {
 class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   bool _isSettlingAll = false;
   bool _isProcessing = false;
+  String _entryFilter = 'All';
+
   void _showPersonOptions(BuildContext context, WidgetRef ref, double netBalance) {
     showModalBottomSheet(
       context: context,
@@ -181,13 +185,27 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 
       // ── Body ────────────────────────────────────────────────────────────────
       body: entriesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) =>
-            Center(child: Text('Error: $e', style: AppTextStyles.bodyLg())),
+        loading: () => const ListShimmer(),
+        error: (e, _) => AppErrorView(
+          message: 'Unable to load entries.',
+          onRetry: () => ref.invalidate(ledgerEntriesProvider(widget.personId)),
+        ),
         data: (allEntries) {
           // Sort all entries newest-first for display
-          final sorted = [...allEntries]
+          final sortedAll = [...allEntries]
             ..sort((a, b) => b.date.compareTo(a.date));
+          final sorted = sortedAll.where((e) {
+            switch (_entryFilter) {
+              case 'Gave':
+                return e.direction == LedgerDirection.owedToMe;
+              case 'Received':
+                return e.direction == LedgerDirection.iOwe;
+              case 'Unsettled':
+                return !e.isSettled;
+              default:
+                return true;
+            }
+          }).toList();
 
           final activeEntries =
               allEntries.where((e) => !e.isSettled).toList();
@@ -334,6 +352,24 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                             ],
                           ),
                           const SizedBox(height: AppSpacing.sm),
+                          SizedBox(
+                            height: 40,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              children: [
+                                for (final f in const ['All', 'Gave', 'Received', 'Unsettled'])
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                                    child: FilterChip(
+                                      label: Text(f),
+                                      selected: _entryFilter == f,
+                                      onSelected: (_) => setState(() => _entryFilter = f),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
 
                           if (sorted.isEmpty)
                             _EmptyHistory()
@@ -452,7 +488,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           Expanded(
                             child: FilledButton(
                               onPressed: hasUnsettled && !_isSettlingAll
-                                  ? () => _showSettleSheet(context, activeEntries, net)
+                                  ? () => _showSettleSheet(activeEntries, net)
                                   : null,
                               style: FilledButton.styleFrom(
                                 backgroundColor: hasUnsettled
@@ -571,7 +607,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   }
 
   Future<void> _showSettleSheet(
-      BuildContext context, List<LedgerEntry> active, double net) async {
+      List<LedgerEntry> active, double net) async {
     final colors = context.appColors;
     final absNet = net.abs();
     final ctrl = TextEditingController(text: absNet.toStringAsFixed(2));
@@ -642,6 +678,18 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
             await NotificationService().cancelLedgerReminders(entry.id);
           }
           await repo.settleAllForPerson(widget.personId);
+          // Audit trail: a settled entry in the opposite direction for the total net amount
+          await repo.insertEntry(LedgerEntry(
+            id: '',
+            userId: ref.read(supabaseClientProvider).auth.currentUser!.id,
+            personId: widget.personId,
+            amount: absNet,
+            direction: net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe,
+            date: DateTime.now(),
+            note: 'Marked all settled',
+            isSettled: true,
+            createdAt: DateTime.now(),
+          ));
         } else {
           // Partial settlement -> create offsetting entry
           final direction = net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe;

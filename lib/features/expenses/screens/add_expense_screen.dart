@@ -15,8 +15,7 @@ import '../../expenses/providers/expense_provider.dart';
 import '../../tags/models/tag.dart';
 import '../../tags/providers/tag_provider.dart';
 import '../../categories/providers/category_provider.dart';
-import '../../analytics/providers/budget_provider.dart';
-import '../../../core/theme/theme_provider.dart';
+import '../../insights/providers/insight_provider.dart';
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
   /// If non-null, we're editing an existing expense.
@@ -66,7 +65,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     if (widget.existing != null) return; // Don't auto-suggest if editing
     
     final text = _noteCtrl.text.trim().toLowerCase();
-    if (text.length < 3) {
+    if (text.length < 5) {
       if (_isAutoSuggested) setState(() => _isAutoSuggested = false);
       return;
     }
@@ -83,10 +82,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
     final Map<String, int> categoryCounts = {};
     int matchCount = 0;
+    final currentWords = currentNote.split(RegExp(r'\W+')).where((w) => w.length >= 3).toSet();
+    if (currentWords.isEmpty) return;
 
     for (final e in allExpenses) {
       final note = e.note?.toLowerCase() ?? '';
-      if (note.isNotEmpty && (note.contains(currentNote) || currentNote.contains(note))) {
+      final noteWords = note.split(RegExp(r'\W+')).where((w) => w.length >= 3).toSet();
+      if (note.isNotEmpty && noteWords.intersection(currentWords).isNotEmpty) {
         categoryCounts[e.categoryId] = (categoryCounts[e.categoryId] ?? 0) + 1;
         matchCount++;
       }
@@ -167,11 +169,28 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       final amount = double.parse(_amountCtrl.text.trim().replaceAll(',', ''));
       final repo = ref.read(expenseRepositoryProvider);
 
-      // Resolve category: use custom label when "other" + custom text is set
+      // Resolve category: if "Other" with custom text, upsert a real DB category first
       final customLabel = _customCategoryCtrl.text.trim();
-      final effectiveCategoryId = (_selectedCategoryId == 'other' && customLabel.isNotEmpty)
-          ? customLabel
-          : _selectedCategoryId;
+      String effectiveCategoryId;
+      if (_selectedCategoryId == 'other' && customLabel.isNotEmpty) {
+        // Create/find the custom category in the DB and use its real UUID
+        final catNotifier = ref.read(categoryProvider.notifier);
+        try {
+          await catNotifier.createCustomCategory(
+            customLabel,
+            Icons.category_rounded,
+            const Color(0xFF918FA1),
+          );
+        } catch (_) {
+          // Already exists — that's fine, we just need the ID
+        }
+        // Find the newly created/existing category UUID
+        final categories = ref.read(categoryProvider);
+        final found = categories.where((c) => c.name.toLowerCase() == customLabel.toLowerCase()).firstOrNull;
+        effectiveCategoryId = found?.id ?? customLabel; // fallback to label only if not found
+      } else {
+        effectiveCategoryId = _selectedCategoryId;
+      }
 
       if (widget.existing != null) {
         await repo.update(
@@ -203,6 +222,14 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       ref.invalidate(monthlyExpensesProvider);
       // ignore: unused_result
       ref.invalidate(allExpensesProvider);
+      // Invalidate insight cache so insights reflect new data on next open
+      final now = DateTime.now();
+      ref.invalidate(insightTipFutureProvider(DateTime(now.year, now.month)));
+
+      // Mark today as logged so the daily reminder is skipped
+      if (widget.existing == null) {
+        unawaited(NotificationService().markLoggedToday());
+      }
 
       // Update home screen widget with new month total
       if (mounted) {
@@ -251,7 +278,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         NotificationService().requestPermissionIfNeeded();
       }
     } catch (e) {
-      if (mounted) _showSnack('Error: ${e.toString()}', isError: true);
+      if (mounted) _showSnack(e.toString(), isError: true);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -611,6 +638,14 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (allTags.isEmpty && widget.selectedTags.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Text(
+                        'No tags yet. Add tags to categorize your expenses further.',
+                        style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+                      ),
+                    ),
                   if (unselectedTags.isNotEmpty) ...[
                     Text('Long-press a tag to delete it permanently', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant.withValues(alpha: 0.6))),
                     const SizedBox(height: AppSpacing.xs),

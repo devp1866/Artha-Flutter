@@ -9,6 +9,9 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../models/recurring_expense.dart';
 import '../providers/recurring_expense_provider.dart';
+import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 
 class RecurringExpensesScreen extends ConsumerWidget {
   const RecurringExpensesScreen({super.key});
@@ -29,19 +32,19 @@ class RecurringExpensesScreen extends ConsumerWidget {
         child: Icon(Icons.add_rounded, color: context.appColors.onPrimaryContainer),
       ),
       body: expensesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e', style: AppTextStyles.bodySm(color: context.appColors.error))),
+        loading: () => const ListShimmer(),
+        error: (e, _) => AppErrorView(
+          message: 'Unable to load recurring expenses.',
+          onRetry: () => ref.invalidate(recurringExpensesProvider),
+        ),
         data: (expenses) {
           if (expenses.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.repeat_rounded, size: 64, color: context.appColors.onSurfaceVariant.withValues(alpha: 0.5)),
-                  const SizedBox(height: AppSpacing.md),
-                  Text('No recurring expenses', style: AppTextStyles.titleMd(color: context.appColors.onSurfaceVariant)),
-                ],
-              ),
+            return EmptyStateWidget(
+              icon: Icons.repeat_rounded,
+              title: 'No recurring expenses',
+              subtitle: 'Add rent, bills or EMIs to auto-log them.',
+              ctaLabel: 'Add Recurring',
+              onCta: () => context.push(AppRoutes.addRecurringExpense),
             );
           }
 

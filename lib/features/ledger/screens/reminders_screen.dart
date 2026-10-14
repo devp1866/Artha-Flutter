@@ -6,6 +6,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
 import '../models/ledger_entry.dart';
 import '../providers/ledger_provider.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/shimmer_box.dart';
 
 class RemindersScreen extends ConsumerWidget {
   const RemindersScreen({super.key});
@@ -40,10 +42,11 @@ class RemindersScreen extends ConsumerWidget {
         ],
       ),
       body: entriesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-            child: Text('Error loading data',
-                style: AppTextStyles.bodyLg(color: colors.onSurface))),
+        loading: () => const ListShimmer(),
+        error: (e, _) => AppErrorView(
+          message: 'Unable to load reminders.',
+          onRetry: () => ref.invalidate(unsettledEntriesWithPersonProvider),
+        ),
         data: (entries) {
           if (entries.isEmpty) {
             return _EmptyReminders();

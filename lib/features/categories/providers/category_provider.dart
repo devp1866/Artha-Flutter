@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/services/sentry_service.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../models/category.dart';
 import 'category_repository.dart';
 

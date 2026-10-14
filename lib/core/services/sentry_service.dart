@@ -13,14 +13,14 @@ class SentryService {
 
   static SentryEvent? _scrubEvent(SentryEvent event, Hint hint) {
     // --- Strip sensitive data from exceptions ---
-    final scrubbedExceptions = event.exceptions?.map((ex) {
-      return ex.copyWith(
-        value: _scrubMessage(ex.value),
-      );
-    }).toList();
+    if (event.exceptions != null) {
+      for (final ex in event.exceptions!) {
+        ex.value = _scrubMessage(ex.value);
+      }
+    }
 
     // --- Strip breadcrumbs that contain financial/personal data ---
-    final scrubbedBreadcrumbs = event.breadcrumbs?.map((bc) {
+    event.breadcrumbs = event.breadcrumbs?.map((bc) {
       if (_isSensitiveBreadcrumb(bc)) return null;
       return Breadcrumb(
         type: bc.type,
@@ -34,7 +34,7 @@ class SentryService {
     }).whereType<Breadcrumb>().toList();
 
     // --- Strip user PII (keep only a hashed identifier if needed) ---
-    final scrubbedUser = event.user != null
+    event.user = event.user != null
         ? SentryUser(
             // Don't send email or name — only opaque id for deduplication
             id: event.user!.id,
@@ -44,21 +44,17 @@ class SentryService {
     // --- Strip contexts with financial data ---
     final Contexts scrubbedContexts = Contexts();
     if (event.contexts.isNotEmpty) {
-        event.contexts.forEach((key, value) {
-             if (value is Map<String, dynamic>) {
-                 scrubbedContexts[key] = _scrubData(value);
-             } else {
-                 scrubbedContexts[key] = value;
-             }
-        });
+      event.contexts.forEach((key, value) {
+        if (value is Map<String, dynamic>) {
+          scrubbedContexts[key] = _scrubData(value);
+        } else {
+          scrubbedContexts[key] = value;
+        }
+      });
     }
+    event.contexts = scrubbedContexts;
 
-    return event.copyWith(
-      exceptions: scrubbedExceptions,
-      breadcrumbs: scrubbedBreadcrumbs,
-      user: scrubbedUser,
-      contexts: scrubbedContexts,
-    );
+    return event;
   }
 
   // Sensitive field names that must be omitted from any Map
