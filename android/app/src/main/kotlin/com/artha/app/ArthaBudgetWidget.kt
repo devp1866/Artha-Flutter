@@ -48,6 +48,14 @@ class ArthaBudgetWidget : HomeWidgetProvider() {
                     Uri.parse("artha://insights"),
                 )
                 setOnClickPendingIntent(R.id.widget_budget_insights_btn, insightsPendingIntent)
+
+                // Root click: Open app
+                val rootPendingIntent = HomeWidgetLaunchIntent.getActivity(
+                    context,
+                    MainActivity::class.java,
+                    Uri.parse("artha:///"),
+                )
+                setOnClickPendingIntent(R.id.widget_budget_root, rootPendingIntent)
             }
 
             appWidgetManager.updateAppWidget(widgetId, views)

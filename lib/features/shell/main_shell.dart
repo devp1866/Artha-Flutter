@@ -47,7 +47,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   void _onTabTapped(int index) {
     if (index == _currentIndex) return;
-    AppHaptics.selectionClick();
+    AppHaptics.lightImpact();
     setState(() => _currentIndex = index);
     context.go(_tabs[index].route);
   }
@@ -64,7 +64,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () {
-          AppHaptics.lightImpact();
+          AppHaptics.mediumImpact();
           context.push(AppRoutes.addExpense);
         },
         backgroundColor: context.appColors.primaryContainer,

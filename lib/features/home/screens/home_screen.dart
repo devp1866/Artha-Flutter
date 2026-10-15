@@ -87,7 +87,10 @@ class HomeScreen extends ConsumerWidget {
           IconButton(
             icon: const Icon(Icons.notifications_none_rounded),
             tooltip: 'Notifications',
-            onPressed: () => context.push(AppRoutes.notificationSettings),
+            onPressed: () {
+              AppHaptics.lightImpact();
+              context.push(AppRoutes.notificationSettings);
+            },
           ),
           const SizedBox(width: 4),
         ],
@@ -142,6 +145,7 @@ class _MonthPill extends ConsumerWidget {
               tooltip: 'Previous month',
               visualDensity: VisualDensity.compact,
               onPressed: () {
+                AppHaptics.lightImpact();
                 ref.read(currentMonthProvider.notifier).state =
                     DateTime(month.year, month.month - 1);
               },
@@ -149,6 +153,7 @@ class _MonthPill extends ConsumerWidget {
             InkWell(
               borderRadius: AppRadius.pill,
               onTap: () async {
+                AppHaptics.lightImpact();
                 final newDate = await showMonthYearPicker(context, month);
                 if (newDate != null) {
                   ref.read(currentMonthProvider.notifier).state = newDate;
@@ -171,8 +176,11 @@ class _MonthPill extends ConsumerWidget {
               tooltip: 'Next month',
               visualDensity: VisualDensity.compact,
               onPressed: canGoNext
-                  ? () => ref.read(currentMonthProvider.notifier).state =
-                      DateTime(month.year, month.month + 1)
+                  ? () {
+                      AppHaptics.lightImpact();
+                      ref.read(currentMonthProvider.notifier).state =
+                          DateTime(month.year, month.month + 1);
+                    }
                   : null,
             ),
           ],
@@ -357,7 +365,10 @@ class _HomeContent extends ConsumerWidget {
                     },
                     child: _TransactionTile(
                       expense: expense,
-                      onTap: () => context.push(AppRoutes.addExpense, extra: expense),
+                      onTap: () {
+                        AppHaptics.lightImpact();
+                        context.push(AppRoutes.addExpense, extra: expense);
+                      },
                     ),
                   );
                 },
@@ -420,6 +431,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
   }
 
   void _onPageChanged(int index) {
+    AppHaptics.selectionClick();
     setState(() {
       _currentPage = index;
     });

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/category_provider.dart';
 
@@ -13,7 +14,10 @@ class CategoriesScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Categories')),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _showAddCategorySheet(context, ref),
+        onPressed: () {
+          AppHaptics.mediumImpact();
+          _showAddCategorySheet(context, ref);
+        },
         child: const Icon(Icons.add_rounded),
       ),
       body: ListView.builder(
@@ -52,6 +56,7 @@ class CategoriesScreen extends ConsumerWidget {
                   ? const Icon(Icons.swipe_left_rounded, size: 16)
                   : const Icon(Icons.chevron_right_rounded),
               onTap: () {
+                AppHaptics.lightImpact();
                 _showIconPicker(context, ref, cat.name);
               },
             ),
@@ -220,7 +225,10 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
                   final color = _availableColors[index];
                   final isSelected = color == _selectedColor;
                   return GestureDetector(
-                    onTap: () => setState(() => _selectedColor = color),
+                    onTap: () {
+                      AppHaptics.selectionClick();
+                      setState(() => _selectedColor = color);
+                    },
                     child: Container(
                       width: 44,
                       height: 44,
@@ -254,7 +262,10 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
                   final icon = _availableIcons[index];
                   final isSelected = icon == _selectedIcon;
                   return InkWell(
-                    onTap: () => setState(() => _selectedIcon = icon),
+                    onTap: () {
+                      AppHaptics.selectionClick();
+                      setState(() => _selectedIcon = icon);
+                    },
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
                       decoration: BoxDecoration(

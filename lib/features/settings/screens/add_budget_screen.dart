@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
@@ -30,6 +31,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
   }
 
   Future<void> _save() async {
+    AppHaptics.mediumImpact();
     final amountText = _amountCtrl.text.trim().replaceAll(',', '');
     if (amountText.isEmpty) {
       _showSnack('Please enter an amount', isError: true);
@@ -126,7 +128,10 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
                       final monthName = DateFormat('MMMM').format(DateTime(2000, m));
                       return DropdownMenuItem(value: m, child: Text(monthName));
                     }).toList(),
-                    onChanged: (v) => setState(() => _selectedMonth = v!),
+                    onChanged: (v) {
+                      AppHaptics.selectionClick();
+                      setState(() => _selectedMonth = v!);
+                    },
                   ),
                 ),
                 const SizedBox(width: AppSpacing.md),
@@ -137,7 +142,10 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
                     items: [DateTime.now().year, DateTime.now().year + 1].map((y) {
                       return DropdownMenuItem(value: y, child: Text('$y'));
                     }).toList(),
-                    onChanged: (v) => setState(() => _selectedYear = v!),
+                    onChanged: (v) {
+                      AppHaptics.selectionClick();
+                      setState(() => _selectedYear = v!);
+                    },
                   ),
                 ),
               ],
@@ -152,7 +160,10 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
                 const DropdownMenuItem(value: null, child: Text('Overall (All Categories)')),
                 ...ref.watch(categoryProvider).map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
               ],
-              onChanged: (v) => setState(() => _selectedCategoryId = v),
+              onChanged: (v) {
+                AppHaptics.selectionClick();
+                setState(() => _selectedCategoryId = v);
+              },
             ),
             const SizedBox(height: 32),
 

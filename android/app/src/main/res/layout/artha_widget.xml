@@ -1,17 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Artha Home Screen Widget Layout
-  Colors match AppTheme dark palette:
-    background:       #13121B
-    primary:          #C3C0FF  (lavender)
-    primaryContainer: #4F46E5  (indigo)
-    surface:          #1B1B24
-    onSurface:        #E4E1EE
-    onSurfaceVariant: #C7C4D8
-    secondary:        #6BD8CB  (teal)
+  Artha Home Screen Widget Layout (Medium 3x2)
 -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -42,17 +35,17 @@
         android:layout_marginTop="4dp" />
 
     <!-- Spacer -->
-    <View
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
     <!-- Divider -->
-    <View
+    <ImageView
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#2A2933"
-        android:layout_marginBottom="10dp"/>
+        android:src="@drawable/artha_widget_divider"
+        android:layout_marginBottom="10dp" />
 
     <!-- Add Expense button -->
     <LinearLayout

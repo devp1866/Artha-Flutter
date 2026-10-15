@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/app_error_view.dart';
@@ -88,11 +89,13 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
   }
 
   void _setSort(LedgerSort s) {
+    AppHaptics.selectionClick();
     setState(() => _sort = s);
     _savePrefs();
   }
 
   void _setFilter(LedgerFilter f) {
+    AppHaptics.selectionClick();
     setState(() => _filter = f);
     _savePrefs();
   }
@@ -324,10 +327,13 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
                                   children: [
                                     _PersonTile(
                                       personBalance: pb,
-                                      onTap: () => context.push(
-                                        AppRoutes.ledgerPersonDetail,
-                                        extra: pb.person,
-                                      ),
+                                      onTap: () {
+                                        AppHaptics.lightImpact();
+                                        context.push(
+                                          AppRoutes.ledgerPersonDetail,
+                                          extra: pb.person,
+                                        );
+                                      },
                                       onDelete: () => _deletePerson(context, pb.person),
                                       onEdit: () => _editPerson(context, pb.person),
                                     ),

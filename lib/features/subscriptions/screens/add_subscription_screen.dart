@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/services/recurring_processor_service.dart';
 import '../providers/subscription_provider.dart';
@@ -50,6 +51,7 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
   }
 
   Future<void> _pickDate() async {
+    AppHaptics.lightImpact();
     final res = await showDatePicker(
       context: context,
       initialDate: _nextRenewalDate,
@@ -66,11 +68,13 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
       ),
     );
     if (res != null) {
+      AppHaptics.selectionClick();
       setState(() => _nextRenewalDate = res);
     }
   }
 
   Future<void> _save() async {
+    AppHaptics.mediumImpact();
     if (!_formKey.currentState!.validate()) return;
     if (_selectedCategoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -163,7 +167,10 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
                       DropdownMenuItem(value: 'yearly', child: Text('Yearly')),
                     ],
                     onChanged: (val) {
-                      if (val != null) setState(() => _billingCycle = val);
+                      if (val != null) {
+                        AppHaptics.selectionClick();
+                        setState(() => _billingCycle = val);
+                      }
                     },
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -193,7 +200,10 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
                       return ChoiceChip(
                         label: Text(c.name),
                         selected: selected,
-                        onSelected: (_) => setState(() => _selectedCategoryId = c.id),
+                        onSelected: (_) {
+                          AppHaptics.selectionClick();
+                          setState(() => _selectedCategoryId = c.id);
+                        },
                         backgroundColor: context.appColors.surfaceContainerLowest,
                         selectedColor: c.color.withValues(alpha: 0.2),
                         checkmarkColor: c.color,

@@ -155,6 +155,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   // ---------------------------------------------------------------------------
 
   Future<void> _save() async {
+    AppHaptics.mediumImpact();
     final amountError = _validateAmount();
     if (amountError != null) {
       _showSnack(amountError, isError: true);
@@ -553,12 +554,14 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
   }
 
   void _addTag(Tag tag) {
+    AppHaptics.lightImpact();
     if (!widget.selectedTags.contains(tag)) {
       widget.onTagsChanged([...widget.selectedTags, tag]);
     }
   }
 
   void _removeTag(Tag tag) {
+    AppHaptics.lightImpact();
     widget.onTagsChanged(widget.selectedTags.where((t) => t.id != tag.id).toList());
   }
 
@@ -842,7 +845,10 @@ class _AmountSection extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             GestureDetector(
-              onTap: onDateTap,
+              onTap: () {
+                AppHaptics.lightImpact();
+                onDateTap();
+              },
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.md,
@@ -995,7 +1001,10 @@ class _CategoryGrid extends ConsumerWidget {
               return _CategoryButton(
                 cat: cat,
                 isSelected: isSelected,
-                onTap: () => onSelect(cat.id),
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  onSelect(cat.id);
+                },
               );
             },
           ),

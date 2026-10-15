@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/app_haptics.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
@@ -108,6 +109,7 @@ class SettingsScreen extends ConsumerWidget {
                   leading: Icon(Icons.logout, color: context.appColors.onSurfaceVariant),
                   title: Text('Sign Out', style: AppTextStyles.bodyLg(color: context.appColors.onSurfaceVariant)),
                   onTap: () {
+                    AppHaptics.mediumImpact();
                     ref.read(authProvider.notifier).signOut();
                     context.go(AppRoutes.login);
                   },
@@ -118,6 +120,7 @@ class SettingsScreen extends ConsumerWidget {
                   leading: Icon(Icons.delete_forever_rounded, color: context.appColors.error),
                   title: Text('Delete Account', style: AppTextStyles.bodyLg(color: context.appColors.error)),
                   onTap: () {
+                    AppHaptics.heavyImpact();
                     showDialog(
                       context: context,
                       barrierDismissible: false,
@@ -150,6 +153,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
                   onTap: () {
+                    AppHaptics.lightImpact();
                     showModalBottomSheet(
                       context: context,
                       builder: (ctx) => _CurrencyPickerSheet(
@@ -175,6 +179,7 @@ class SettingsScreen extends ConsumerWidget {
                     ],
                     onChanged: (mode) {
                       if (mode != null) {
+                        AppHaptics.selectionClick();
                         ref.read(themeProvider.notifier).setThemeMode(mode);
                       }
                     },
@@ -187,6 +192,7 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: Switch(
                     value: ref.watch(biometricEnabledProvider),
                     onChanged: (val) {
+                      AppHaptics.selectionClick();
                       ref.read(biometricEnabledProvider.notifier).toggle(val);
                     },
                     activeTrackColor: context.appColors.primary,
@@ -200,6 +206,7 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: Switch(
                     value: autoLogoutState.isEnabled,
                     onChanged: (val) {
+                      AppHaptics.selectionClick();
                       ref.read(autoLogoutProvider.notifier).setEnabled(val);
                     },
                     activeTrackColor: context.appColors.primary,
@@ -267,21 +274,30 @@ class SettingsScreen extends ConsumerWidget {
                   leading: Icon(Icons.account_balance_wallet_rounded, color: context.appColors.primary),
                   title: Text('Monthly Budgets', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () => context.push(AppRoutes.budgets),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    context.push(AppRoutes.budgets);
+                  },
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.event_repeat_rounded, color: context.appColors.primary),
                   title: Text('Subscriptions', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () => context.push(AppRoutes.subscriptions),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    context.push(AppRoutes.subscriptions);
+                  },
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.category_rounded, color: context.appColors.primary),
                   title: Text('Categories', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () => context.push(AppRoutes.categories),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    context.push(AppRoutes.categories);
+                  },
                 ),
                 const Divider(),
                 ListTile(
@@ -289,21 +305,30 @@ class SettingsScreen extends ConsumerWidget {
                   leading: Icon(Icons.repeat_rounded, color: context.appColors.primary),
                   title: Text('Recurring Expenses', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () => context.push(AppRoutes.recurringExpenses),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    context.push(AppRoutes.recurringExpenses);
+                  },
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.calendar_month_rounded, color: context.appColors.primary),
                   title: Text('Year in Review', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () => context.push(AppRoutes.yearInReview),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    context.push(AppRoutes.yearInReview);
+                  },
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.import_export_rounded, color: context.appColors.primary),
                   title: Text('Manage Imports', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () => context.push(AppRoutes.manageImports),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    context.push(AppRoutes.manageImports);
+                  },
                 ),
               ],
             ),
@@ -435,7 +460,10 @@ class _CurrencyPickerSheet extends StatelessWidget {
           return ListTile(
             title: Text(name, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
             trailing: current == code ? Icon(Icons.check, color: context.appColors.primary) : null,
-            onTap: () => onSelect(code),
+            onTap: () {
+              AppHaptics.lightImpact();
+              onSelect(code);
+            },
           );
         },
       ),

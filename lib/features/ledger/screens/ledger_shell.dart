@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/router/app_router.dart';
 import 'people_screen.dart';
 import 'reminders_screen.dart';
@@ -54,6 +55,7 @@ class _LedgerShellState extends ConsumerState<LedgerShell>
 
   void _onTabTapped(int index) {
     if (index == _currentIndex) return;
+    AppHaptics.selectionClick();
     _navAnim.forward(from: 0.0);
     setState(() => _currentIndex = index);
   }
@@ -117,7 +119,10 @@ class _LedgerShellState extends ConsumerState<LedgerShell>
           onTap: _onTabTapped,
         ),
         floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => context.push(AppRoutes.ledgerAddEntry),
+          onPressed: () {
+            AppHaptics.mediumImpact();
+            context.push(AppRoutes.ledgerAddEntry);
+          },
           backgroundColor: colors.secondaryContainer,
           foregroundColor: colors.onPrimaryContainer,
           elevation: 4,

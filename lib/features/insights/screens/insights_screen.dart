@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/services/app_haptics.dart';
 import '../../../core/services/entitlement_service.dart';
 import '../../../core/services/report_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -59,6 +60,7 @@ class InsightsScreen extends ConsumerWidget {
             icon: const Icon(Icons.picture_as_pdf_rounded),
             tooltip: 'Export PDF Report',
             onPressed: () async {
+              AppHaptics.mediumImpact();
               final hasAccess = ref
                   .read(entitlementServiceProvider)
                   .hasAccess(FeatureKey.pdfReport);
@@ -105,6 +107,7 @@ class InsightsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             TabBar(
+              onTap: (index) => AppHaptics.selectionClick(),
               tabs: const [
                 Tab(text: 'Overview'),
                 Tab(text: 'Trends'),

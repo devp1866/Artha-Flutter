@@ -69,6 +69,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   // ── Date filter ───────────────────────────────────────────────────────────
   void _setDateFilter(DateRangeFilterType type) {
+    AppHaptics.selectionClick();
     ref.read(historyFiltersProvider.notifier).update(
           (f) => f.copyWith(
             dateFilter: type,
@@ -79,6 +80,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   Future<void> _pickCustomDate() async {
+    AppHaptics.lightImpact();
     final colors = context.appColors;
     final res = await showDateRangePicker(
       context: context,
@@ -95,6 +97,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       ),
     );
     if (res != null) {
+      AppHaptics.selectionClick();
       ref.read(historyFiltersProvider.notifier).update(
             (f) => f.copyWith(
               dateFilter: DateRangeFilterType.custom,
@@ -107,6 +110,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   // ── Category filter ───────────────────────────────────────────────────────
   void _toggleCategory(String id) {
+    AppHaptics.selectionClick();
     final current = ref.read(historyFiltersProvider).categoryIds;
     final updated = current.contains(id)
         ? current.where((c) => c != id).toList()
@@ -118,6 +122,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   // ── Tag filter ────────────────────────────────────────────────────────────
   void _toggleTag(String id) {
+    AppHaptics.selectionClick();
     final current = ref.read(historyFiltersProvider).tagIds;
     final updated = current.contains(id)
         ? current.where((t) => t != id).toList()
@@ -129,6 +134,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   // ── CSV Export ────────────────────────────────────────────────────────────
   Future<void> _exportCsv() async {
+    AppHaptics.mediumImpact();
     final filters = ref.read(historyFiltersProvider);
     final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
     if (userId == null) return;
@@ -272,25 +278,45 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       _FilterChip(
                         label: 'Newest',
                         selected: filters.sortType == 0,
-                        onSelected: (val) { if (val) ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 0)); },
+                        onSelected: (val) {
+                          if (val) {
+                            AppHaptics.selectionClick();
+                            ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 0));
+                          }
+                        },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
                         label: 'Oldest',
                         selected: filters.sortType == 1,
-                        onSelected: (val) { if (val) ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 1)); },
+                        onSelected: (val) {
+                          if (val) {
+                            AppHaptics.selectionClick();
+                            ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 1));
+                          }
+                        },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
                         label: 'Price (High to Low)',
                         selected: filters.sortType == 2,
-                        onSelected: (val) { if (val) ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 2)); },
+                        onSelected: (val) {
+                          if (val) {
+                            AppHaptics.selectionClick();
+                            ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 2));
+                          }
+                        },
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       _FilterChip(
                         label: 'Price (Low to High)',
                         selected: filters.sortType == 3,
-                        onSelected: (val) { if (val) ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 3)); },
+                        onSelected: (val) {
+                          if (val) {
+                            AppHaptics.selectionClick();
+                            ref.read(historyFiltersProvider.notifier).update((f) => f.copyWith(sortType: 3));
+                          }
+                        },
                       ),
                     ],
                   ),
@@ -608,7 +634,10 @@ class _MonthHeader extends ConsumerWidget {
           bottomRight: isExpanded ? Radius.zero : AppRadius.lg,
         ),
         child: InkWell(
-          onTap: onTap,
+          onTap: () {
+            AppHaptics.selectionClick();
+            onTap();
+          },
           borderRadius: BorderRadius.only(
             topLeft: AppRadius.lg,
             topRight: AppRadius.lg,
@@ -753,7 +782,10 @@ class _SwipeableTransactionRow extends ConsumerWidget {
           return false;
         },
         child: InkWell(
-          onTap: () => _edit(context),
+          onTap: () {
+            AppHaptics.lightImpact();
+            _edit(context);
+          },
           borderRadius: isLast 
               ? BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
               : BorderRadius.zero,

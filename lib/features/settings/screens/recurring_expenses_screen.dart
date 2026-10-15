@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -27,7 +28,10 @@ class RecurringExpensesScreen extends ConsumerWidget {
         centerTitle: true,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push(AppRoutes.addRecurringExpense),
+        onPressed: () {
+          AppHaptics.mediumImpact();
+          context.push(AppRoutes.addRecurringExpense);
+        },
         backgroundColor: context.appColors.primaryContainer,
         child: Icon(Icons.add_rounded, color: context.appColors.onPrimaryContainer),
       ),
@@ -92,6 +96,7 @@ class _RecurringExpenseCard extends StatelessWidget {
     );
 
     if (confirm == true) {
+      AppHaptics.heavyImpact();
       if (!context.mounted) return;
       try {
         await ref.read(recurringExpenseRepositoryProvider).delete(expense.id);

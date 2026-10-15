@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/router/app_router.dart';
 import '../../categories/providers/category_provider.dart';
 
@@ -34,6 +35,7 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
   }
 
   Future<void> _pickDate() async {
+    AppHaptics.lightImpact();
     final date = await showDatePicker(
       context: context,
       initialDate: _nextDate,
@@ -41,11 +43,13 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
       lastDate: DateTime.now().add(const Duration(days: 365 * 10)),
     );
     if (date != null) {
+      AppHaptics.selectionClick();
       setState(() => _nextDate = date);
     }
   }
 
   Future<void> _save() async {
+    AppHaptics.mediumImpact();
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       _showSnack('Please enter a name', isError: true);
@@ -153,7 +157,10 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
                 const DropdownMenuItem(value: null, child: Text('None')),
                 ...ref.watch(categoryProvider).map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
               ],
-              onChanged: (v) => setState(() => _selectedCategoryId = v),
+              onChanged: (v) {
+                AppHaptics.selectionClick();
+                setState(() => _selectedCategoryId = v);
+              },
             ),
             const SizedBox(height: AppSpacing.lg),
 
@@ -165,7 +172,10 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
                 DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
                 DropdownMenuItem(value: 'yearly', child: Text('Yearly')),
               ],
-              onChanged: (v) => setState(() => _frequency = v!),
+              onChanged: (v) {
+                AppHaptics.selectionClick();
+                setState(() => _frequency = v!);
+              },
             ),
             const SizedBox(height: AppSpacing.lg),
 

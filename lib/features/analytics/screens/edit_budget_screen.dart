@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/budget.dart';
@@ -32,6 +33,7 @@ class _EditBudgetScreenState extends ConsumerState<EditBudgetScreen> {
   }
 
   Future<void> _save() async {
+    AppHaptics.mediumImpact();
     final amountText = _amountCtrl.text.trim().replaceAll(',', '');
     final amount = double.tryParse(amountText);
 

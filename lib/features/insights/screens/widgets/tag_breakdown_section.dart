@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/providers/currency_provider.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/services/app_haptics.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../expenses/models/expense.dart';
@@ -62,6 +63,7 @@ class TagBreakdownSection extends ConsumerWidget {
               return InkWell(
                 borderRadius: AppRadius.smAll,
                 onTap: () {
+                  AppHaptics.lightImpact();
                   ref
                       .read(historyFiltersProvider.notifier)
                       .update((f) => f.copyWith(tagIds: [entry.key]));

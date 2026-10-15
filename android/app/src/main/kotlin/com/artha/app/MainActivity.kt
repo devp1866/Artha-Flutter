@@ -18,23 +18,23 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "lightImpact" -> {
-                    // 35ms pulse: fast and crisp on Samsung ERM coin motors
-                    vibrateDevice(durationMs = 35, amplitude = 180)
+                    // 45ms pulse: crisp, noticeable tactile tap on Samsung ERM motors
+                    vibrateDevice(durationMs = 45, amplitude = 220)
                     result.success(true)
                 }
                 "selectionClick" -> {
-                    // 25ms pulse: micro-tick for selectors and tabs
-                    vibrateDevice(durationMs = 25, amplitude = 140)
+                    // 35ms pulse: crisp micro-tick for selectors, chips, and tabs
+                    vibrateDevice(durationMs = 35, amplitude = 180)
                     result.success(true)
                 }
                 "mediumImpact" -> {
-                    // 55ms pulse: solid confirmation for swipe delete & keypad equals
-                    vibrateDevice(durationMs = 55, amplitude = 220)
+                    // 65ms pulse: solid confirmation for swipe delete, saves, & keypad equals
+                    vibrateDevice(durationMs = 65, amplitude = 255)
                     result.success(true)
                 }
                 "heavyImpact" -> {
-                    // 90ms pulse: alert for warnings, biometrics failed, errors
-                    vibrateDevice(durationMs = 90, amplitude = 255)
+                    // 110ms pulse: alert for warnings, biometrics failed, errors
+                    vibrateDevice(durationMs = 110, amplitude = 255)
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -59,7 +59,7 @@ class MainActivity : FlutterFragmentActivity() {
                         VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
                     }
                     val vibAttr = android.os.VibrationAttributes.Builder()
-                        .setUsage(android.os.VibrationAttributes.USAGE_TOUCH)
+                        .setUsage(android.os.VibrationAttributes.USAGE_HARDWARE_FEEDBACK)
                         .build()
                     try {
                         vibrator.vibrate(effect, vibAttr)

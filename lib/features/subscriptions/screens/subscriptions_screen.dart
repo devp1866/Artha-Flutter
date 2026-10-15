@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/app_error_view.dart';
@@ -26,7 +27,10 @@ class SubscriptionsScreen extends ConsumerWidget {
         centerTitle: true,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push(AppRoutes.addSubscription),
+        onPressed: () {
+          AppHaptics.mediumImpact();
+          context.push(AppRoutes.addSubscription);
+        },
         backgroundColor: context.appColors.primaryContainer,
         child: Icon(Icons.add_rounded, color: context.appColors.onPrimaryContainer),
       ),
@@ -195,10 +199,14 @@ class _SubscriptionCard extends StatelessWidget {
         ),
         trailing: Switch(
           value: subscription.isActive,
-          onChanged: (val) => ref.read(subscriptionsProvider.notifier).toggleActive(subscription),
+          onChanged: (val) {
+            AppHaptics.selectionClick();
+            ref.read(subscriptionsProvider.notifier).toggleActive(subscription);
+          },
           activeThumbColor: context.appColors.primaryContainer,
         ),
         onTap: () {
+          AppHaptics.lightImpact();
           // Open edit screen
           context.push('${AppRoutes.addSubscription}?id=${subscription.id}', extra: subscription);
         },

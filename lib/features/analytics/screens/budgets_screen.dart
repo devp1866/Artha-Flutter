@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/app_haptics.dart';
 import 'package:intl/intl.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
@@ -38,6 +39,7 @@ class BudgetsScreen extends ConsumerWidget {
               icon: const Icon(Icons.chevron_left_rounded),
               tooltip: 'Previous month',
               onPressed: () {
+                AppHaptics.lightImpact();
                 ref.read(analyticsMonthProvider.notifier).state =
                     DateTime(month.year, month.month - 1);
               },
@@ -45,6 +47,7 @@ class BudgetsScreen extends ConsumerWidget {
             Flexible(
               child: GestureDetector(
                 onTap: () async {
+                  AppHaptics.lightImpact();
                   final newDate = await showMonthYearPicker(context, month);
                   if (newDate != null) {
                     ref.read(analyticsMonthProvider.notifier).state = newDate;
@@ -70,6 +73,7 @@ class BudgetsScreen extends ConsumerWidget {
               icon: const Icon(Icons.chevron_right_rounded),
               tooltip: 'Next month',
               onPressed: () {
+                AppHaptics.lightImpact();
                 ref.read(analyticsMonthProvider.notifier).state =
                     DateTime(month.year, month.month + 1);
               },
@@ -80,7 +84,10 @@ class BudgetsScreen extends ConsumerWidget {
           IconButton(
             icon: const Icon(Icons.add),
             tooltip: 'Add Budget',
-            onPressed: () => context.push(AppRoutes.addBudget),
+            onPressed: () {
+              AppHaptics.mediumImpact();
+              context.push(AppRoutes.addBudget);
+            },
           ),
         ],
       ),
@@ -201,7 +208,10 @@ class BudgetsScreen extends ConsumerWidget {
                   }
                 },
                 child: InkWell(
-                  onTap: () => context.push(AppRoutes.editBudget, extra: budget),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    context.push(AppRoutes.editBudget, extra: budget);
+                  },
                   borderRadius: AppRadius.mdAll,
                   child: Container(
                     padding: const EdgeInsets.all(AppSpacing.md),

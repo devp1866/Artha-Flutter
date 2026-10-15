@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/services/notification_service.dart';
 import '../providers/notification_settings_provider.dart';
 
@@ -186,7 +187,10 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
       title: Text(title, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
       subtitle: subtitle != null ? Text(subtitle, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)) : null,
       value: value,
-      onChanged: onChanged,
+      onChanged: (newVal) {
+        AppHaptics.selectionClick();
+        onChanged(newVal);
+      },
       activeTrackColor: context.appColors.primary,
       contentPadding: EdgeInsets.zero,
     );

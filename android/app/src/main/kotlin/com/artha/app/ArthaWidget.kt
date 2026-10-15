@@ -36,6 +36,7 @@ class ArthaWidget : HomeWidgetProvider() {
                     Uri.parse("artha://add-expense"),
                 )
                 setOnClickPendingIntent(R.id.widget_add_expense_btn, pendingIntent)
+                setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             }
 
             appWidgetManager.updateAppWidget(widgetId, views)
