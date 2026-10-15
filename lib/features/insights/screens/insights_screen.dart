@@ -156,6 +156,7 @@ class InsightsScreen extends ConsumerWidget {
                     ),
                     data: (insightData) {
                       return TabBarView(
+                        physics: const NeverScrollableScrollPhysics(),
                         children: [
                           // Tab 1: Overview
                           SingleChildScrollView(

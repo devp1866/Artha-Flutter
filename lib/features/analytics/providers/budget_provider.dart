@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../models/budget.dart';
 
@@ -86,4 +87,15 @@ final homeBudgetsProvider = FutureProvider.autoDispose<List<Budget>>((ref) async
     year: month.year,
     month: month.month,
   );
+});
+
+final analyticsMonthlyExpensesProvider =
+    FutureProvider.autoDispose<List<Expense>>((ref) async {
+  final repo = ref.watch(expenseRepositoryProvider);
+  final client = ref.watch(supabaseClientProvider);
+  final userId = client.auth.currentUser?.id;
+  if (userId == null) return [];
+
+  final month = ref.watch(analyticsMonthProvider);
+  return repo.fetchMonth(userId: userId, month: month);
 });

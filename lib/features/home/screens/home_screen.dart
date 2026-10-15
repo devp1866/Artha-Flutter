@@ -403,11 +403,21 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
   final PageController _pageController = PageController();
   Timer? _timer;
   int _currentPage = 0;
+  double _prevTotal = 0;
 
   @override
   void initState() {
     super.initState();
+    _prevTotal = widget.total;
     _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RotatingStatCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.total != widget.total) {
+      _prevTotal = oldWidget.total;
+    }
   }
 
   @override
@@ -445,7 +455,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
     
     final isMasked = ref.watch(privacyModeProvider);
 
-    // Page 1: Total spent
+    // Page 1: Total spent with smooth animated counter
     final totalSpentWidget = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -454,9 +464,16 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
           style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
         ),
         const SizedBox(height: AppSpacing.xs),
-        Text(
-          formatCurrency(widget.total, widget.currencyCode, isMasked: isMasked),
-          style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
+        TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: _prevTotal, end: widget.total),
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeOutCubic,
+          builder: (context, animatedVal, _) {
+            return Text(
+              formatCurrency(animatedVal, widget.currencyCode, isMasked: isMasked),
+              style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
+            );
+          },
         ),
       ],
     );

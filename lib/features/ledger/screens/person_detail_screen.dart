@@ -1,9 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import '../../../core/services/app_haptics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
 import '../models/ledger_entry.dart';
@@ -46,16 +47,28 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
             children: [
               ListTile(
                 leading: Icon(Icons.edit_rounded, color: context.appColors.onSurface),
-                title: Text('Edit Name', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                title: Text('Edit Name',
+                    style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showEditNameDialog(context, ref);
                 },
               ),
               ListTile(
-                leading: Icon(Icons.delete_rounded, color: netBalance == 0 ? context.appColors.error : context.appColors.outline),
-                title: Text('Delete Person', style: AppTextStyles.bodyLg(color: netBalance == 0 ? context.appColors.error : context.appColors.outline)),
-                subtitle: netBalance != 0 ? Text('Cannot delete while balance is unsettled', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)) : null,
+                leading: Icon(Icons.delete_rounded,
+                    color: netBalance == 0
+                        ? context.appColors.error
+                        : context.appColors.outline),
+                title: Text('Delete Person',
+                    style: AppTextStyles.bodyLg(
+                        color: netBalance == 0
+                            ? context.appColors.error
+                            : context.appColors.outline)),
+                subtitle: netBalance != 0
+                    ? Text('Cannot delete while balance is unsettled',
+                        style: AppTextStyles.bodySm(
+                            color: context.appColors.onSurfaceVariant))
+                    : null,
                 enabled: netBalance == 0,
                 onTap: netBalance == 0
                     ? () {
@@ -77,6 +90,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     final newName = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: context.appColors.surfaceContainerHigh,
         title: const Text('Edit Name'),
         content: Form(
           key: formKey,
@@ -85,12 +99,15 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
             autofocus: true,
             textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(labelText: 'Name'),
-            validator: (val) => (val == null || val.trim().isEmpty) ? 'Required' : null,
+            validator: (val) =>
+                (val == null || val.trim().isEmpty) ? 'Required' : null,
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel')),
+          FilledButton(
             onPressed: () {
               if (formKey.currentState!.validate()) {
                 Navigator.pop(ctx, ctrl.text.trim());
@@ -103,14 +120,21 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     );
     if (newName != null && newName != widget.personName && mounted) {
       try {
-        final balance = ref.read(ledgerPeopleProvider).value?.firstWhere((p) => p.person.id == widget.personId);
+        final balance = ref
+            .read(ledgerPeopleProvider)
+            .value
+            ?.firstWhere((p) => p.person.id == widget.personId);
         if (balance != null) {
           final updated = balance.person.copyWith(name: newName);
           await ref.read(ledgerRepositoryProvider).updatePerson(updated);
           ref.invalidate(ledgerPeopleProvider);
+          AppHaptics.lightImpact();
         }
       } catch (e) {
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to update name: $e')));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to update name: $e')));
+        }
       }
     }
   }
@@ -120,11 +144,18 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surfaceContainerHigh,
         title: const Text('Delete Person'),
-        content: Text('Are you sure you want to delete ${widget.personName}? All their history will be permanently deleted.'),
+        content: Text(
+            'Are you sure you want to delete ${widget.personName}? All their history will be permanently deleted.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Delete', style: TextStyle(color: colors.error))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Delete', style: TextStyle(color: colors.error)),
+          ),
         ],
       ),
     );
@@ -133,15 +164,59 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       try {
         await ref.read(ledgerRepositoryProvider).deletePerson(widget.personId);
         ref.invalidate(ledgerPeopleProvider);
+        AppHaptics.mediumImpact();
         if (context.mounted) {
-          context.pop(); // Go back
+          context.pop();
         }
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to delete: $e')));
         }
       }
     }
+  }
+
+  Future<void> _shareSummary(
+      List<LedgerEntry> activeEntries, double netBalance) async {
+    AppHaptics.selectionClick();
+    final fmt = NumberFormat('#,##0.00');
+    final absNet = netBalance.abs();
+
+    final buffer = StringBuffer();
+    buffer.writeln('Artha Ledger Summary: ${widget.personName}');
+    buffer.writeln('────────────────────────');
+    if (netBalance > 0) {
+      buffer.writeln('👉 Net Balance: ₹${fmt.format(absNet)} (${widget.personName} owes you)');
+    } else if (netBalance < 0) {
+      buffer.writeln('👉 Net Balance: ₹${fmt.format(absNet)} (You owe ${widget.personName})');
+    } else {
+      buffer.writeln('👉 Net Balance: ₹0.00 (Fully Settled)');
+    }
+    buffer.writeln('────────────────────────');
+
+    if (activeEntries.isNotEmpty) {
+      buffer.writeln('\nActive Unsettled Entries:');
+      for (final e in activeEntries) {
+        final dateStr = DateFormat('dd MMM').format(e.date);
+        final dirStr = e.direction == LedgerDirection.owedToMe
+            ? 'Owed to you'
+            : 'You owe';
+        final noteStr = e.note != null && e.note!.isNotEmpty
+            ? ' (${e.note})'
+            : '';
+        buffer.writeln('• $dateStr: ₹${fmt.format(e.amount)}$noteStr — $dirStr');
+      }
+    } else {
+      buffer.writeln('\nAll entries are settled.');
+    }
+
+    buffer.writeln('\nShared via Artha Expense & Personal Ledger.');
+
+    await Share.share(
+      buffer.toString(),
+      subject: 'Artha Ledger - ${widget.personName}',
+    );
   }
 
   @override
@@ -150,11 +225,10 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     final entriesAsync = ref.watch(ledgerEntriesProvider(widget.personId));
 
     final positiveColor = colors.secondaryContainer; // teal — they owe me
-    final negativeColor = colors.tertiaryContainer;  // violet — I owe them
+    final negativeColor = colors.error;              // red/coral — I owe them
 
     return Scaffold(
       backgroundColor: colors.background,
-      // ── App Bar ─────────────────────────────────────────────────────────────
       appBar: AppBar(
         backgroundColor: colors.surfaceContainerLow,
         elevation: 0,
@@ -164,10 +238,27 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           tooltip: 'Back to Ledger',
           onPressed: () => context.pop(),
         ),
-        title: Text('Personal Ledger',
-              style: AppTextStyles.titleMd(color: context.appColors.onSurface),),
+        title: Text(
+          widget.personName,
+          style: AppTextStyles.titleMd(color: colors.onSurface),
+        ),
         centerTitle: true,
         actions: [
+          IconButton(
+            icon: Icon(Icons.share_rounded, color: colors.onSurface),
+            tooltip: 'Share Summary',
+            onPressed: () {
+              final entries = entriesAsync.value ?? [];
+              final active = entries.where((e) => !e.isSettled).toList();
+              double net = 0;
+              for (final e in active) {
+                net += e.direction == LedgerDirection.owedToMe
+                    ? e.amount
+                    : -e.amount;
+              }
+              _shareSummary(active, net);
+            },
+          ),
           IconButton(
             icon: Icon(Icons.more_vert_rounded, color: colors.onSurface),
             tooltip: 'More options',
@@ -175,23 +266,24 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
               final entries = entriesAsync.value ?? [];
               double net = 0;
               for (final e in entries.where((e) => !e.isSettled)) {
-                net += e.direction == LedgerDirection.owedToMe ? e.amount : -e.amount;
+                net += e.direction == LedgerDirection.owedToMe
+                    ? e.amount
+                    : -e.amount;
               }
               _showPersonOptions(context, ref, net);
             },
           ),
+          const SizedBox(width: AppSpacing.xs),
         ],
       ),
-
-      // ── Body ────────────────────────────────────────────────────────────────
       body: entriesAsync.when(
         loading: () => const ListShimmer(),
         error: (e, _) => AppErrorView(
           message: 'Unable to load entries.',
-          onRetry: () => ref.invalidate(ledgerEntriesProvider(widget.personId)),
+          onRetry: () =>
+              ref.invalidate(ledgerEntriesProvider(widget.personId)),
         ),
         data: (allEntries) {
-          // Sort all entries newest-first for display
           final sortedAll = [...allEntries]
             ..sort((a, b) => b.date.compareTo(a.date));
           final sorted = sortedAll.where((e) {
@@ -210,11 +302,11 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           final activeEntries =
               allEntries.where((e) => !e.isSettled).toList();
 
-          // Net balance from active only
           double net = 0;
           for (final e in activeEntries) {
-            net +=
-                e.direction == LedgerDirection.owedToMe ? e.amount : -e.amount;
+            net += e.direction == LedgerDirection.owedToMe
+                ? e.amount
+                : -e.amount;
           }
 
           final hasUnsettled = activeEntries.isNotEmpty;
@@ -222,13 +314,12 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 
           return Stack(
             children: [
-              // ── Scrollable content ─────────────────────────────────────────
               SingleChildScrollView(
                 padding: EdgeInsets.only(
-                    bottom: MediaQuery.of(context).padding.bottom + 120), // space for sticky bar
+                    bottom: MediaQuery.of(context).padding.bottom + 120),
                 child: Column(
                   children: [
-                    // ── Hero header ──────────────────────────────────────────
+                    // ── Hero Header Card ──────────────────────────────────────
                     Container(
                       width: double.infinity,
                       decoration: BoxDecoration(
@@ -244,48 +335,83 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           AppSpacing.xl),
                       child: Column(
                         children: [
-                          // Avatar
+                          // Avatar with luminous border
                           Container(
-                            width: 88,
-                            height: 88,
+                            width: 76,
+                            height: 76,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: (net > 0 ? positiveColor : negativeColor)
-                                  .withValues(alpha: 0.15),
+                                  .withValues(alpha: 0.12),
                               border: Border.all(
-                                color: net > 0 ? positiveColor : negativeColor,
-                                width: 2.5,
+                                color: net > 0
+                                    ? positiveColor
+                                    : net < 0
+                                        ? negativeColor
+                                        : colors.outlineVariant,
+                                width: 2.2,
                               ),
                             ),
                             child: Center(
                               child: Text(
                                 widget.personEmoji,
-                                style: const TextStyle(fontSize: 40),
+                                style: const TextStyle(fontSize: 34),
                               ),
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
 
-                          // Name
-                          Text(
-                            widget.personName,
-                            style: AppTextStyles.headlineLgMobile(
-                                color: colors.onSurface),
-                            textAlign: TextAlign.center,
+                          // Direction Label Badge
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: (net > 0 ? positiveColor : negativeColor)
+                                  .withValues(alpha: 0.14),
+                              borderRadius: AppRadius.pill,
+                              border: Border.all(
+                                color: (net > 0 ? positiveColor : negativeColor)
+                                    .withValues(alpha: 0.3),
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  net > 0
+                                      ? Icons.trending_up_rounded
+                                      : net < 0
+                                          ? Icons.trending_down_rounded
+                                          : Icons.check_circle_outline_rounded,
+                                  size: 14,
+                                  color: net > 0
+                                      ? positiveColor
+                                      : net < 0
+                                          ? negativeColor
+                                          : colors.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  net > 0
+                                      ? '${widget.personName} owes you'
+                                      : net < 0
+                                          ? 'You owe ${widget.personName}'
+                                          : 'All settled up',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: net > 0
+                                        ? positiveColor
+                                        : net < 0
+                                            ? negativeColor
+                                            : colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 4),
-
-                          // Direction label
-                          Text(
-                            net > 0
-                                ? 'Owes you'
-                                : net < 0
-                                    ? 'You owe them'
-                                    : 'All settled up',
-                            style: AppTextStyles.bodySm(
-                                color: colors.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
+                          const SizedBox(height: AppSpacing.sm),
 
                           // Hero balance
                           Text(
@@ -297,84 +423,131 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                                   ? positiveColor
                                   : net < 0
                                       ? negativeColor
-                                      : colors.outline,
+                                      : colors.onSurface,
+                            ).copyWith(
+                              fontSize: 38,
+                              fontWeight: FontWeight.w700,
                             ),
                             textAlign: TextAlign.center,
                           ),
+                          const SizedBox(height: AppSpacing.sm),
 
-                          if (net != 0) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              net > 0 ? '(You are owed)' : '(You owe)',
-                              style: AppTextStyles.bodySm(color: net > 0 ? positiveColor : negativeColor),
-                            ),
-                          ],
-
-                          if (net == 0) ...[
-                            const SizedBox(height: AppSpacing.sm),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.check_circle_rounded,
-                                    color: positiveColor, size: 16),
-                                const SizedBox(width: 4),
-                                Text('Fully settled',
+                          // Quick Share Button Pill
+                          InkWell(
+                            onTap: () => _shareSummary(activeEntries, net),
+                            borderRadius: AppRadius.pill,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHigh,
+                                borderRadius: AppRadius.pill,
+                                border: Border.all(color: colors.cardBorder),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.share_outlined,
+                                      size: 14,
+                                      color: colors.onSurfaceVariant),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Share Statement',
                                     style: AppTextStyles.bodySm(
-                                        color: positiveColor)),
-                              ],
+                                        color: colors.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ],
+                          ),
                         ],
                       ),
                     ),
 
-                    // ── Transaction History card ──────────────────────────────
+                    // ── Transaction History ──────────────────────────────────
                     Padding(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Section header
                           Row(
                             children: [
                               Text(
                                 'Transaction History',
                                 style: AppTextStyles.bodyLg(
-                                    color: colors.onSurface)
+                                        color: colors.onSurface)
                                     .copyWith(fontWeight: FontWeight.w600),
                               ),
                               const Spacer(),
                               Text(
-                                '${allEntries.length} entries',
+                                '${allEntries.length} ${allEntries.length == 1 ? 'entry' : 'entries'}',
                                 style: AppTextStyles.bodySm(
                                     color: colors.onSurfaceVariant),
                               ),
                             ],
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          SizedBox(
-                            height: 40,
-                            child: ListView(
-                              scrollDirection: Axis.horizontal,
+
+                          // Horizontal Filter Pills
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            clipBehavior: Clip.none,
+                            child: Row(
                               children: [
-                                for (final f in const ['All', 'Gave', 'Received', 'Unsettled'])
+                                for (final f in const [
+                                  'All',
+                                  'Gave',
+                                  'Received',
+                                  'Unsettled'
+                                ])
                                   Padding(
-                                    padding: const EdgeInsets.only(right: AppSpacing.sm),
-                                    child: FilterChip(
-                                      label: Text(f),
-                                      selected: _entryFilter == f,
-                                      onSelected: (_) => setState(() => _entryFilter = f),
+                                    padding: const EdgeInsets.only(
+                                        right: AppSpacing.xs),
+                                    child: InkWell(
+                                      onTap: () {
+                                        AppHaptics.selectionClick();
+                                        setState(() => _entryFilter = f);
+                                      },
+                                      borderRadius: AppRadius.pill,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.md,
+                                            vertical: AppSpacing.xs + 1),
+                                        decoration: BoxDecoration(
+                                          color: _entryFilter == f
+                                              ? colors.secondaryContainer
+                                                  .withValues(alpha: 0.16)
+                                              : colors.surfaceContainerHigh,
+                                          borderRadius: AppRadius.pill,
+                                          border: Border.all(
+                                            color: _entryFilter == f
+                                                ? colors.secondaryContainer
+                                                : colors.cardBorder,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          f,
+                                          style: AppTextStyles.bodySm(
+                                            color: _entryFilter == f
+                                                ? colors.secondaryContainer
+                                                : colors.onSurfaceVariant,
+                                          ).copyWith(
+                                            fontWeight: _entryFilter == f
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.sm),
+                          const SizedBox(height: AppSpacing.md),
 
                           if (sorted.isEmpty)
                             _EmptyHistory()
                           else
-                            // Unified list card
                             Container(
                               decoration: BoxDecoration(
                                 color: colors.surfaceContainerHigh,
@@ -385,48 +558,54 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                               child: ClipRRect(
                                 borderRadius: AppRadius.lgAll,
                                 child: Column(
-                                  children: [
-                                    ...List.generate(sorted.length, (i) {
-                                      final entry = sorted[i];
-                                      final isLast =
-                                          i == sorted.length - 1;
-                                      return Column(
-                                        children: [
-                                          Dismissible(
-                                            key: ValueKey(entry.id),
-                                            direction: DismissDirection.endToStart,
-                                            background: Container(
-                                              color: colors.errorContainer,
-                                              alignment: Alignment.centerRight,
-                                              padding: const EdgeInsets.only(right: 20),
-                                              child: Icon(Icons.delete_outline,
-                                                  color: colors.onErrorContainer),
-                                            ),
-                                            onDismissed: (_) => _deleteEntry(entry),
-                                            child: _EntryRow(
-                                              entry: entry,
-                                              positiveColor: positiveColor,
-                                              negativeColor: negativeColor,
-                                              onTap: () => context.push(
-                                                '${AppRoutes.ledgerAddEntry}?personId=${widget.personId}',
-                                                extra: entry,
-                                              ),
-                                              onSettle: () => _toggleSettleEntry(entry),
-                                              onDelete: () => _deleteEntry(entry),
-                                            ),
+                                  children: List.generate(sorted.length, (i) {
+                                    final entry = sorted[i];
+                                    final isLast = i == sorted.length - 1;
+                                    return Column(
+                                      children: [
+                                        Dismissible(
+                                          key: ValueKey(entry.id),
+                                          direction:
+                                              DismissDirection.endToStart,
+                                          background: Container(
+                                            color: colors.errorContainer,
+                                            alignment: Alignment.centerRight,
+                                            padding: const EdgeInsets.only(
+                                                right: 20),
+                                            child: Icon(
+                                                Icons.delete_outline,
+                                                color: colors
+                                                    .onErrorContainer),
                                           ),
-                                          if (!isLast)
-                                            Divider(
-                                              height: 1,
-                                              indent: AppSpacing.md,
-                                              endIndent: AppSpacing.md,
-                                              color: colors.outlineVariant
-                                                  .withValues(alpha: 0.25),
+                                          confirmDismiss: (_) async {
+                                            _deleteEntry(entry);
+                                            return false;
+                                          },
+                                          child: _EntryRow(
+                                            entry: entry,
+                                            positiveColor: positiveColor,
+                                            negativeColor: negativeColor,
+                                            onTap: () => context.push(
+                                              '${AppRoutes.ledgerAddEntry}?personId=${widget.personId}',
+                                              extra: entry,
                                             ),
-                                        ],
-                                      );
-                                    }),
-                                  ],
+                                            onSettle: () =>
+                                                _toggleSettleEntry(entry),
+                                            onDelete: () =>
+                                                _deleteEntry(entry),
+                                          ),
+                                        ),
+                                        if (!isLast)
+                                          Divider(
+                                            height: 1,
+                                            indent: AppSpacing.md,
+                                            endIndent: AppSpacing.md,
+                                            color: colors.outlineVariant
+                                                .withValues(alpha: 0.25),
+                                          ),
+                                      ],
+                                    );
+                                  }),
                                 ),
                               ),
                             ),
@@ -437,7 +616,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                 ),
               ),
 
-              // ── Sticky bottom action bar ─────────────────────────────────
+              // ── Sticky Bottom Action Bar ─────────────────────────────────
               Positioned(
                 left: 0,
                 right: 0,
@@ -462,12 +641,15 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                       ),
                       child: Row(
                         children: [
-                          // Add Entry (outline)
+                          // Add Entry
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: () => context.push(
-                                '${AppRoutes.ledgerAddEntry}?personId=${widget.personId}',
-                              ),
+                              onPressed: () {
+                                AppHaptics.lightImpact();
+                                context.push(
+                                  '${AppRoutes.ledgerAddEntry}?personId=${widget.personId}',
+                                );
+                              },
                               icon: Icon(Icons.add_rounded,
                                   color: colors.onSurface, size: 20),
                               label: Text('Add Entry',
@@ -476,7 +658,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                               style: OutlinedButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
                                     vertical: AppSpacing.md - 2),
-                                side: BorderSide(color: colors.outline),
+                                side: BorderSide(color: colors.outlineVariant),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: AppRadius.lgAll),
                               ),
@@ -484,16 +666,36 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           ),
                           const SizedBox(width: AppSpacing.sm),
 
-                          // Settle Up (filled) — disabled if nothing to settle
+                          // Record Payment / Settle Up
                           Expanded(
-                            child: FilledButton(
+                            child: FilledButton.icon(
                               onPressed: hasUnsettled && !_isSettlingAll
-                                  ? () => _showSettleSheet(activeEntries, net)
+                                  ? () => _showRecordPaymentSheet(
+                                      activeEntries, net)
                                   : null,
+                              icon: _isSettlingAll
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white),
+                                    )
+                                  : const Icon(Icons.payment_rounded,
+                                      size: 18),
+                              label: Text(
+                                hasUnsettled
+                                    ? 'Record Payment'
+                                    : 'All Settled',
+                                style: AppTextStyles.bodyLg(
+                                    color: hasUnsettled
+                                        ? colors.onPrimaryContainer
+                                        : colors.onSurfaceVariant),
+                              ),
                               style: FilledButton.styleFrom(
                                 backgroundColor: hasUnsettled
-                                    ? colors.primaryContainer
-                                    : colors.surfaceContainer,
+                                    ? colors.secondaryContainer
+                                    : colors.surfaceContainerHigh,
                                 disabledBackgroundColor:
                                     colors.surfaceContainerHigh,
                                 padding: const EdgeInsets.symmetric(
@@ -501,23 +703,6 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                                 shape: RoundedRectangleBorder(
                                     borderRadius: AppRadius.lgAll),
                               ),
-                              child: _isSettlingAll
-                                  ? SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color:
-                                              colors.onPrimaryContainer))
-                                  : Text(
-                                      hasUnsettled
-                                          ? 'Settle Up'
-                                          : 'All Settled',
-                                      style: AppTextStyles.bodyLg(
-                                          color: hasUnsettled
-                                              ? colors.onPrimaryContainer
-                                              : colors.onSurfaceVariant),
-                                    ),
                             ),
                           ),
                         ],
@@ -536,12 +721,13 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   Future<void> _toggleSettleEntry(LedgerEntry entry) async {
     if (_isProcessing) return;
     setState(() => _isProcessing = true);
-    
+
     try {
+      AppHaptics.selectionClick();
       final repo = ref.read(ledgerRepositoryProvider);
       final newSettleStatus = !entry.isSettled;
       await repo.settleEntry(entry.id, isSettled: newSettleStatus);
-      
+
       if (newSettleStatus) {
         await NotificationService().cancelLedgerReminders(entry.id);
       } else {
@@ -585,12 +771,13 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     if (ok == true && mounted && !_isProcessing) {
       setState(() => _isProcessing = true);
       try {
-        AppHaptics.mediumImpact(); // Haptic for delete
+        AppHaptics.mediumImpact();
         final repo = ref.read(ledgerRepositoryProvider);
         await NotificationService().cancelLedgerReminders(entry.id);
         await repo.deleteEntry(entry.id);
-        
-        final remaining = await repo.fetchEntriesForPerson(widget.personId);
+
+        final remaining =
+            await repo.fetchEntriesForPerson(widget.personId);
         if (remaining.isEmpty && mounted) {
           await repo.deletePerson(widget.personId);
           ref.invalidate(ledgerPeopleProvider);
@@ -606,59 +793,197 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     }
   }
 
-  Future<void> _showSettleSheet(
+  Future<void> _showRecordPaymentSheet(
       List<LedgerEntry> active, double net) async {
+    AppHaptics.lightImpact();
     final colors = context.appColors;
     final absNet = net.abs();
     final ctrl = TextEditingController(text: absNet.toStringAsFixed(2));
+    String paymentMode = 'UPI';
+    final noteCtrl = TextEditingController(
+      text: net > 0
+          ? 'Payment received via UPI'
+          : 'Payment sent via UPI',
+    );
 
-    final result = await showModalBottomSheet<double>(
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: colors.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.xl,
-            left: AppSpacing.md,
-            right: AppSpacing.md,
-            top: AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Settle Up', style: AppTextStyles.titleMd(color: colors.onSurface)),
-              const SizedBox(height: AppSpacing.md),
-              Text('Total unsettled balance is ₹${absNet.toStringAsFixed(2)}.', style: AppTextStyles.bodyLg(color: colors.onSurfaceVariant)),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: ctrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: 'Amount to Settle',
-                  prefixText: '₹ ',
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () => ctrl.clear(),
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final isFull = (double.tryParse(ctrl.text.trim()) ?? 0) >= absNet;
+
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.lg,
+                left: AppSpacing.md,
+                right: AppSpacing.md,
+                top: AppSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.payment_rounded,
+                          color: colors.secondaryContainer, size: 22),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text('Record Payment',
+                          style: AppTextStyles.titleMd(color: colors.onSurface)),
+                    ],
                   ),
-                ),
-                autofocus: true,
+                  const SizedBox(height: 4),
+                  Text(
+                    net > 0
+                        ? '${widget.personName} is paying back debt (Current balance: ₹${absNet.toStringAsFixed(2)})'
+                        : 'You are repaying debt to ${widget.personName} (Current balance: ₹${absNet.toStringAsFixed(2)})',
+                    style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Amount Field
+                  TextField(
+                    controller: ctrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    style: AppTextStyles.displayLg(color: colors.onSurface)
+                        .copyWith(fontSize: 28),
+                    decoration: InputDecoration(
+                      labelText: 'Amount Paid',
+                      prefixText: '₹ ',
+                      filled: true,
+                      fillColor: colors.surfaceContainerLowest,
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () => ctrl.clear(),
+                      ),
+                    ),
+                    autofocus: true,
+                    onChanged: (_) => setSheetState(() {}),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+
+                  // Quick Amount Chips
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ActionChip(
+                          label: Text('Full: ₹${absNet.toStringAsFixed(0)}'),
+                          onPressed: () {
+                            ctrl.text = absNet.toStringAsFixed(2);
+                            setSheetState(() {});
+                          },
+                        ),
+                        if (absNet > 200) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          ActionChip(
+                            label: const Text('₹100'),
+                            onPressed: () {
+                              ctrl.text = '100.00';
+                              setSheetState(() {});
+                            },
+                          ),
+                        ],
+                        if (absNet > 500) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          ActionChip(
+                            label: const Text('₹500'),
+                            onPressed: () {
+                              ctrl.text = '500.00';
+                              setSheetState(() {});
+                            },
+                          ),
+                        ],
+                        if (absNet > 1000) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          ActionChip(
+                            label: const Text('₹1,000'),
+                            onPressed: () {
+                              ctrl.text = '1000.00';
+                              setSheetState(() {});
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Payment Mode Selector
+                  Text('PAYMENT METHOD',
+                      style: AppTextStyles.labelCaps(
+                          color: colors.onSurfaceVariant)),
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    children: ['UPI', 'Cash', 'Bank Transfer', 'Other'].map((mode) {
+                      final isSelected = paymentMode == mode;
+                      return ChoiceChip(
+                        label: Text(mode),
+                        selected: isSelected,
+                        onSelected: (selected) {
+                          if (selected) {
+                            setSheetState(() {
+                              paymentMode = mode;
+                              noteCtrl.text = net > 0
+                                  ? 'Payment received via $mode'
+                                  : 'Payment sent via $mode';
+                            });
+                          }
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Note Field
+                  TextField(
+                    controller: noteCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Note (Optional)',
+                      hintText: 'e.g., GPay transaction',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+
+                  FilledButton(
+                    onPressed: () {
+                      final val = double.tryParse(ctrl.text.trim()) ?? 0;
+                      if (val <= 0) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                            content: Text('Please enter a valid amount.')));
+                        return;
+                      }
+                      Navigator.pop(ctx, {
+                        'amount': val,
+                        'isFull': isFull,
+                        'note': noteCtrl.text.trim(),
+                        'mode': paymentMode,
+                      });
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.secondaryContainer,
+                      padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.md),
+                    ),
+                    child: Text(
+                      isFull ? 'Confirm Full Settlement' : 'Save Payment',
+                      style: AppTextStyles.bodyLg(
+                          color: colors.onSecondaryContainer)
+                          .copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.lg),
-              FilledButton(
-                onPressed: () {
-                  final val = double.tryParse(ctrl.text.trim()) ?? 0;
-                  if (val > 0 && val <= absNet) {
-                    Navigator.pop(ctx, val);
-                  } else {
-                    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Enter a valid amount up to the total balance.')));
-                  }
-                },
-                child: const Text('Confirm Settlement'),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -671,47 +996,70 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       try {
         AppHaptics.heavyImpact();
         final repo = ref.read(ledgerRepositoryProvider);
-        
-        if ((result - absNet).abs() < 0.01) {
+        final amount = result['amount'] as double;
+        final isFull = result['isFull'] as bool;
+        final note = result['note'] as String;
+        final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
+
+        if (userId == null) return;
+
+        if (isFull || (amount - absNet).abs() < 0.01) {
           // Full settlement
           for (final entry in active) {
             await NotificationService().cancelLedgerReminders(entry.id);
           }
           await repo.settleAllForPerson(widget.personId);
-          // Audit trail: a settled entry in the opposite direction for the total net amount
+
+          // Audit record
           await repo.insertEntry(LedgerEntry(
             id: '',
-            userId: ref.read(supabaseClientProvider).auth.currentUser!.id,
+            userId: userId,
             personId: widget.personId,
             amount: absNet,
-            direction: net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe,
+            direction:
+                net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe,
             date: DateTime.now(),
-            note: 'Marked all settled',
+            note: note.isNotEmpty ? note : 'Full Settlement',
             isSettled: true,
             createdAt: DateTime.now(),
           ));
         } else {
-          // Partial settlement -> create offsetting entry
-          final direction = net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe;
-          final entry = LedgerEntry(
+          // Partial repayment: creates offsetting entry without deleting past records
+          final direction =
+              net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe;
+          await repo.insertEntry(LedgerEntry(
             id: '',
-            userId: ref.read(supabaseClientProvider).auth.currentUser!.id,
+            userId: userId,
             personId: widget.personId,
-            amount: result,
+            amount: amount,
             direction: direction,
             date: DateTime.now(),
-            note: 'Partial Settlement',
-            isSettled: false, // Remains active to offset the balance
+            note: note.isNotEmpty ? note : 'Partial Payment',
+            isSettled: false,
             createdAt: DateTime.now(),
-          );
-          await repo.insertEntry(entry);
+          ));
         }
 
         ref.invalidate(ledgerEntriesProvider(widget.personId));
         ref.invalidate(ledgerPeopleProvider);
         ref.invalidate(unsettledEntriesWithPersonProvider);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isFull
+                  ? 'Settled balance with ${widget.personName}'
+                  : 'Recorded payment of ₹${amount.toStringAsFixed(2)}'),
+              backgroundColor: colors.secondaryContainer,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to record payment: $e')));
+        }
       } finally {
         if (mounted) {
           setState(() {
@@ -725,8 +1073,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 }
 
 // ─────────────────────────────────────────────
-// Entry Row — unified list item for Transaction History card
-// Settled entries show strikethrough note and a ✓ Settled badge.
+// Timeline-Style Entry Row
 // ─────────────────────────────────────────────
 class _EntryRow extends StatelessWidget {
   final LedgerEntry entry;
@@ -750,126 +1097,120 @@ class _EntryRow extends StatelessWidget {
     final colors = context.appColors;
     final isPositive = entry.direction == LedgerDirection.owedToMe;
     final isSettled = entry.isSettled;
-    final directionColor =
-        isSettled ? colors.outline : (isPositive ? positiveColor : negativeColor);
+    final directionColor = isSettled
+        ? colors.outline
+        : (isPositive ? positiveColor : negativeColor);
     final fmt = NumberFormat('#,##0.00');
 
-    return Dismissible(
-      key: ValueKey(entry.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: AppSpacing.lg),
-        color: colors.error.withValues(alpha: 0.15),
-        child: Icon(Icons.delete_outline_rounded, color: colors.error),
-      ),
-      confirmDismiss: (_) async {
-        onDelete();
-        return false;
-      },
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onSettle, // long-press unsettled entry to settle it
-        borderRadius: AppRadius.lgAll,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md, vertical: AppSpacing.sm + 4),
-          child: Row(
-            children: [
-              // Direction icon in rounded square
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: directionColor.withValues(alpha: isSettled ? 0.08 : 0.16),
-                  borderRadius: AppRadius.mdAll,
-                ),
-                child: Icon(
-                  isSettled
-                      ? Icons.check_rounded
-                      : isPositive
-                          ? Icons.arrow_downward_rounded
-                          : Icons.arrow_upward_rounded,
-                  color: directionColor,
-                  size: 20,
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onSettle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md, vertical: AppSpacing.sm + 4),
+        child: Row(
+          children: [
+            // Icon
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color:
+                    directionColor.withValues(alpha: isSettled ? 0.08 : 0.16),
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(
+                  color: directionColor.withValues(alpha: isSettled ? 0.2 : 0.4),
+                  width: 1.2,
                 ),
               ),
-              const SizedBox(width: AppSpacing.md),
-  
-              // Note + date
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (entry.note != null && entry.note!.isNotEmpty)
-                      Text(
-                        entry.note!,
-                        style: AppTextStyles.bodyLg(
-                          color: isSettled
-                              ? colors.onSurfaceVariant
-                              : colors.onSurface,
-                        ).copyWith(
-                          decoration: isSettled
-                              ? TextDecoration.lineThrough
-                              : TextDecoration.none,
-                          decorationColor: colors.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    else
-                      Text(
-                        isPositive ? 'Amount lent' : 'Amount borrowed',
-                        style: AppTextStyles.bodyLg(
-                          color: isSettled
-                              ? colors.onSurfaceVariant
-                              : colors.onSurface,
-                        ).copyWith(
-                          decoration: isSettled
-                              ? TextDecoration.lineThrough
-                              : TextDecoration.none,
-                        ),
-                      ),
-                    Text(
-                      DateFormat('dd MMM, yyyy').format(entry.date),
-                      style:
-                          AppTextStyles.bodySm(color: colors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
+              child: Icon(
+                isSettled
+                    ? Icons.check_circle_outline_rounded
+                    : isPositive
+                        ? Icons.arrow_outward_rounded
+                        : Icons.arrow_downward_rounded,
+                color: directionColor,
+                size: 20,
               ),
-  
-              // Amount + status badge
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+            ),
+            const SizedBox(width: AppSpacing.md),
+
+            // Note + Date
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${isPositive ? '+' : '-'}₹${fmt.format(entry.amount)}',
-                    style: AppTextStyles.dataMono(color: directionColor),
-                  ),
-                  const SizedBox(height: 4),
-                    GestureDetector(
-                      onTap: onSettle,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isSettled ? colors.surfaceContainer : colors.surfaceContainerHighest,
-                          borderRadius: AppRadius.pill,
-                          border:
-                              Border.all(color: colors.outlineVariant),
-                        ),
-                        child: Text(
-                          isSettled ? 'Settled' : 'Unsettled',
-                          style: AppTextStyles.bodySm(
-                              color: colors.onSurfaceVariant),
-                        ),
-                      ),
+                    entry.note != null && entry.note!.isNotEmpty
+                        ? entry.note!
+                        : (isPositive ? 'You gave' : 'You received'),
+                    style: AppTextStyles.bodyLg(
+                      color: isSettled
+                          ? colors.onSurfaceVariant
+                          : colors.onSurface,
+                    ).copyWith(
+                      fontWeight: FontWeight.w600,
+                      decoration: isSettled
+                          ? TextDecoration.lineThrough
+                          : TextDecoration.none,
+                      decorationColor: colors.onSurfaceVariant,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    DateFormat('dd MMM, yyyy').format(entry.date),
+                    style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                  ),
                 ],
               ),
-            ],
-          ),
+            ),
+
+            // Amount + Status Pill
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${isPositive ? '+' : '-'}₹${fmt.format(entry.amount)}',
+                  style: AppTextStyles.dataMono(color: directionColor).copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                InkWell(
+                  onTap: onSettle,
+                  borderRadius: AppRadius.pill,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: isSettled
+                          ? colors.surfaceContainer
+                          : colors.surfaceContainerHighest,
+                      borderRadius: AppRadius.pill,
+                      border: Border.all(
+                        color: isSettled
+                            ? colors.outlineVariant
+                            : colors.cardBorder,
+                      ),
+                    ),
+                    child: Text(
+                      isSettled ? '✓ Settled' : 'Unsettled',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: isSettled
+                            ? colors.outline
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -892,16 +1233,13 @@ class _EmptyHistory extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.receipt_long_outlined,
-                size: 48, color: colors.outline),
+            Icon(Icons.receipt_long_outlined, size: 48, color: colors.outline),
             const SizedBox(height: AppSpacing.md),
-            Text('No entries yet',
-                style: AppTextStyles.bodyLg(
-                    color: colors.onSurfaceVariant)),
+            Text('No entries in this view',
+                style: AppTextStyles.bodyLg(color: colors.onSurfaceVariant)),
             const SizedBox(height: 4),
-            Text('Tap "+ Add Entry" to record the first one.',
-                style:
-                    AppTextStyles.bodySm(color: colors.onSurfaceVariant)),
+            Text('Tap "+ Add Entry" to record a new transaction.',
+                style: AppTextStyles.bodySm(color: colors.onSurfaceVariant)),
           ],
         ),
       ),

@@ -21,7 +21,7 @@ extension LedgerSortLabel on LedgerSort {
   String get label => switch (this) {
         LedgerSort.highestBalance => 'Highest Balance',
         LedgerSort.mostOverdue => 'Most Overdue',
-        LedgerSort.mostRecent => 'Recent',
+        LedgerSort.mostRecent => 'Recent Activity',
       };
   String get key => name;
 }
@@ -58,11 +58,19 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
   LedgerSort _sort = LedgerSort.highestBalance;
   LedgerFilter _filter = LedgerFilter.all;
   bool _prefsLoaded = false;
+  String _searchQuery = '';
+  final TextEditingController _searchCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadPrefs();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadPrefs() async {
@@ -103,13 +111,14 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
   Future<void> _confirmReset(BuildContext context) async {
     final colors = context.appColors;
     String input = '';
-    
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) {
         return AlertDialog(
           backgroundColor: colors.surfaceContainerHigh,
-          title: Text('Reset Personal Ledger', style: AppTextStyles.titleMd(color: colors.error)),
+          title: Text('Reset Personal Ledger',
+              style: AppTextStyles.titleMd(color: colors.error)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -149,7 +158,7 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
             ),
           ],
         );
-      }
+      },
     );
 
     if (confirm == true && mounted) {
@@ -158,11 +167,12 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
       ref.invalidate(ledgerPeopleProvider);
       ref.invalidate(ledgerEntriesProvider);
       ref.invalidate(unsettledEntriesWithPersonProvider);
+      AppHaptics.mediumImpact();
     }
   }
 
   List<PersonBalance> _applySortAndFilter(List<PersonBalance> all) {
-    // 1. Filter
+    // 1. Filter by category
     var filtered = all.where((pb) {
       return switch (_filter) {
         LedgerFilter.all => true,
@@ -172,7 +182,15 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
       };
     }).toList();
 
-    // 2. Sort
+    // 2. Filter by search query
+    if (_searchQuery.trim().isNotEmpty) {
+      final q = _searchQuery.trim().toLowerCase();
+      filtered = filtered
+          .where((pb) => pb.person.name.toLowerCase().contains(q))
+          .toList();
+    }
+
+    // 3. Sort
     filtered.sort((a, b) {
       return switch (_sort) {
         LedgerSort.highestBalance =>
@@ -213,18 +231,23 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
-        backgroundColor: colors.background,
+        backgroundColor: colors.surfaceContainerLow,
         elevation: 0,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.md),
-          child: CircleAvatar(
-            backgroundColor: colors.surfaceContainerHighest,
-            child: Icon(Icons.person_outline_rounded,
-                color: colors.onSurfaceVariant, size: 20),
-          ),
+        leading: IconButton(
+          tooltip: 'Back to Settings',
+          icon: Icon(Icons.arrow_back_ios_new_rounded,
+              color: colors.onSurface, size: 20),
+          onPressed: () => context.go(AppRoutes.settings),
         ),
-        title: Text('Personal Ledger',
-            style: AppTextStyles.titleMd(color: colors.onSurface)),
+        title: Row(
+          children: [
+            Icon(Icons.handshake_outlined,
+                color: colors.secondaryContainer, size: 22),
+            const SizedBox(width: AppSpacing.sm),
+            Text('Personal Ledger',
+                style: AppTextStyles.titleMd(color: colors.onSurface)),
+          ],
+        ),
         actions: [
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert_rounded, color: colors.onSurfaceVariant),
@@ -237,7 +260,15 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
             itemBuilder: (context) => [
               PopupMenuItem(
                 value: 'reset',
-                child: Text('Reset Personal Ledger', style: AppTextStyles.bodyLg(color: colors.error)),
+                child: Row(
+                  children: [
+                    Icon(Icons.delete_forever_rounded,
+                        color: colors.error, size: 20),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text('Reset Ledger',
+                        style: AppTextStyles.bodyLg(color: colors.error)),
+                  ],
+                ),
               ),
             ],
           ),
@@ -255,109 +286,299 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
             return const EmptyStateWidget(
               icon: Icons.people_outline_rounded,
               title: 'No people added',
-              subtitle: 'Start tracking who owes you.',
+              subtitle: 'Start tracking who owes you and who you owe.',
             );
           }
 
           final displayed = _applySortAndFilter(allPeople);
 
-          return Stack(
-            children: [
-              CustomScrollView(
-                slivers: [
-                  // ── Summary Cards ──────────────────────────
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
-                      child: _SummarySection(people: allPeople),
-                    ),
-                  ),
+          // Compute counts for filter pills
+          final totalCount = allPeople.length;
+          final receiveCount = allPeople.where((p) => p.netBalance > 0).length;
+          final payCount = allPeople.where((p) => p.netBalance < 0).length;
+          final settledCount = allPeople.where((p) => p.netBalance == 0).length;
 
-                  // ── People Header + Sort ─────────────────────
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.md, AppSpacing.xl, AppSpacing.md, AppSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+          return CustomScrollView(
+            slivers: [
+              // ── Unified Net Position Hero Card ──────────────────────────
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+                  child: _UnifiedNetPositionCard(people: allPeople),
+                ),
+              ),
+
+              // ── Search & Filter Controls ─────────────────────────────
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Search Bar with Sort menu
+                      Row(
                         children: [
-                          Text('People',
-                              style: AppTextStyles.titleMd(
-                                  color: colors.onSurface)),
-                          const SizedBox(height: AppSpacing.md),
-                          _SortFilterBar(
-                            currentSort: _sort,
-                            currentFilter: _filter,
-                            onSortChanged: _setSort,
-                            onFilterChanged: _setFilter,
+                          Expanded(
+                            child: Container(
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHigh,
+                                borderRadius: AppRadius.mdAll,
+                                border: Border.all(color: colors.cardBorder),
+                              ),
+                              child: TextField(
+                                controller: _searchCtrl,
+                                onChanged: (val) =>
+                                    setState(() => _searchQuery = val),
+                                style: AppTextStyles.bodySm(color: colors.onSurface),
+                                decoration: InputDecoration(
+                                  hintText: 'Search people...',
+                                  hintStyle: AppTextStyles.bodySm(
+                                      color: colors.onSurfaceVariant),
+                                  prefixIcon: Icon(Icons.search_rounded,
+                                      size: 18, color: colors.onSurfaceVariant),
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          icon: Icon(Icons.close_rounded,
+                                              size: 16,
+                                              color: colors.onSurfaceVariant),
+                                          onPressed: () {
+                                            _searchCtrl.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                        )
+                                      : null,
+                                  border: InputBorder.none,
+                                  contentPadding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          // Sort Menu Button
+                          PopupMenuButton<LedgerSort>(
+                            icon: Container(
+                              height: 44,
+                              width: 44,
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHigh,
+                                borderRadius: AppRadius.mdAll,
+                                border: Border.all(color: colors.cardBorder),
+                              ),
+                              child: Icon(Icons.sort_rounded,
+                                  size: 20, color: colors.onSurfaceVariant),
+                            ),
+                            tooltip: 'Sort by',
+                            color: colors.surfaceContainerHigh,
+                            initialValue: _sort,
+                            onSelected: _setSort,
+                            itemBuilder: (context) => LedgerSort.values
+                                .map(
+                                  (s) => PopupMenuItem(
+                                    value: s,
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          s == _sort
+                                              ? Icons.radio_button_checked_rounded
+                                              : Icons.radio_button_unchecked_rounded,
+                                          size: 18,
+                                          color: s == _sort
+                                              ? colors.secondaryContainer
+                                              : colors.onSurfaceVariant,
+                                        ),
+                                        const SizedBox(width: AppSpacing.sm),
+                                        Text(s.label,
+                                            style: AppTextStyles.bodySm(
+                                                color: colors.onSurface)),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                                .toList(),
                           ),
                         ],
                       ),
-                    ),
-                  ),
+                      const SizedBox(height: AppSpacing.sm),
 
-                  // ── People list unified card ───────────────────────────
-                  if (displayed.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _EmptyPeople(),
-                    )
-                  else
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          left: AppSpacing.md,
-                          right: AppSpacing.md,
-                          bottom: AppSpacing.xl + 100, // Space for FAB
-                        ),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerHigh,
-                            borderRadius: AppRadius.lgAll,
-                            border: Border.all(color: colors.cardBorder),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: AppRadius.lgAll,
-                            child: Column(
-                              children: List.generate(displayed.length, (i) {
-                                final pb = displayed[i];
-                                final isLast = i == displayed.length - 1;
-                                return Column(
-                                  children: [
-                                    _PersonTile(
-                                      personBalance: pb,
-                                      onTap: () {
-                                        AppHaptics.lightImpact();
-                                        context.push(
-                                          AppRoutes.ledgerPersonDetail,
-                                          extra: pb.person,
-                                        );
-                                      },
-                                      onDelete: () => _deletePerson(context, pb.person),
-                                      onEdit: () => _editPerson(context, pb.person),
-                                    ),
-                                    if (!isLast)
-                                      Divider(
-                                        height: 1,
-                                        indent: AppSpacing.md,
-                                        endIndent: AppSpacing.md,
-                                        color: colors.outlineVariant
-                                            .withValues(alpha: 0.25),
-                                      ),
-                                  ],
-                                );
-                              }),
+                      // Filter Pills
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        child: Row(
+                          children: [
+                            _buildFilterChip(
+                              label: 'All',
+                              count: totalCount,
+                              isSelected: _filter == LedgerFilter.all,
+                              onTap: () => _setFilter(LedgerFilter.all),
+                              colors: colors,
                             ),
-                          ),
+                            _buildFilterChip(
+                              label: 'Owes You',
+                              count: receiveCount,
+                              isSelected: _filter == LedgerFilter.owesYou,
+                              onTap: () => _setFilter(LedgerFilter.owesYou),
+                              colors: colors,
+                              accentColor: colors.secondaryContainer,
+                            ),
+                            _buildFilterChip(
+                              label: 'You Owe',
+                              count: payCount,
+                              isSelected: _filter == LedgerFilter.youOwe,
+                              onTap: () => _setFilter(LedgerFilter.youOwe),
+                              colors: colors,
+                              accentColor: colors.error,
+                            ),
+                            _buildFilterChip(
+                              label: 'Settled',
+                              count: settledCount,
+                              isSelected: _filter == LedgerFilter.settled,
+                              onTap: () => _setFilter(LedgerFilter.settled),
+                              colors: colors,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // ── People List Unified Container ───────────────────────────
+              if (displayed.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _EmptyFilteredPeople(hasSearch: _searchQuery.isNotEmpty),
+                )
+              else
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      left: AppSpacing.md,
+                      right: AppSpacing.md,
+                      top: AppSpacing.xs,
+                      bottom: AppSpacing.xl + 100, // Space for bottom nav & FAB
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHigh,
+                        borderRadius: AppRadius.lgAll,
+                        border: Border.all(color: colors.cardBorder),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: AppRadius.lgAll,
+                        child: Column(
+                          children: List.generate(displayed.length, (i) {
+                            final pb = displayed[i];
+                            final isLast = i == displayed.length - 1;
+                            return Column(
+                              children: [
+                                _PersonTile(
+                                  personBalance: pb,
+                                  onTap: () {
+                                    AppHaptics.lightImpact();
+                                    context.push(
+                                      AppRoutes.ledgerPersonDetail,
+                                      extra: pb.person,
+                                    );
+                                  },
+                                  onQuickAdd: () {
+                                    AppHaptics.mediumImpact();
+                                    context.push(
+                                        '${AppRoutes.ledgerAddEntry}?personId=${pb.person.id}');
+                                  },
+                                  onDelete: () =>
+                                      _deletePerson(context, pb.person),
+                                  onEdit: () =>
+                                      _editPerson(context, pb.person),
+                                ),
+                                if (!isLast)
+                                  Divider(
+                                    height: 1,
+                                    indent: AppSpacing.md,
+                                    endIndent: AppSpacing.md,
+                                    color: colors.outlineVariant
+                                        .withValues(alpha: 0.25),
+                                  ),
+                              ],
+                            );
+                          }),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+                ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildFilterChip({
+    required String label,
+    required int count,
+    required bool isSelected,
+    required VoidCallback onTap,
+    required AppColorsExtension colors,
+    Color? accentColor,
+  }) {
+    final effectiveAccent = accentColor ?? colors.secondaryContainer;
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpacing.xs),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.pill,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 4, vertical: AppSpacing.xs + 2),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? effectiveAccent.withValues(alpha: 0.16)
+                : colors.surfaceContainerHigh,
+            borderRadius: AppRadius.pill,
+            border: Border.all(
+              color: isSelected ? effectiveAccent : colors.cardBorder,
+              width: isSelected ? 1.5 : 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: AppTextStyles.bodySm(
+                  color: isSelected ? effectiveAccent : colors.onSurfaceVariant,
+                ).copyWith(
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? effectiveAccent.withValues(alpha: 0.24)
+                      : colors.surfaceContainerHighest,
+                  borderRadius: AppRadius.pill,
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected ? effectiveAccent : colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -369,7 +590,7 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
         backgroundColor: context.appColors.surfaceContainerHigh,
         title: Text('Delete ${person.name}?'),
         content: const Text(
-            'This will permanently delete this person and all their entries.'),
+            'This will permanently delete this person and all their ledger history.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -385,6 +606,7 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
     if (ok == true) {
       await ref.read(ledgerRepositoryProvider).deletePerson(person.id);
       ref.invalidate(ledgerPeopleProvider);
+      AppHaptics.mediumImpact();
     }
   }
 
@@ -410,22 +632,23 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
         ],
       ),
     );
-    if (newName != null && newName.isNotEmpty) {
+    if (newName != null && newName.isNotEmpty && newName != person.name) {
       await ref
           .read(ledgerRepositoryProvider)
           .updatePerson(person.copyWith(name: newName));
       ref.invalidate(ledgerPeopleProvider);
+      AppHaptics.lightImpact();
     }
   }
 }
 
 // ─────────────────────────────────────────────
-// Summary Section — 3 distinct stacked cards
+// Unified Luminous Net Position Hero Card
 // ─────────────────────────────────────────────
-class _SummarySection extends StatelessWidget {
+class _UnifiedNetPositionCard extends StatelessWidget {
   final List<PersonBalance> people;
 
-  const _SummarySection({required this.people});
+  const _UnifiedNetPositionCard({required this.people});
 
   @override
   Widget build(BuildContext context) {
@@ -448,243 +671,226 @@ class _SummarySection extends StatelessWidget {
     }
     final net = totalReceive - totalPay;
 
-    final positiveColor = colors.secondaryContainer; // teal
-    final negativeColor = colors.error;              // red/coral
+    final positiveColor = colors.secondaryContainer; // Teal / Emerald
+    final negativeColor = colors.error;              // Coral / Rose
+    final neutralColor = colors.onSurface;
 
-    return Column(
-      children: [
-        // Net Position Card
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHigh,
-            borderRadius: AppRadius.lgAll,
-            border: Border.all(color: colors.cardBorder),
+    final primaryColor = net > 0
+        ? positiveColor
+        : net < 0
+            ? negativeColor
+            : neutralColor;
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: AppRadius.lgAll,
+        border: Border.all(
+          color: net != 0
+              ? primaryColor.withValues(alpha: 0.28)
+              : colors.cardBorder,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: primaryColor.withValues(alpha: 0.08),
+            blurRadius: 18,
+            offset: const Offset(0, 4),
           ),
-          padding: const EdgeInsets.symmetric(
-              vertical: AppSpacing.xl, horizontal: AppSpacing.md),
-          child: Column(
+        ],
+      ),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header with Status Badge
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'NET POSITION',
-                style: AppTextStyles.labelCaps(
-                    color: colors.onSurfaceVariant),
+                style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                net == 0
-                    ? '₹0.00'
-                    : '${net > 0 ? '+' : '-'}₹${fmt.format(net.abs())}',
-                style: AppTextStyles.displayLg(
-                  color: net > 0
-                      ? positiveColor
-                      : net < 0
-                          ? negativeColor
-                          : colors.onSurface,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-
-        // Total Receive Card
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHigh,
-            borderRadius: AppRadius.lgAll,
-            border: Border.all(color: colors.cardBorder),
-          ),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "TOTAL YOU'LL RECEIVE",
-                      style: AppTextStyles.labelCaps(
-                          color: colors.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      '₹${fmt.format(totalReceive)}',
-                      style: AppTextStyles.titleMd(
-                          color: positiveColor),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'from $receiveCount ${receiveCount == 1 ? 'person' : 'people'}',
-                      style: AppTextStyles.bodySm(
-                          color: colors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              Semantics(
-                label: 'Incoming funds indicator',
-                child: Icon(Icons.arrow_downward_rounded,
-                    color: positiveColor, size: 18),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-
-        // Total Owe Card
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHigh,
-            borderRadius: AppRadius.lgAll,
-            border: Border.all(color: colors.cardBorder),
-          ),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "TOTAL YOU OWE",
-                      style: AppTextStyles.labelCaps(
-                          color: colors.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      '₹${fmt.format(totalPay)}',
-                      style: AppTextStyles.titleMd(
-                          color: negativeColor),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'to $payCount ${payCount == 1 ? 'person' : 'people'}',
-                      style: AppTextStyles.bodySm(
-                          color: colors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              Semantics(
-                label: 'Outgoing funds indicator',
-                child: Icon(Icons.arrow_upward_rounded,
-                    color: negativeColor, size: 18),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// Sort & Filter bar (horizontal pills)
-// ─────────────────────────────────────────────
-class _SortFilterBar extends StatelessWidget {
-  final LedgerSort currentSort;
-  final LedgerFilter currentFilter;
-  final ValueChanged<LedgerSort> onSortChanged;
-  final ValueChanged<LedgerFilter> onFilterChanged;
-
-  const _SortFilterBar({
-    required this.currentSort,
-    required this.currentFilter,
-    required this.onSortChanged,
-    required this.onFilterChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    
-    Widget buildPill(String label, bool isSelected, VoidCallback onTap, {IconData? icon}) {
-      return Padding(
-        padding: const EdgeInsets.only(right: AppSpacing.sm),
-        child: GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md, vertical: AppSpacing.xs + 2),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? colors.surfaceContainerHighest
-                  : Colors.transparent,
-              borderRadius: AppRadius.pill,
-              border: Border.all(
-                color: isSelected
-                    ? colors.outlineVariant
-                    : colors.cardBorder,
-              ),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  label,
-                  style: AppTextStyles.bodySm(
-                    color: isSelected
-                        ? colors.onSurface
-                        : colors.onSurfaceVariant,
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: primaryColor.withValues(alpha: 0.12),
+                  borderRadius: AppRadius.pill,
+                  border: Border.all(
+                    color: primaryColor.withValues(alpha: 0.3),
+                    width: 1,
                   ),
                 ),
-                if (icon != null) ...[
-                  const SizedBox(width: 4),
-                  Icon(icon,
-                      size: 16,
-                      color: isSelected
-                          ? colors.onSurface
-                          : colors.onSurfaceVariant),
-                ],
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      net > 0
+                          ? Icons.trending_up_rounded
+                          : net < 0
+                              ? Icons.trending_down_rounded
+                              : Icons.check_circle_outline_rounded,
+                      size: 13,
+                      color: primaryColor,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      net > 0
+                          ? 'Overall: People owe you'
+                          : net < 0
+                              ? 'Overall: You owe'
+                              : 'All settled up',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: primaryColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // Big Bold Net Position Figure
+          Text(
+            net == 0
+                ? '₹0.00'
+                : '${net > 0 ? '+' : '-'}₹${fmt.format(net.abs())}',
+            style: AppTextStyles.displayLg(color: primaryColor).copyWith(
+              fontSize: 34,
+              letterSpacing: -0.5,
+              fontWeight: FontWeight.w700,
             ),
           ),
-        ),
-      );
-    }
+          const SizedBox(height: AppSpacing.md),
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Filters Row
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          child: Row(
+          // Divider
+          Divider(
+            height: 1,
+            color: colors.outlineVariant.withValues(alpha: 0.25),
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // Dual Side-by-Side Breakdown Metrics
+          Row(
             children: [
-              Icon(Icons.filter_list_rounded, size: 16, color: colors.onSurfaceVariant),
-              const SizedBox(width: 8),
-              ...LedgerFilter.values.map((f) => buildPill(
-                    f.label,
-                    f == currentFilter,
-                    () => onFilterChanged(f),
-                  )),
+              // You'll Receive Card
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLowest,
+                    borderRadius: AppRadius.mdAll,
+                    border: Border.all(
+                      color: positiveColor.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.arrow_downward_rounded,
+                              size: 14, color: positiveColor),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              "YOU'LL RECEIVE",
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.5,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '₹${fmt.format(totalReceive)}',
+                        style: AppTextStyles.titleMd(color: positiveColor)
+                            .copyWith(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'from $receiveCount ${receiveCount == 1 ? 'person' : 'people'}',
+                        style: AppTextStyles.bodySm(
+                            color: colors.onSurfaceVariant),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+
+              // You Owe Card
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLowest,
+                    borderRadius: AppRadius.mdAll,
+                    border: Border.all(
+                      color: negativeColor.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.arrow_upward_rounded,
+                              size: 14, color: negativeColor),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              "YOU OWE",
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.5,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '₹${fmt.format(totalPay)}',
+                        style: AppTextStyles.titleMd(color: negativeColor)
+                            .copyWith(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'to $payCount ${payCount == 1 ? 'person' : 'people'}',
+                        style: AppTextStyles.bodySm(
+                            color: colors.onSurfaceVariant),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        // Sorts Row
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          child: Row(
-            children: [
-              Icon(Icons.sort_rounded, size: 16, color: colors.onSurfaceVariant),
-              const SizedBox(width: 8),
-              ...LedgerSort.values.map((s) => buildPill(
-                    s.label,
-                    s == currentSort,
-                    () => onSortChanged(s),
-                  )),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -695,12 +901,14 @@ class _SortFilterBar extends StatelessWidget {
 class _PersonTile extends StatelessWidget {
   final PersonBalance personBalance;
   final VoidCallback onTap;
+  final VoidCallback onQuickAdd;
   final VoidCallback onDelete;
   final VoidCallback onEdit;
 
   const _PersonTile({
     required this.personBalance,
     required this.onTap,
+    required this.onQuickAdd,
     required this.onDelete,
     required this.onEdit,
   });
@@ -722,15 +930,37 @@ class _PersonTile extends StatelessWidget {
     if (net > 0) {
       balanceColor = positiveColor;
       balanceLabel = '+₹${fmt.format(net)}';
-      directionLabel = 'They owe you';
+      directionLabel = 'Owes you';
     } else if (net < 0) {
       balanceColor = negativeColor;
       balanceLabel = '-₹${fmt.format(net.abs())}';
-      directionLabel = 'You owe them';
+      directionLabel = 'You owe';
     } else {
-      balanceColor = colors.outline;
+      balanceColor = colors.onSurfaceVariant;
       balanceLabel = '₹0.00';
       directionLabel = 'Settled up';
+    }
+
+    // Relative activity subtitle
+    String activityText = 'All settled up';
+    if (net != 0 && personBalance.oldestActiveDate != null) {
+      final days =
+          DateTime.now().difference(personBalance.oldestActiveDate!).inDays;
+      if (days <= 0) {
+        activityText = 'Active since today';
+      } else if (days == 1) {
+        activityText = 'Active for 1 day';
+      } else {
+        activityText = 'Active for $days days';
+      }
+    } else if (personBalance.latestActivityDate != null) {
+      final days =
+          DateTime.now().difference(personBalance.latestActivityDate!).inDays;
+      if (days <= 0) {
+        activityText = 'Last activity today';
+      } else {
+        activityText = 'Last activity $days days ago';
+      }
     }
 
     return InkWell(
@@ -741,60 +971,97 @@ class _PersonTile extends StatelessWidget {
             horizontal: AppSpacing.md, vertical: AppSpacing.sm + 4),
         child: Row(
           children: [
-              // Avatar circle with initials or emoji
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: balanceColor.withValues(alpha: 0.15),
-                  borderRadius: AppRadius.smAll, // Rounded square like mock
-                ),
-                child: Center(
-                  child: Text(person.avatarEmoji,
-                      style: const TextStyle(fontSize: 20)),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-
-              // Name + Activity
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(person.name,
-                        style: AppTextStyles.bodyLg(color: colors.onSurface)
-                            .copyWith(fontWeight: FontWeight.w600)),
-                  ],
+            // Avatar with Status Ring
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: balanceColor.withValues(alpha: 0.12),
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(
+                  color: net != 0
+                      ? balanceColor.withValues(alpha: 0.5)
+                      : colors.outlineVariant.withValues(alpha: 0.3),
+                  width: 1.8,
                 ),
               ),
+              child: Center(
+                child: Text(
+                  person.avatarInitials,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: balanceColor,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
 
-              // Balance + Direction
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+            // Name + Relative Activity
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    balanceLabel,
-                    style: AppTextStyles.dataMono(color: balanceColor),
+                    person.name,
+                    style: AppTextStyles.bodyLg(color: colors.onSurface)
+                        .copyWith(fontWeight: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    directionLabel,
-                    style: AppTextStyles.bodySm(
-                        color: colors.onSurfaceVariant),
+                    activityText,
+                    style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+
+            // Balance + Direction
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  balanceLabel,
+                  style: AppTextStyles.dataMono(color: balanceColor).copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  directionLabel,
+                  style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                ),
+              ],
+            ),
+            const SizedBox(width: AppSpacing.xs),
+
+            // 1-Tap Quick "+ Add" action button
+            IconButton(
+              icon: Icon(Icons.add_circle_outline_rounded,
+                  size: 22, color: colors.secondaryContainer),
+              tooltip: 'Add entry for ${person.name}',
+              onPressed: onQuickAdd,
+            ),
+          ],
         ),
+      ),
     );
   }
 }
 
 // ─────────────────────────────────────────────
-// Empty state
+// Empty Filtered State
 // ─────────────────────────────────────────────
-class _EmptyPeople extends StatelessWidget {
+class _EmptyFilteredPeople extends StatelessWidget {
+  final bool hasSearch;
+  const _EmptyFilteredPeople({required this.hasSearch});
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -804,16 +1071,22 @@ class _EmptyPeople extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.people_outline_rounded,
-                size: 72, color: colors.outline),
-            const SizedBox(height: AppSpacing.lg),
-            Text('No people yet',
-                style: AppTextStyles.titleMd(color: colors.onSurface)),
-            const SizedBox(height: AppSpacing.sm),
+            Icon(
+              hasSearch ? Icons.search_off_rounded : Icons.filter_alt_off_rounded,
+              size: 56,
+              color: colors.outline,
+            ),
+            const SizedBox(height: AppSpacing.md),
             Text(
-              'Tap + to add an entry and create your first person.',
-              style: AppTextStyles.bodySm(
-                  color: colors.onSurfaceVariant),
+              hasSearch ? 'No matching people found' : 'No people in this filter',
+              style: AppTextStyles.titleMd(color: colors.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              hasSearch
+                  ? 'Try checking for typos or searching a different name.'
+                  : 'Change your filter above to view other ledger entries.',
+              style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
           ],

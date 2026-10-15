@@ -198,9 +198,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // ── Sticky Filters Area ─────────────────────────────────────────
+      body: CustomScrollView(
+        controller: _scrollCtrl,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ── Filters Area ─────────────────────────────────────────
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
             color: context.appColors.surfaceContainerLow,
@@ -396,33 +401,97 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
           ),
 
-          // ── Results Area ────────────────────────────────────────────────
-          Expanded(
-            child: _buildResults(paginatedState),
-          ),
+          // Active Filters indicator banner
+          if (filters.hasAnyFilter)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md, 0, AppSpacing.md, AppSpacing.xs),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm + 2, vertical: AppSpacing.xs),
+                decoration: BoxDecoration(
+                  color: context.appColors.primaryContainer
+                      .withValues(alpha: 0.12),
+                  borderRadius: AppRadius.pill,
+                  border: Border.all(
+                    color: context.appColors.primaryContainer
+                        .withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.filter_alt_rounded,
+                        size: 14, color: context.appColors.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Filtered results',
+                      style: AppTextStyles.labelCaps(
+                          color: context.appColors.primary),
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () {
+                        AppHaptics.selectionClick();
+                        _searchCtrl.clear();
+                        ref.read(historyFiltersProvider.notifier).state =
+                            const HistoryFilters();
+                      },
+                      child: Text(
+                        'Clear all',
+                        style: AppTextStyles.labelCaps(
+                                color: context.appColors.onSurfaceVariant)
+                            .copyWith(decoration: TextDecoration.underline),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+
+          // ── Results Slivers ─────────────────────────────────────────────
+          ..._buildSliverResults(paginatedState),
         ],
       ),
     );
   }
 
-  Widget _buildResults(HistoryPaginatedState state) {
+  List<Widget> _buildSliverResults(HistoryPaginatedState state) {
     // Initial load
     if (state.isLoadingMore && state.expenses.isEmpty) {
-      return const ListShimmer(count: 6, itemHeight: 64);
+      return const [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: ListShimmer(count: 6, itemHeight: 64),
+        ),
+      ];
     }
 
     if (state.error != null && state.expenses.isEmpty) {
-      return AppErrorView(
-        message: 'Unable to load history.',
-        onRetry: () => ref.read(historyPaginatedProvider.notifier).resetAndFetch(),
-      );
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: AppErrorView(
+            message: 'Unable to load history.',
+            onRetry: () =>
+                ref.read(historyPaginatedProvider.notifier).resetAndFetch(),
+          ),
+        ),
+      ];
     }
 
     if (state.expenses.isEmpty) {
       final filters = ref.read(historyFiltersProvider);
-      return filters.hasAnyFilter
-          ? const _EmptyFilterResults()
-          : const _EmptyHistory();
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: filters.hasAnyFilter
+              ? const _EmptyFilterResults()
+              : const _EmptyHistory(),
+        ),
+      ];
     }
 
     final filters = ref.read(historyFiltersProvider);
@@ -441,7 +510,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       }
     } else {
       final grouped = _groupByMonth(state.expenses);
-      
+
       if (_expandedMonths.isEmpty && grouped.isNotEmpty) {
         _expandedMonths.add(grouped.first.label); // Auto-expand first month
       }
@@ -449,7 +518,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       for (int i = 0; i < grouped.length; i++) {
         final group = grouped[i];
         final isExpanded = _expandedMonths.contains(group.label);
-        
+
         flatList.add(_HistoryListItem(
           isHeader: true,
           group: group,
@@ -470,67 +539,76 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       }
     }
 
-    return ListView.builder(
-      controller: _scrollCtrl,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
-      ),
-      itemCount: flatList.length + 1, // +1 for footer
-      itemBuilder: (context, i) {
-        if (i == flatList.length) {
-          // Footer
-          if (!state.isLoadingMore && !state.allFetched) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) ref.read(historyPaginatedProvider.notifier).loadMore();
-            });
-          }
-          if (state.isLoadingMore || !state.allFetched) {
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (state.allFetched && state.expenses.isNotEmpty) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-              child: Center(
-                child: Text(
-                  '${state.expenses.length} transactions loaded',
-                  style: AppTextStyles.labelCaps(color: context.appColors.outline),
-                ),
-              ),
-            );
-          }
-          return const SizedBox.shrink();
-        }
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.md,
+        ),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, i) {
+              if (i == flatList.length) {
+                // Footer
+                if (!state.isLoadingMore && !state.allFetched) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) {
+                      ref.read(historyPaginatedProvider.notifier).loadMore();
+                    }
+                  });
+                }
+                if (state.isLoadingMore || !state.allFetched) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (state.allFetched && state.expenses.isNotEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                    child: Center(
+                      child: Text(
+                        '${state.expenses.length} transactions loaded',
+                        style: AppTextStyles.labelCaps(
+                            color: context.appColors.outline),
+                      ),
+                    ),
+                  );
+                }
+                return const SizedBox.shrink();
+              }
 
-        final item = flatList[i];
-        if (item.isHeader) {
-          return Padding(
-            padding: EdgeInsets.only(top: item.isFirstInList ? 0 : AppSpacing.sm),
-            child: _MonthHeader(
-              group: item.group!,
-              isExpanded: item.isExpanded,
-              onTap: () {
-                setState(() {
-                  if (_expandedMonths.contains(item.group!.label)) {
-                    _expandedMonths.remove(item.group!.label);
-                  } else {
-                    _expandedMonths.add(item.group!.label);
-                  }
-                });
-              },
-            ),
-          );
-        } else {
-          return _SwipeableTransactionRow(
-            expense: item.expense!,
-            isLast: item.isLastInGroup,
-          );
-        }
-      },
-    );
+              final item = flatList[i];
+              if (item.isHeader) {
+                return Padding(
+                  padding: EdgeInsets.only(
+                      top: item.isFirstInList ? 0 : AppSpacing.sm),
+                  child: _MonthHeader(
+                    group: item.group!,
+                    isExpanded: item.isExpanded,
+                    onTap: () {
+                      setState(() {
+                        if (_expandedMonths.contains(item.group!.label)) {
+                          _expandedMonths.remove(item.group!.label);
+                        } else {
+                          _expandedMonths.add(item.group!.label);
+                        }
+                      });
+                    },
+                  ),
+                );
+              } else {
+                return _SwipeableTransactionRow(
+                  expense: item.expense!,
+                  isLast: item.isLastInGroup,
+                );
+              }
+            },
+            childCount: flatList.length + 1,
+          ),
+        ),
+      ),
+    ];
   }
 
   /// Groups expenses by `yyyy-MM` key, sorted newest first.
@@ -815,19 +893,20 @@ class _SwipeableTransactionRow extends ConsumerWidget {
                       style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
                     ),
                     if (expense.note != null && expense.note!.isNotEmpty)
-                      Text(
-                        expense.note!,
-                        style: AppTextStyles.bodySm(
-                            color: context.appColors.onSurfaceVariant),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      _buildHighlightedNote(
+                          expense.note!,
+                          ref.watch(historyFiltersProvider).searchText,
+                          context),
                     if (expense.tags.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4.0),
                         child: Wrap(
                           spacing: 4,
-                          children: expense.tags.map((t) => Text('#${t.name}', style: AppTextStyles.labelCaps(color: context.appColors.primary))).toList(),
+                          children: expense.tags
+                              .map((t) => Text('#${t.name}',
+                                  style: AppTextStyles.labelCaps(
+                                      color: context.appColors.primary)))
+                              .toList(),
                         ),
                       ),
                   ],
@@ -838,7 +917,8 @@ class _SwipeableTransactionRow extends ConsumerWidget {
                 children: [
                   Text(
                     '-${fmt.format(expense.amount)}',
-                    style: AppTextStyles.dataMono(color: context.appColors.onSurface),
+                    style: AppTextStyles.dataMono(
+                        color: context.appColors.onSurface),
                   ),
                   Text(
                     dateLabel,
@@ -851,6 +931,45 @@ class _SwipeableTransactionRow extends ConsumerWidget {
           ),
         ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildHighlightedNote(
+      String note, String query, BuildContext context) {
+    final style =
+        AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant);
+    final trimmedQuery = query.trim().toLowerCase();
+    final noteLower = note.toLowerCase();
+
+    if (trimmedQuery.isEmpty || !noteLower.contains(trimmedQuery)) {
+      return Text(note,
+          style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
+    }
+
+    final startIndex = noteLower.indexOf(trimmedQuery);
+    final endIndex = startIndex + trimmedQuery.length;
+
+    return RichText(
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      text: TextSpan(
+        style: style,
+        children: [
+          if (startIndex > 0)
+            TextSpan(text: note.substring(0, startIndex)),
+          TextSpan(
+            text: note.substring(startIndex, endIndex),
+            style: style.copyWith(
+              color: context.appColors.primary,
+              fontWeight: FontWeight.bold,
+              backgroundColor:
+                  context.appColors.primary.withValues(alpha: 0.18),
+            ),
+          ),
+          if (endIndex < note.length)
+            TextSpan(text: note.substring(endIndex)),
+        ],
       ),
     );
   }

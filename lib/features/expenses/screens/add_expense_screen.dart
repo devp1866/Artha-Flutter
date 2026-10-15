@@ -926,6 +926,51 @@ class _AmountSection extends ConsumerWidget {
             ),
           ],
         ),
+
+        // Quick amount adjustment pills (+10, +50, +100, +500)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm + 2),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [10, 50, 100, 500].map((amt) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: InkWell(
+                    onTap: () {
+                      AppHaptics.selectionClick();
+                      final current = double.tryParse(
+                              controller.text.trim().replaceAll(',', '')) ??
+                          0;
+                      final total = current + amt;
+                      controller.text = total == total.roundToDouble()
+                          ? total.toInt().toString()
+                          : total.toStringAsFixed(2);
+                    },
+                    borderRadius: AppRadius.pill,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: context.appColors.surfaceContainerHigh,
+                        borderRadius: AppRadius.pill,
+                        border:
+                            Border.all(color: context.appColors.cardBorder),
+                      ),
+                      child: Text(
+                        '+$amt',
+                        style: AppTextStyles.labelCaps(
+                          color: context.appColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1039,6 +1084,16 @@ class _CategoryButton extends StatelessWidget {
                 ? context.appColors.primaryContainer
                 : context.appColors.outlineVariant.withValues(alpha: 0.30),
           ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: cat.color.withValues(alpha: 0.35),
+                    blurRadius: 10,
+                    spreadRadius: 1,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

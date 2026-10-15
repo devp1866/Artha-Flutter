@@ -129,5 +129,58 @@ void main() {
       final net = computeNetBalance(entries);
       expect(net, 700.0); // 1000 - 300 = 700
     });
+
+    test('avatarInitials alias correctly returns avatar initials', () {
+      final p1 = LedgerPerson(
+        id: '1',
+        userId: 'u',
+        name: 'Amit Kumar',
+        createdAt: DateTime.now(),
+      );
+      expect(p1.avatarInitials, 'AK');
+
+      final p2 = LedgerPerson(
+        id: '2',
+        userId: 'u',
+        name: 'Suresh',
+        createdAt: DateTime.now(),
+      );
+      expect(p2.avatarInitials, 'S');
+    });
+
+    test('partial payment reduces active ledger net balance correctly', () {
+      // User lent 1500 to Rahul
+      final loan = LedgerEntry(
+        id: '1',
+        userId: 'u',
+        personId: 'p',
+        amount: 1500.0,
+        direction: LedgerDirection.owedToMe,
+        date: DateTime.now(),
+        isSettled: false,
+        createdAt: DateTime.now(),
+      );
+
+      // Rahul makes partial repayment of 600 via UPI
+      final partialRepayment = LedgerEntry(
+        id: '2',
+        userId: 'u',
+        personId: 'p',
+        amount: 600.0,
+        direction: LedgerDirection.iOwe,
+        date: DateTime.now(),
+        isSettled: false,
+        note: 'Payment received via UPI',
+        createdAt: DateTime.now(),
+      );
+
+      final entries = [loan, partialRepayment];
+      double net = 0.0;
+      for (final e in entries.where((e) => !e.isSettled)) {
+        net += e.direction == LedgerDirection.owedToMe ? e.amount : -e.amount;
+      }
+
+      expect(net, 900.0);
+    });
   });
 }

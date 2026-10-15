@@ -71,25 +71,6 @@ class _LedgerShellState extends ConsumerState<LedgerShell>
       child: Scaffold(
         backgroundColor: colors.background,
         extendBody: true,
-        appBar: AppBar(
-          backgroundColor: colors.surfaceContainerLow,
-          elevation: 0,
-          leading: IconButton(
-            tooltip: 'Back to Settings',
-            icon: Icon(Icons.arrow_back_ios_new_rounded,
-                color: colors.onSurface, size: 20),
-            onPressed: () => context.go(AppRoutes.settings),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.handshake_outlined,
-                  color: colors.secondaryContainer, size: 22),
-              const SizedBox(width: AppSpacing.sm),
-              Text('Personal Ledger',
-                  style: AppTextStyles.titleMd(color: colors.onSurface)),
-            ],
-          ),
-        ),
         body: AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
           switchInCurve: Curves.easeInOut,

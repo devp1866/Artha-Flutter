@@ -20,6 +20,8 @@ class LedgerPerson {
     return name.substring(0, 1).toUpperCase();
   }
 
+  String get avatarInitials => avatarEmoji;
+
   factory LedgerPerson.fromMap(Map<String, dynamic> map) {
     return LedgerPerson(
       id: map['id'] as String,

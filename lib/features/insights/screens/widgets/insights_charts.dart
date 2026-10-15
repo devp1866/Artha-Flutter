@@ -112,27 +112,57 @@ class TrendSelector extends StatelessWidget {
     required this.onChanged,
   });
 
+  static const _options = [
+    (1, '1M'),
+    (3, '3M'),
+    (6, '6M'),
+    (12, '1Y'),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<int>(
-      segments: const [
-        ButtonSegment(value: 1, label: Text('1M')),
-        ButtonSegment(value: 3, label: Text('3M')),
-        ButtonSegment(value: 6, label: Text('6M')),
-        ButtonSegment(value: 12, label: Text('1Y')),
-      ],
-      selected: {current},
-      onSelectionChanged: (set) {
-        if (set.isNotEmpty) {
-          AppHaptics.selectionClick();
-          onChanged(set.first);
-        }
-      },
-      style: SegmentedButton.styleFrom(
-        visualDensity: VisualDensity.compact,
-        backgroundColor: context.appColors.surfaceContainerHigh,
-        selectedBackgroundColor: context.appColors.primaryContainer,
-        selectedForegroundColor: context.appColors.onPrimaryContainer,
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: AppRadius.pill,
+        border: Border.all(color: colors.cardBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: _options.map((opt) {
+          final isSelected = opt.$1 == current;
+          return GestureDetector(
+            onTap: () {
+              if (!isSelected) {
+                AppHaptics.selectionClick();
+                onChanged(opt.$1);
+              }
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(
+                color:
+                    isSelected ? colors.primaryContainer : Colors.transparent,
+                borderRadius: AppRadius.pill,
+              ),
+              child: Text(
+                opt.$2,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected
+                      ? colors.onPrimaryContainer
+                      : colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
