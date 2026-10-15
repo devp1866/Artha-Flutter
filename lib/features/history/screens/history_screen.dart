@@ -789,8 +789,9 @@ class _SwipeableTransactionRow extends ConsumerWidget {
     // Optimistic remove from paginated buffer
     ref.read(historyPaginatedProvider.notifier).removeOptimistically(expense);
 
-    // Fire backend delete immediately
-    final deleteFuture = ref.read(expenseRepositoryProvider).delete(expense.id);
+    final deleteFuture = ref
+        .read(expenseRepositoryProvider)
+        .delete(expense.id, userId: expense.userId);
     ref.invalidate(monthlyExpensesProvider);
     ref.invalidate(allExpensesProvider);
 

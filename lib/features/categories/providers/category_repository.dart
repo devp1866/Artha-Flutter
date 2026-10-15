@@ -1,93 +1,178 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/category.dart';
 
 final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
-  return CategoryRepository(ref.watch(supabaseClientProvider));
+  return CategoryRepository(
+    ref.watch(supabaseClientProvider),
+    ref.watch(offlineCacheServiceProvider),
+  );
 });
 
 class CategoryRepository {
   final SupabaseClient _client;
+  final OfflineCacheService? _cache;
 
-  CategoryRepository(this._client);
+  CategoryRepository(this._client, [this._cache]);
 
   Future<List<CustomCategory>> fetchAll(String userId) async {
-    final rows = await _client
-        .from('categories')
-        .select()
-        .eq('user_id', userId);
-    return (rows as List).map((r) => CustomCategory.fromMap(r)).toList();
+    final cached = _cache?.getCachedCustomCategories(userId);
+
+    try {
+      final rows = await _client
+          .from('categories')
+          .select()
+          .eq('user_id', userId)
+          .timeout(const Duration(seconds: 6));
+
+      final remote =
+          (rows as List).map((r) => CustomCategory.fromMap(r)).toList();
+      final merged = _mergePendingCategories(userId, remote);
+
+      await _cache?.cacheCustomCategories(userId, merged);
+      return merged;
+    } catch (_) {
+      if (cached != null) {
+        return _mergePendingCategories(userId, cached);
+      }
+      return _mergePendingCategories(userId, <CustomCategory>[]);
+    }
+  }
+
+  List<CustomCategory> _mergePendingCategories(
+    String userId,
+    List<CustomCategory> base,
+  ) {
+    final cache = _cache;
+    if (cache == null) return base;
+    final mutations = cache.getPendingMutations(userId);
+    if (mutations.isEmpty) return base;
+
+    final list = List<CustomCategory>.from(base);
+
+    for (final m in mutations) {
+      if (m.action == OfflineAction.insertCategory) {
+        final cat = CustomCategory.fromMap(m.payload);
+        final idx = list.indexWhere((c) =>
+            c.id == cat.id ||
+            c.name.toLowerCase() == cat.name.toLowerCase());
+        if (idx >= 0) {
+          list[idx] = cat;
+        } else {
+          list.add(cat);
+        }
+      } else if (m.action == OfflineAction.deleteCategory) {
+        final id = m.payload['id'] as String;
+        list.removeWhere((c) => c.id == id);
+      }
+    }
+
+    return list;
   }
 
   Future<CustomCategory> upsert(CustomCategory category) async {
-    final Map<String, dynamic> data = category.toInsertMap();
-    if (category.id.isNotEmpty && category.id != 'new') {
-      // If we have a real UUID, we can include it in the insert to do an upsert or match by name?
-      // The user wants to set a category's icon once and it fixes everywhere.
-      // In this DB schema, name is unique per user? Wait, name is NOT marked unique in the SQL schema provided, but logically it is.
-      // Let's match by name if we are upserting, or just upsert by ID.
-      data['id'] = category.id;
-    }
-
-    final row = await _client
-        .from('categories')
-        .upsert(data, onConflict: 'id') // Wait, if we don't have id but we want to upsert by name? There is no unique constraint on name.
-        .select()
-        .single();
-    return CustomCategory.fromMap(row);
+    return saveCategory(category);
   }
 
-  /// Inserts a new category and returns it. If we need to match by name, we first check if it exists.
+  /// Inserts or updates a category and returns it.
   Future<CustomCategory> saveCategory(CustomCategory category) async {
-    // Check if category with this name already exists for this user
-    final existing = await _client
-        .from('categories')
-        .select()
-        .eq('user_id', category.userId)
-        .ilike('name', category.name)
-        .limit(1);
-    
+    final effectiveCategory = category.id.isEmpty
+        ? category.copyWith(id: const Uuid().v4())
+        : category;
+
+    // 1. Optimistic write to local cache immediately (0ms UI latency)
+    await _cache?.saveLocalCustomCategory(effectiveCategory);
+
     try {
+      final existing = await _client
+          .from('categories')
+          .select()
+          .eq('user_id', effectiveCategory.userId)
+          .ilike('name', effectiveCategory.name)
+          .limit(1)
+          .timeout(const Duration(seconds: 5));
+
       if (existing.isNotEmpty) {
-        // Update existing
         final row = await _client
             .from('categories')
             .update({
-              'icon': category.icon,
-              'color': category.color,
+              'icon': effectiveCategory.icon,
+              'color': effectiveCategory.color,
             })
             .eq('id', existing.first['id'])
             .select()
-            .single();
-        return CustomCategory.fromMap(row);
+            .single()
+            .timeout(const Duration(seconds: 5));
+
+        final saved = CustomCategory.fromMap(row);
+        await _cache?.saveLocalCustomCategory(saved);
+        return saved;
       } else {
-        // Insert new
         final row = await _client
             .from('categories')
-            .insert(category.toInsertMap())
+            .insert(effectiveCategory.toInsertMap())
             .select()
-            .single();
-        return CustomCategory.fromMap(row);
+            .single()
+            .timeout(const Duration(seconds: 5));
+
+        final saved = CustomCategory.fromMap(row);
+        await _cache?.saveLocalCustomCategory(saved);
+        return saved;
       }
     } on PostgrestException catch (e) {
       if (e.code == '42501' || e.message.toLowerCase().contains('rls')) {
-        throw Exception('Permission denied: Please ensure Row Level Security (RLS) policies for INSERT/UPDATE are configured for the categories table.');
+        throw Exception(
+            'Permission denied: Please ensure Row Level Security (RLS) policies for INSERT/UPDATE are configured for the categories table.');
       }
-      rethrow;
+      // Re-queue offline mutation
+      await _enqueueCategoryMutation(effectiveCategory);
+      return effectiveCategory;
+    } catch (_) {
+      // Offline fallback
+      await _enqueueCategoryMutation(effectiveCategory);
+      return effectiveCategory;
     }
+  }
+
+  Future<void> _enqueueCategoryMutation(CustomCategory category) async {
+    await _cache?.enqueueMutation(OfflineMutation(
+      id: const Uuid().v4(),
+      userId: category.userId,
+      action: OfflineAction.insertCategory,
+      payload: category.toMap(),
+      createdAt: DateTime.now(),
+    ));
   }
 
   /// Deletes a custom category and reassigns all its expenses to 'other'.
   Future<void> deleteCategory(String categoryId, String userId) async {
-    // Step 1: Reassign all expenses with this category_id to 'other'
-    await _client
-        .from('expenses')
-        .update({'category_id': 'other'})
-        .eq('user_id', userId)
-        .eq('category_id', categoryId);
+    // 1. Optimistic removal from local cache
+    await _cache?.removeLocalCustomCategory(categoryId, userId);
 
-    // Step 2: Delete the category row
-    await _client.from('categories').delete().eq('id', categoryId);
+    try {
+      await _client
+          .from('expenses')
+          .update({'category_id': 'other'})
+          .eq('user_id', userId)
+          .eq('category_id', categoryId)
+          .timeout(const Duration(seconds: 5));
+
+      await _client
+          .from('categories')
+          .delete()
+          .eq('id', categoryId)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      await _cache?.enqueueMutation(OfflineMutation(
+        id: const Uuid().v4(),
+        userId: userId,
+        action: OfflineAction.deleteCategory,
+        payload: {'id': categoryId, 'userId': userId},
+        createdAt: DateTime.now(),
+      ));
+    }
   }
 }

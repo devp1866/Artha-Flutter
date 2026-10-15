@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/services/sentry_service.dart';
 import '../models/category.dart';
@@ -9,18 +10,32 @@ import 'category_repository.dart';
 final categoryProvider = StateNotifierProvider<CategoryNotifier, List<AppCategory>>((ref) {
   final session = ref.watch(currentSessionProvider);
   final repo = ref.watch(categoryRepositoryProvider);
-  return CategoryNotifier(session?.user.id, repo);
+  final cache = ref.watch(offlineCacheServiceProvider);
+  return CategoryNotifier(session?.user.id, repo, cache);
 });
 
 class CategoryNotifier extends StateNotifier<List<AppCategory>> {
   final String? _userId;
   final CategoryRepository _repo;
+  final OfflineCacheService? _cache;
   List<CustomCategory> _customCategories = [];
 
-  CategoryNotifier(this._userId, this._repo) : super(AppCategories.all) {
+  CategoryNotifier(this._userId, this._repo, [this._cache])
+      : super(_buildInitialState(_cache, _userId)) {
     if (_userId != null) {
+      final cached = _cache?.getCachedCustomCategories(_userId!);
+      if (cached != null && cached.isNotEmpty) {
+        _customCategories = List.from(cached);
+      }
       _loadCustomCategories();
     }
+  }
+
+  static List<AppCategory> _buildInitialState(OfflineCacheService? cache, String? userId) {
+    if (cache == null || userId == null) return AppCategories.all;
+    final cached = cache.getCachedCustomCategories(userId);
+    if (cached == null || cached.isEmpty) return AppCategories.all;
+    return _buildMergedList(cached);
   }
 
   Future<void> _loadCustomCategories() async {
@@ -33,21 +48,19 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
     }
   }
 
-  void _updateState() {
+  static List<AppCategory> _buildMergedList(List<CustomCategory> customList) {
     List<AppCategory> merged = List.from(AppCategories.all);
-    
-    // Override existing defaults or add new ones
-    for (final custom in _customCategories) {
-      final index = merged.indexWhere((c) => 
-        c.id.toLowerCase() == custom.name.toLowerCase() || 
-        c.name.toLowerCase() == custom.name.toLowerCase());
-      
+    for (final custom in customList) {
+      final index = merged.indexWhere((c) =>
+          c.id.toLowerCase() == custom.name.toLowerCase() ||
+          c.name.toLowerCase() == custom.name.toLowerCase());
+
       IconData? customIcon;
       if (custom.icon != null && custom.icon!.isNotEmpty) {
         // ignore: non_const_argument_for_const_parameter
         customIcon = IconData(int.parse(custom.icon!), fontFamily: 'MaterialIcons');
       }
-      
+
       Color? customColor;
       if (custom.color != null && custom.color!.isNotEmpty) {
         customColor = Color(int.parse(custom.color!));
@@ -72,7 +85,11 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
         ));
       }
     }
-    state = merged;
+    return merged;
+  }
+
+  void _updateState() {
+    state = _buildMergedList(_customCategories);
   }
 
   Future<void> updateCategoryIcon(String categoryName, IconData icon) async {

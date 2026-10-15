@@ -54,21 +54,40 @@ class Expense {
     return map;
   }
 
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'user_id': userId,
+      'category_id': categoryId,
+      'amount': amount,
+      'expense_date': date.toIso8601String(),
+      'note': note,
+      if (importJobId != null) 'import_job_id': importJobId,
+      'created_at': createdAt.toIso8601String(),
+      'tags': tags.map((t) => t.toMap()).toList(),
+    };
+  }
+
   Expense copyWith({
+    String? id,
+    String? userId,
     String? categoryId,
     double? amount,
     DateTime? date,
     String? note,
+    String? importJobId,
+    DateTime? createdAt,
     List<Tag>? tags,
   }) {
     return Expense(
-      id: id,
-      userId: userId,
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
       categoryId: categoryId ?? this.categoryId,
       amount: amount ?? this.amount,
       date: date ?? this.date,
       note: note ?? this.note,
-      createdAt: createdAt,
+      importJobId: importJobId ?? this.importJobId,
+      createdAt: createdAt ?? this.createdAt,
       tags: tags ?? this.tags,
     );
   }

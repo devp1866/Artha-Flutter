@@ -29,10 +29,40 @@ class CustomCategory {
 
   Map<String, dynamic> toInsertMap() {
     return {
+      if (id.isNotEmpty) 'id': id,
       'user_id': userId,
       'name': name,
       'icon': icon,
       'color': color,
     };
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'user_id': userId,
+      'name': name,
+      'icon': icon,
+      'color': color,
+      'created_at': createdAt.toIso8601String(),
+    };
+  }
+
+  CustomCategory copyWith({
+    String? id,
+    String? userId,
+    String? name,
+    String? icon,
+    String? color,
+    DateTime? createdAt,
+  }) {
+    return CustomCategory(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      name: name ?? this.name,
+      icon: icon ?? this.icon,
+      color: color ?? this.color,
+      createdAt: createdAt ?? this.createdAt,
+    );
   }
 }

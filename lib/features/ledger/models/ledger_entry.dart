@@ -55,23 +55,38 @@ class LedgerEntry {
         'is_settled': isSettled,
       };
 
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'user_id': userId,
+        'person_id': personId,
+        'amount': amount,
+        'direction': direction.toDbString(),
+        'note': note,
+        'entry_date': date.toIso8601String(),
+        'is_settled': isSettled,
+        'created_at': createdAt.toIso8601String(),
+      };
+
   LedgerEntry copyWith({
+    String? id,
+    String? userId,
     String? personId,
     double? amount,
     LedgerDirection? direction,
     String? note,
     DateTime? date,
     bool? isSettled,
+    DateTime? createdAt,
   }) =>
       LedgerEntry(
-        id: id,
-        userId: userId,
+        id: id ?? this.id,
+        userId: userId ?? this.userId,
         personId: personId ?? this.personId,
         amount: amount ?? this.amount,
         direction: direction ?? this.direction,
         note: note ?? this.note,
         date: date ?? this.date,
         isSettled: isSettled ?? this.isSettled,
-        createdAt: createdAt,
+        createdAt: createdAt ?? this.createdAt,
       );
 }

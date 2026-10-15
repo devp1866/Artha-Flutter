@@ -5,6 +5,12 @@ import '../../core/services/app_haptics.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/router/app_router.dart';
+import '../../core/services/offline_sync_service.dart';
+import '../categories/providers/category_provider.dart';
+import '../expenses/providers/expense_provider.dart';
+import '../history/providers/history_paginated_provider.dart';
+import '../ledger/providers/ledger_provider.dart';
+import '../tags/providers/tag_provider.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -15,8 +21,30 @@ class MainShell extends ConsumerStatefulWidget {
   ConsumerState<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends ConsumerState<MainShell> {
+class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserver {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations();
+    }
+  }
 
   static const _tabs = [
     _TabItem(
@@ -54,6 +82,17 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<SyncState>(offlineSyncServiceProvider, (prev, next) {
+      if (prev?.isSyncing == true && !next.isSyncing && next.pendingCount == 0) {
+        ref.invalidate(monthlyExpensesProvider);
+        ref.invalidate(allExpensesProvider);
+        ref.invalidate(historyPaginatedProvider);
+        ref.invalidate(ledgerPeopleProvider);
+        ref.invalidate(categoryProvider);
+        ref.invalidate(tagsProvider);
+      }
+    });
+
     return Scaffold(
       body: widget.child,
       extendBody: true, // content flows behind the bottom nav

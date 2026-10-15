@@ -1,38 +1,128 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/tag.dart';
 
 class TagRepository {
   final SupabaseClient _client;
-  TagRepository(this._client);
+  final OfflineCacheService? _cache;
+  TagRepository(this._client, [this._cache]);
 
   Future<List<Tag>> fetchAll(String userId) async {
-    final rows = await _client
-        .from('tags')
-        .select()
-        .eq('user_id', userId)
-        .order('name', ascending: true);
+    final cached = _cache?.getCachedTags(userId);
 
-    return (rows as List).map((r) => Tag.fromMap(r)).toList();
+    try {
+      final rows = await _client
+          .from('tags')
+          .select()
+          .eq('user_id', userId)
+          .order('name', ascending: true)
+          .timeout(const Duration(seconds: 6));
+
+      final remote = (rows as List).map((r) => Tag.fromMap(r)).toList();
+      final merged = _mergePendingTags(userId, remote);
+
+      await _cache?.cacheTags(userId, merged);
+      return merged;
+    } catch (_) {
+      if (cached != null) {
+        return _mergePendingTags(userId, cached);
+      }
+      return _mergePendingTags(userId, <Tag>[]);
+    }
+  }
+
+  List<Tag> _mergePendingTags(String userId, List<Tag> base) {
+    final cache = _cache;
+    if (cache == null) return base;
+    final mutations = cache.getPendingMutations(userId);
+    if (mutations.isEmpty) return base;
+
+    final list = List<Tag>.from(base);
+
+    for (final m in mutations) {
+      if (m.action == OfflineAction.insertTag) {
+        final tag = Tag.fromMap(m.payload);
+        final idx = list.indexWhere((t) =>
+            t.id == tag.id ||
+            t.name.toLowerCase() == tag.name.toLowerCase());
+        if (idx >= 0) {
+          list[idx] = tag;
+        } else {
+          list.add(tag);
+        }
+      } else if (m.action == OfflineAction.deleteTag) {
+        final id = m.payload['id'] as String;
+        list.removeWhere((t) => t.id == id);
+      }
+    }
+
+    list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return list;
   }
 
   Future<Tag> insert(Tag tag) async {
-    final row = await _client
-        .from('tags')
-        .insert(tag.toInsertMap())
-        .select()
-        .single();
-    return Tag.fromMap(row);
+    final effectiveTag =
+        tag.id.isEmpty ? tag.copyWith(id: const Uuid().v4()) : tag;
+
+    await _cache?.saveLocalTag(effectiveTag);
+
+    try {
+      final row = await _client
+          .from('tags')
+          .insert(effectiveTag.toInsertMap())
+          .select()
+          .single()
+          .timeout(const Duration(seconds: 5));
+
+      final saved = Tag.fromMap(row);
+      await _cache?.saveLocalTag(saved);
+      return saved;
+    } catch (_) {
+      await _cache?.enqueueMutation(OfflineMutation(
+        id: const Uuid().v4(),
+        userId: effectiveTag.userId,
+        action: OfflineAction.insertTag,
+        payload: effectiveTag.toMap(),
+        createdAt: DateTime.now(),
+      ));
+      return effectiveTag;
+    }
   }
 
-  Future<void> delete(String tagId) async {
-    await _client.from('tags').delete().eq('id', tagId);
+  Future<void> delete(String tagId, {String? userId}) async {
+    final uid = userId ?? _client.auth.currentUser?.id;
+    if (uid != null) {
+      await _cache?.removeLocalTag(tagId, uid);
+    }
+
+    try {
+      await _client
+          .from('tags')
+          .delete()
+          .eq('id', tagId)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      if (uid != null) {
+        await _cache?.enqueueMutation(OfflineMutation(
+          id: const Uuid().v4(),
+          userId: uid,
+          action: OfflineAction.deleteTag,
+          payload: {'id': tagId},
+          createdAt: DateTime.now(),
+        ));
+      }
+    }
   }
 }
 
 final tagRepositoryProvider = Provider<TagRepository>((ref) {
-  return TagRepository(ref.watch(supabaseClientProvider));
+  return TagRepository(
+    ref.watch(supabaseClientProvider),
+    ref.watch(offlineCacheServiceProvider),
+  );
 });
 
 final tagsProvider = AsyncNotifierProvider<TagsNotifier, List<Tag>>(() {

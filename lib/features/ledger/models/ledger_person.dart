@@ -36,13 +36,23 @@ class LedgerPerson {
         'name': name,
       };
 
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'user_id': userId,
+        'name': name,
+        'created_at': createdAt.toIso8601String(),
+      };
+
   LedgerPerson copyWith({
+    String? id,
+    String? userId,
     String? name,
+    DateTime? createdAt,
   }) =>
       LedgerPerson(
-        id: id,
-        userId: userId,
+        id: id ?? this.id,
+        userId: userId ?? this.userId,
         name: name ?? this.name,
-        createdAt: createdAt,
+        createdAt: createdAt ?? this.createdAt,
       );
 }

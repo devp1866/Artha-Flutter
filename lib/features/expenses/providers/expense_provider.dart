@@ -1,6 +1,7 @@
-import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/expense.dart';
 
@@ -17,38 +18,108 @@ class OfflineException implements Exception {
 
 class ExpenseRepository {
   final SupabaseClient _client;
+  final OfflineCacheService? _cache;
 
-  ExpenseRepository(this._client);
+  ExpenseRepository(this._client, [this._cache]);
 
   /// Fetch all expenses for [userId] in the given [month].
   Future<List<Expense>> fetchMonth({
     required String userId,
     required DateTime month,
   }) async {
-    final start = DateTime(month.year, month.month, 1);
-    final end = DateTime(month.year, month.month + 1, 1);
+    final cached = _cache?.getCachedMonthlyExpenses(userId, month);
 
-    final rows = await _client
-        .from('expenses')
-        .select('*, tags(*)')
-        .eq('user_id', userId)
-        .gte('expense_date', _fmt(start))
-        .lt('expense_date', _fmt(end))
-        .order('expense_date', ascending: false);
+    try {
+      final start = DateTime(month.year, month.month, 1);
+      final end = DateTime(month.year, month.month + 1, 1);
 
-    return (rows as List).map((r) => Expense.fromMap(r)).toList();
+      final rows = await _client
+          .from('expenses')
+          .select('*, tags(*)')
+          .eq('user_id', userId)
+          .gte('expense_date', _fmt(start))
+          .lt('expense_date', _fmt(end))
+          .order('expense_date', ascending: false)
+          .timeout(const Duration(seconds: 8));
+
+      final remote = (rows as List).map((r) => Expense.fromMap(r)).toList();
+      final merged = _mergePendingExpenses(userId, remote, month: month);
+
+      await _cache?.cacheMonthlyExpenses(userId, month, merged);
+      return merged;
+    } catch (_) {
+      if (cached != null) {
+        return _mergePendingExpenses(userId, cached, month: month);
+      }
+      return _mergePendingExpenses(userId, <Expense>[], month: month);
+    }
   }
 
   /// Fetch all expenses for [userId], grouped-by-month summary.
   /// Returns a map of `yyyy-MM` → total amount.
   Future<List<Expense>> fetchAll({required String userId}) async {
-    final rows = await _client
-        .from('expenses')
-        .select('*, tags(*)')
-        .eq('user_id', userId)
-        .order('expense_date', ascending: false);
+    final cached = _cache?.getCachedAllExpenses(userId);
 
-    return (rows as List).map((r) => Expense.fromMap(r)).toList();
+    try {
+      final rows = await _client
+          .from('expenses')
+          .select('*, tags(*)')
+          .eq('user_id', userId)
+          .order('expense_date', ascending: false)
+          .timeout(const Duration(seconds: 8));
+
+      final remote = (rows as List).map((r) => Expense.fromMap(r)).toList();
+      final merged = _mergePendingExpenses(userId, remote);
+
+      await _cache?.cacheAllExpenses(userId, merged);
+      return merged;
+    } catch (_) {
+      if (cached != null) {
+        return _mergePendingExpenses(userId, cached);
+      }
+      return _mergePendingExpenses(userId, <Expense>[]);
+    }
+  }
+
+  List<Expense> _mergePendingExpenses(
+    String userId,
+    List<Expense> base, {
+    DateTime? month,
+  }) {
+    final cache = _cache;
+    if (cache == null) return base;
+    final mutations = cache.getPendingMutations(userId);
+    if (mutations.isEmpty) return base;
+
+    final list = List<Expense>.from(base);
+
+    for (final m in mutations) {
+      if (m.action == OfflineAction.insertExpense) {
+        final expense = Expense.fromMap(m.payload);
+        if (month == null ||
+            (expense.date.year == month.year &&
+                expense.date.month == month.month)) {
+          final existingIdx = list.indexWhere((e) => e.id == expense.id);
+          if (existingIdx >= 0) {
+            list[existingIdx] = expense;
+          } else {
+            list.insert(0, expense);
+          }
+        }
+      } else if (m.action == OfflineAction.updateExpense) {
+        final expense = Expense.fromMap(m.payload);
+        final idx = list.indexWhere((e) => e.id == expense.id);
+        if (idx >= 0) {
+          list[idx] = expense;
+        }
+      } else if (m.action == OfflineAction.deleteExpense) {
+        final id = m.payload['id'] as String;
+        list.removeWhere((e) => e.id == id);
+      }
+    }
+
+    list.sort((a, b) => b.date.compareTo(a.date));
+    return list;
   }
 
   /// Fetch expenses for [userId] within a date range (inclusive).
@@ -116,43 +187,123 @@ class ExpenseRepository {
       transformQuery = query.order('expense_date', ascending: false);
     }
 
-    final rows = await transformQuery.range(from, to);
+    try {
+      final rows = await transformQuery
+          .range(from, to)
+          .timeout(const Duration(seconds: 6));
 
-    var expenses = (rows as List).map((r) => Expense.fromMap(r)).toList();
+      var expenses = (rows as List).map((r) => Expense.fromMap(r)).toList();
 
-    // Tag filter is post-fetch because tags are a nested join
-    if (tagIds != null && tagIds.isNotEmpty) {
-      expenses = expenses
-          .where((e) => e.tags.any((t) => tagIds.contains(t.id)))
-          .toList();
+      // Tag filter is post-fetch because tags are a nested join
+      if (tagIds != null && tagIds.isNotEmpty) {
+        expenses = expenses
+            .where((e) => e.tags.any((t) => tagIds.contains(t.id)))
+            .toList();
+      }
+
+      // Keep cache seeded with latest rows if initial page
+      if (page == 0 &&
+          dateFrom == null &&
+          dateTo == null &&
+          (categoryIds == null || categoryIds.isEmpty) &&
+          (tagIds == null || tagIds.isEmpty) &&
+          (searchText == null || searchText.isEmpty) &&
+          sortType == 0) {
+        final existingAll = _cache?.getCachedAllExpenses(userId) ?? [];
+        final map = {for (final e in existingAll) e.id: e};
+        for (final e in expenses) {
+          map[e.id] = e;
+        }
+        await _cache?.cacheAllExpenses(userId, map.values.toList());
+      }
+
+      return expenses;
+    } catch (_) {
+      // Offline fallback: query and filter from local cache
+      final all = _cache?.getAllLocallyCachedExpenses(userId) ?? <Expense>[];
+      final merged = _mergePendingExpenses(userId, all);
+
+      var filtered = merged;
+      if (dateFrom != null) {
+        filtered = filtered.where((e) => !e.date.isBefore(dateFrom)).toList();
+      }
+      if (dateTo != null) {
+        final exclusiveEnd = dateTo.add(const Duration(days: 1));
+        filtered = filtered.where((e) => e.date.isBefore(exclusiveEnd)).toList();
+      }
+      if (categoryIds != null && categoryIds.isNotEmpty) {
+        filtered =
+            filtered.where((e) => categoryIds.contains(e.categoryId)).toList();
+      }
+      if (tagIds != null && tagIds.isNotEmpty) {
+        filtered =
+            filtered.where((e) => e.tags.any((t) => tagIds.contains(t.id))).toList();
+      }
+      if (searchText != null && searchText.isNotEmpty) {
+        final q = searchText.toLowerCase();
+        filtered = filtered
+            .where((e) => e.note?.toLowerCase().contains(q) ?? false)
+            .toList();
+      }
+
+      // Sort
+      if (sortType == 1) {
+        filtered.sort((a, b) => a.date.compareTo(b.date));
+      } else if (sortType == 2) {
+        filtered.sort((a, b) => b.amount.compareTo(a.amount));
+      } else if (sortType == 3) {
+        filtered.sort((a, b) => a.amount.compareTo(b.amount));
+      } else {
+        filtered.sort((a, b) => b.date.compareTo(a.date));
+      }
+
+      if (from >= filtered.length) return <Expense>[];
+      final end = (to + 1 < filtered.length) ? to + 1 : filtered.length;
+      return filtered.sublist(from, end);
     }
-
-    return expenses;
   }
 
-  /// Insert a new expense. Returns the created row.
+  /// Insert a new expense. Returns the created row or optimistically stored offline row.
   Future<Expense> insert(Expense expense) async {
+    final effectiveExpense = expense.id.isEmpty
+        ? expense.copyWith(id: const Uuid().v4())
+        : expense;
+
+    // 1. Optimistically write to local cache immediately (0ms UI latency)
+    await _cache?.saveLocalExpense(effectiveExpense);
+
     try {
       final row = await _client
           .from('expenses')
-          .insert(expense.toInsertMap())
+          .insert(effectiveExpense.toInsertMap())
           .select('*, tags(*)')
-          .single();
+          .single()
+          .timeout(const Duration(seconds: 6));
 
       final createdExpense = Expense.fromMap(row);
 
-      if (expense.tags.isNotEmpty) {
-        final tagInserts = expense.tags.map((t) => {
-          'expense_id': createdExpense.id,
-          'tag_id': t.id,
-        }).toList();
+      if (effectiveExpense.tags.isNotEmpty) {
+        final tagInserts = effectiveExpense.tags.map((t) => {
+              'expense_id': createdExpense.id,
+              'tag_id': t.id,
+            }).toList();
         await _client.from('expense_tags').insert(tagInserts);
-        return createdExpense.copyWith(tags: expense.tags);
       }
 
-      return createdExpense;
-    } on SocketException {
-      throw const OfflineException();
+      final result = createdExpense.copyWith(tags: effectiveExpense.tags);
+      await _cache?.saveLocalExpense(result);
+      return result;
+    } catch (_) {
+      // Offline fallback: Queue mutation to sync once back online
+      await _cache?.enqueueMutation(OfflineMutation(
+        id: const Uuid().v4(),
+        userId: effectiveExpense.userId,
+        action: OfflineAction.insertExpense,
+        payload: effectiveExpense.toMap(),
+        createdAt: DateTime.now(),
+      ));
+
+      return effectiveExpense;
     }
   }
 
@@ -186,55 +337,99 @@ class ExpenseRepository {
 
   /// Update an existing expense.
   Future<Expense> update(Expense expense) async {
-    // 1. Fetch old tags to see what might be removed
-    final oldRow = await _client.from('expenses').select('tags(id)').eq('id', expense.id).maybeSingle();
-    final oldTagIds = (oldRow?['tags'] as List?)?.map((t) => t['id'] as String).toList() ?? [];
+    await _cache?.saveLocalExpense(expense);
 
-    final row = await _client
-        .from('expenses')
-        .update({
-          'category_id': expense.categoryId,
-          'amount': expense.amount,
-          'expense_date': _fmt(expense.date),
-          'note': expense.note,
-        })
-        .eq('id', expense.id)
-        .select('*, tags(*)')
-        .single();
+    try {
+      final oldRow = await _client
+          .from('expenses')
+          .select('tags(id)')
+          .eq('id', expense.id)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 5));
+      final oldTagIds = (oldRow?['tags'] as List?)
+              ?.map((t) => t['id'] as String)
+              .toList() ??
+          [];
 
-    // Re-sync tags
-    await _client.from('expense_tags').delete().eq('expense_id', expense.id);
-    if (expense.tags.isNotEmpty) {
-      final tagInserts = expense.tags.map((t) => {
-        'expense_id': expense.id,
-        'tag_id': t.id,
-      }).toList();
-      await _client.from('expense_tags').insert(tagInserts);
+      final row = await _client
+          .from('expenses')
+          .update({
+            'category_id': expense.categoryId,
+            'amount': expense.amount,
+            'expense_date': _fmt(expense.date),
+            'note': expense.note,
+          })
+          .eq('id', expense.id)
+          .select('*, tags(*)')
+          .single()
+          .timeout(const Duration(seconds: 6));
+
+      // Re-sync tags
+      await _client.from('expense_tags').delete().eq('expense_id', expense.id);
+      if (expense.tags.isNotEmpty) {
+        final tagInserts = expense.tags.map((t) => {
+              'expense_id': expense.id,
+              'tag_id': t.id,
+            }).toList();
+        await _client.from('expense_tags').insert(tagInserts);
+      }
+
+      // Check for orphaned tags
+      final newTagIds = expense.tags.map((t) => t.id).toSet();
+      final removedTagIds =
+          oldTagIds.where((id) => !newTagIds.contains(id)).toList();
+      if (removedTagIds.isNotEmpty) {
+        await _cleanupOrphanedTags(removedTagIds);
+      }
+
+      final updated = Expense.fromMap(row).copyWith(tags: expense.tags);
+      await _cache?.saveLocalExpense(updated);
+      return updated;
+    } catch (_) {
+      await _cache?.enqueueMutation(OfflineMutation(
+        id: const Uuid().v4(),
+        userId: expense.userId,
+        action: OfflineAction.updateExpense,
+        payload: expense.toMap(),
+        createdAt: DateTime.now(),
+      ));
+      return expense;
     }
-    
-    // Check for orphaned tags
-    final newTagIds = expense.tags.map((t) => t.id).toSet();
-    final removedTagIds = oldTagIds.where((id) => !newTagIds.contains(id)).toList();
-    if (removedTagIds.isNotEmpty) {
-      await _cleanupOrphanedTags(removedTagIds);
-    }
-
-    return Expense.fromMap(row).copyWith(tags: expense.tags);
   }
 
   /// Delete an expense by id.
-  Future<void> delete(String id) async {
-    try {
-      final oldRow = await _client.from('expenses').select('tags(id)').eq('id', id).maybeSingle();
-      final oldTagIds = (oldRow?['tags'] as List?)?.map((t) => t['id'] as String).toList() ?? [];
+  Future<void> delete(String id, {String? userId}) async {
+    if (userId != null) {
+      await _cache?.removeLocalExpense(id, userId);
+    }
 
-      await _client.from('expenses').delete().eq('id', id);
+    try {
+      final oldRow = await _client
+          .from('expenses')
+          .select('tags(id)')
+          .eq('id', id)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 5));
+      final oldTagIds = (oldRow?['tags'] as List?)
+              ?.map((t) => t['id'] as String)
+              .toList() ??
+          [];
+
+      await _client.from('expenses').delete().eq('id', id).timeout(const Duration(seconds: 6));
 
       if (oldTagIds.isNotEmpty) {
         await _cleanupOrphanedTags(oldTagIds);
       }
-    } on SocketException {
-      throw const OfflineException();
+    } catch (_) {
+      if (userId != null) {
+        await _cache?.enqueueMutation(OfflineMutation(
+          id: const Uuid().v4(),
+          userId: userId,
+          action: OfflineAction.deleteExpense,
+          payload: {'id': id},
+          createdAt: DateTime.now(),
+        ));
+      }
     }
   }
 
@@ -248,7 +443,8 @@ class ExpenseRepository {
 
 final expenseRepositoryProvider = Provider<ExpenseRepository>((ref) {
   final client = ref.watch(supabaseClientProvider);
-  return ExpenseRepository(client);
+  final cache = ref.watch(offlineCacheServiceProvider);
+  return ExpenseRepository(client, cache);
 });
 
 // ---------------------------------------------------------------------------

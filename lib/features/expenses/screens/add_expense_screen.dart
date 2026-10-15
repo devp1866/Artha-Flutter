@@ -646,8 +646,8 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
           
           // Available tags or create new
           allTagsAsync.when(
-            loading: () => const LinearProgressIndicator(),
-            error: (e, _) => Text('Error loading tags: $e', style: AppTextStyles.bodySm(color: context.appColors.error)),
+            loading: () => const SizedBox.shrink(),
+            error: (_, __) => const SizedBox.shrink(),
             data: (allTags) {
               final unselectedTags = allTags.where((t) => !widget.selectedTags.contains(t)).toList();
               

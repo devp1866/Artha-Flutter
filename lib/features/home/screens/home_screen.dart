@@ -19,6 +19,7 @@ import '../../history/providers/history_paginated_provider.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/widget_service.dart';
 import '../../../core/services/app_haptics.dart';
+import '../../../core/widgets/offline_sync_badge.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -97,6 +98,7 @@ class HomeScreen extends ConsumerWidget {
       ),
       body: Column(
         children: [
+          const OfflineSyncBadge(),
           const _MonthPill(),
           Expanded(
             child: expensesAsync.when(
@@ -328,8 +330,9 @@ class _HomeContent extends ConsumerWidget {
                       // Optimistically remove from paginated history
                       ref.read(historyPaginatedProvider.notifier).removeOptimistically(expense);
 
-                      // Fire backend delete immediately
-                      final deleteFuture = ref.read(expenseRepositoryProvider).delete(expense.id);
+                      final deleteFuture = ref
+                          .read(expenseRepositoryProvider)
+                          .delete(expense.id, userId: expense.userId);
                       ref.invalidate(monthlyExpensesProvider);
                       ref.invalidate(allExpensesProvider);
                       ref.invalidate(homeBudgetsProvider);
