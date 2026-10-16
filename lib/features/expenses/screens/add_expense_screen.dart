@@ -21,6 +21,10 @@ import '../../../core/providers/currency_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
 import '../widgets/fintech_keypad.dart';
+import '../models/expense_split.dart';
+import '../widgets/split_expense_section.dart';
+import '../../ledger/models/ledger_entry.dart';
+import '../../ledger/providers/ledger_provider.dart';
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
   /// If non-null, we're editing an existing expense.
@@ -42,7 +46,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   bool _isSaving = false;
   bool _isAutoSuggested = false;
   Timer? _debounce;
-
+  ExpenseSplitData _splitData = ExpenseSplitData.initial(0.0);
 
   @override
   void initState() {
@@ -64,6 +68,29 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     }
     
     _noteCtrl.addListener(_onNoteChanged);
+    _amountCtrl.addListener(_onAmountChanged);
+  }
+
+  void _onAmountChanged() {
+    if (!_splitData.isSplitEnabled) return;
+    final evaluated = MathEvaluator.evaluate(_amountCtrl.text.trim().replaceAll(',', '')) ?? 0.0;
+    if (_splitData.isEquallySplit) {
+      setState(() {
+        _splitData = ExpenseSplitData.computeEqualSplit(
+          isSplitEnabled: true,
+          totalBill: evaluated,
+          participants: _splitData.participants,
+        );
+      });
+    } else {
+      setState(() {
+        _splitData = ExpenseSplitData.computeCustomSplit(
+          isSplitEnabled: true,
+          totalBill: evaluated,
+          participants: _splitData.participants,
+        );
+      });
+    }
   }
 
   void _onNoteChanged() {
@@ -125,6 +152,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   void dispose() {
     _debounce?.cancel();
     _noteCtrl.removeListener(_onNoteChanged);
+    _amountCtrl.removeListener(_onAmountChanged);
     _amountCtrl.dispose();
     _noteCtrl.dispose();
     _customCategoryCtrl.dispose();
@@ -204,14 +232,50 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         effectiveCategoryId = _selectedCategoryId;
       }
 
+      final isSplitting = _splitData.isSplitEnabled && _splitData.participants.isNotEmpty;
+      if (isSplitting && !_splitData.isValid) {
+        _showSnack('Friends total cannot exceed bill amount. Adjust split.', isError: true);
+        setState(() => _isSaving = false);
+        return;
+      }
+
+      final effectiveAmount = isSplitting ? _splitData.myShare : amount;
+
+      // Auto-tag with #split if splitting with friends
+      final finalTags = List<Tag>.from(_selectedTags);
+      if (isSplitting) {
+        final allTags = ref.read(tagsProvider).valueOrNull ?? [];
+        Tag? splitTag = allTags.where((t) => t.name.toLowerCase() == 'split').firstOrNull;
+        if (splitTag == null) {
+          try {
+            splitTag = await ref.read(tagsProvider.notifier).addTag('split');
+          } catch (_) {}
+        }
+        if (splitTag != null && !finalTags.any((t) => t.id == splitTag!.id || t.name.toLowerCase() == 'split')) {
+          finalTags.add(splitTag);
+        }
+      }
+
+      // Auto-append split summary note
+      String? finalNote = _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim();
+      if (isSplitting) {
+        final currency = ref.read(currencyProvider);
+        final breakdown = _splitData.participants
+            .where((p) => p.amount > 0)
+            .map((p) => '${p.personName} (${formatCurrency(p.amount, currency)})')
+            .join(', ');
+        final splitSummary = '[Split Bill: Total ${formatCurrency(amount, currency)} | Friends: $breakdown]';
+        finalNote = finalNote != null ? '$finalNote\n$splitSummary' : splitSummary;
+      }
+
       if (widget.existing != null) {
         await repo.update(
           widget.existing!.copyWith(
             categoryId: effectiveCategoryId,
-            amount: amount,
+            amount: effectiveAmount,
             date: _selectedDate,
-            note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
-            tags: _selectedTags,
+            note: finalNote,
+            tags: finalTags,
           ),
         );
       } else {
@@ -220,13 +284,37 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             id: '',
             userId: userId,
             categoryId: effectiveCategoryId,
-            amount: amount,
+            amount: effectiveAmount,
             date: _selectedDate,
-            note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+            note: finalNote,
             createdAt: DateTime.now(),
-            tags: _selectedTags,
+            tags: finalTags,
           ),
         );
+      }
+
+      if (isSplitting) {
+        final ledgerRepo = ref.read(ledgerRepositoryProvider);
+        final currency = ref.read(currencyProvider);
+        final catName = ref.read(categoryProvider)
+            .firstWhere((c) => c.id == effectiveCategoryId, orElse: () => ref.read(categoryProvider).first)
+            .name;
+
+        for (final p in _splitData.participants) {
+          if (p.amount <= 0) continue;
+          final ledgerEntry = LedgerEntry(
+            id: '',
+            userId: userId,
+            personId: p.personId,
+            amount: p.amount,
+            direction: LedgerDirection.owedToMe,
+            note: 'Split: ${_noteCtrl.text.trim().isNotEmpty ? _noteCtrl.text.trim() : catName} (Total: ${formatCurrency(amount, currency)})',
+            date: _selectedDate,
+            createdAt: DateTime.now(),
+          );
+          await ledgerRepo.insertEntry(ledgerEntry);
+        }
+        ref.invalidate(ledgerPeopleProvider);
       }
 
       // Invalidate so Home & History refresh
@@ -251,8 +339,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         final monthlyTotal = (ref.read(monthlyExpensesProvider).valueOrNull ?? [])
             .fold(0.0, (s, e) => s + e.amount);
         final currency = ref.read(currencyProvider);
+        final loggedAmount = isSplitting ? _splitData.myShare : amount;
         unawaited(WidgetService.updateMonthlyTotal(
-          total: monthlyTotal + (widget.existing == null ? amount : 0),
+          total: monthlyTotal + (widget.existing == null ? loggedAmount : 0),
           monthLabel: monthLabel,
           currencyCode: currency,
         ));
@@ -260,12 +349,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
       if (!mounted) return;
       
+      final checkAmount = isSplitting ? _splitData.myShare : amount;
 
       // We call the central notification service to check and alert.
       // We do it asynchronously without awaiting so the UI isn't blocked.
       NotificationService().checkBudgets(
         ref: ref,
-        amount: amount,
+        amount: checkAmount,
         categoryId: effectiveCategoryId,
         date: _selectedDate,
         existingAmount: widget.existing?.amount,
@@ -274,7 +364,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       AppHaptics.lightImpact();
 
       _showSnack(
-        widget.existing != null ? 'Expense updated!' : 'Expense saved!',
+        widget.existing != null
+            ? (isSplitting ? 'Expense updated & Ledger split saved!' : 'Expense updated!')
+            : (isSplitting ? 'Expense & Ledger split saved!' : 'Expense saved!'),
         isError: false,
       );
       await Future.delayed(const Duration(milliseconds: 600));
@@ -331,6 +423,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     );
     if (picked != null) setState(() => _selectedDate = picked);
   }
+
 
   // ---------------------------------------------------------------------------
   // Build
@@ -490,6 +583,16 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       _selectedTags.clear();
                       _selectedTags.addAll(tags);
                     }),
+                  ),
+
+                  // ── Split with Friends (Ledger Bridge) ─────────────
+                  const SizedBox(height: AppSpacing.stackGap),
+                  SplitExpenseSection(
+                    totalBill: MathEvaluator.evaluate(_amountCtrl.text.trim().replaceAll(',', '')) ?? 0.0,
+                    splitData: _splitData,
+                    onSplitChanged: (splitData) {
+                      setState(() => _splitData = splitData);
+                    },
                   ),
                 ],
               ),

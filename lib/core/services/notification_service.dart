@@ -9,6 +9,7 @@ import '../router/app_router.dart';
 import '../../features/settings/providers/notification_settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../supabase/supabase_provider.dart';
+import '../utils/currency_formatter.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -153,10 +154,12 @@ class NotificationService {
     );
     const details = NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails());
 
+    final message = _getDynamicDailyMessage(targetDate);
+
     await _notificationsPlugin.zonedSchedule(
       9996,
-      'Log Your Expenses',
-      'Don\'t forget to log today\'s expenses to stay on track!',
+      message.title,
+      message.body,
       scheduledDate,
       details,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -164,6 +167,47 @@ class NotificationService {
       matchDateTimeComponents: DateTimeComponents.time, // Repeats daily
       payload: '/',
     );
+  }
+
+  static ({String title, String body}) _getDynamicDailyMessage(DateTime date) {
+    switch (date.weekday) {
+      case DateTime.monday:
+        return (
+          title: '✨ Fresh Week, Clear Finances',
+          body: 'Take 10 seconds to log today\'s expenses and start the week mindful.'
+        );
+      case DateTime.tuesday:
+        return (
+          title: '☕ Daily Spending Check-In',
+          body: 'Log your coffee, commute, or lunch to keep your financial score high.'
+        );
+      case DateTime.wednesday:
+        return (
+          title: '📊 Mid-Week Momentum',
+          body: 'How are your expenses tracking this week? A quick log keeps surprises away.'
+        );
+      case DateTime.thursday:
+        return (
+          title: '⚡ 10-Second Evening Wrap',
+          body: 'Got any receipts from today? Log them now to keep your streak alive.'
+        );
+      case DateTime.friday:
+        return (
+          title: '🎉 Friday Spending Wrap',
+          body: 'Heading out for the weekend? Log today\'s expenses before you unplug.'
+        );
+      case DateTime.saturday:
+        return (
+          title: '🛍️ Weekend Spending Pulse',
+          body: 'Keep your streak alive! Log today\'s shopping or dining in 1 tap.'
+        );
+      case DateTime.sunday:
+      default:
+        return (
+          title: '🌙 Sunday Financial Reset',
+          body: 'Wrap up your weekend expenses and get an effortless start to next week.'
+        );
+    }
   }
 
   Future<void> _scheduleMidMonthBudgetCheck(NotificationSettings settings) async {
@@ -460,11 +504,11 @@ class NotificationService {
 
       String body;
       if (daysBefore == 0) {
-        body = 'Your $name subscription renews today.';
+        body = '⚡ $name renews today! Tap to review your budget or log the payment.';
       } else if (daysBefore == 1) {
-        body = 'Your $name subscription renews tomorrow.';
+        body = '📅 Tomorrow: $name will renew. Keep your balance prepared.';
       } else {
-        body = 'Your $name subscription renews in $daysBefore days.';
+        body = '🔔 Upcoming bill: $name renews in $daysBefore days.';
       }
 
       // We need a unique ID for each of the 4 notifications so they don't overwrite
@@ -763,6 +807,7 @@ class NotificationService {
 
   final Map<String, double> _monthTotals = {};
   double? _overallBudget;
+  String _currencySymbol = '₹';
 
   String _dateKey(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -781,6 +826,10 @@ class NotificationService {
   Future<void> _loadSnapshot(dynamic client, String userId) async {
     _monthTotals.clear();
     _overallBudget = null;
+    final prefs = await SharedPreferences.getInstance();
+    final curCode = prefs.getString('app_currency_code') ?? 'INR';
+    _currencySymbol = getCurrencySymbol(curCode);
+
     final now = DateTime.now();
     final start = DateTime(now.year, now.month - 2, 1);
     final rows = await client
@@ -815,11 +864,11 @@ class NotificationService {
       final usedPct = spent / budget * 100;
       final projected = spent / now.day * dim;
       if (projected <= budget) {
-        return "You've spent ${usedPct.round()}% of your budget in ${monthPct.round()}% of the month. You're on track! ✅";
+        return "You've spent ${usedPct.round()}% of your budget in ${monthPct.round()}% of the month. You're pacing well! ✅";
       }
-      return "Slow down — at this pace you'll overspend by ₹${(projected - budget).toStringAsFixed(0)}.";
+      return "Pace alert: At this spend rate, you may exceed your budget by $_currencySymbol${(projected - budget).toStringAsFixed(0)}.";
     }
-    return "You've spent ₹${spent.toStringAsFixed(0)} so far this month. Set a budget to track your pace!";
+    return "You've spent $_currencySymbol${spent.toStringAsFixed(0)} so far this month. Check Insights for your breakdown!";
   }
 
   String _monthlyReviewBody(DateTime target) {
@@ -828,14 +877,14 @@ class NotificationService {
     final p = _monthTotals[_monthKey(prev)] ?? 0;
     final p2 = _monthTotals[_monthKey(prev2)] ?? 0;
     final name = _monthNames[prev.month - 1];
-    if (p == 0) return 'A new month has started! Log your expenses to see how you do.';
-    if (p2 == 0) return "$name wrap-up: You spent ₹${p.toStringAsFixed(0)}. Let's make this month count! 💪";
+    if (p == 0) return 'A new month has started! Log your expenses to build financial clarity.';
+    if (p2 == 0) return "$name wrap-up: You spent $_currencySymbol${p.toStringAsFixed(0)}. Let's make this month count! 💪";
     final other = _monthNames[prev2.month - 1];
     final diff = (p - p2).abs().toStringAsFixed(0);
     if (p <= p2) {
-      return '$name wrap-up: You spent ₹${p.toStringAsFixed(0)} — ₹$diff less than $other. Great job! 📉';
+      return '$name wrap-up: You spent $_currencySymbol${p.toStringAsFixed(0)} — $_currencySymbol$diff less than $other. Great discipline! 📉';
     }
-    return "$name: ₹${p.toStringAsFixed(0)} spent — ₹$diff more than $other. Let's do better this month!";
+    return "$name wrap-up: $_currencySymbol${p.toStringAsFixed(0)} spent — $_currencySymbol$diff more than $other. Let's optimize this month!";
   }
 
   Future<void> _scheduleEndOfMonthEncouragement(NotificationSettings settings) async {
@@ -899,8 +948,8 @@ class NotificationService {
     );
     await _notificationsPlugin.zonedSchedule(
       9994,
-      'Pending Settlements',
-      'You have $count pending settlement${count == 1 ? '' : 's'} totaling ₹${total.toStringAsFixed(0)}',
+      '🤝 Pending Settlements',
+      'You have $count pending settlement${count == 1 ? '' : 's'} totaling $_currencySymbol${total.toStringAsFixed(0)}.',
       tz.TZDateTime.from(target, tz.local),
       const NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails()),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,

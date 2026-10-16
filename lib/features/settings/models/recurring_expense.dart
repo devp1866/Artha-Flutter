@@ -32,6 +32,19 @@ class RecurringExpense {
     );
   }
 
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'user_id': userId,
+      'name': name,
+      'category_id': categoryId,
+      'amount': amount,
+      'frequency': frequency,
+      'next_date': nextDate.toIso8601String().split('T').first,
+      'created_at': createdAt.toIso8601String(),
+    };
+  }
+
   Map<String, dynamic> toInsertMap() {
     return {
       'user_id': userId,

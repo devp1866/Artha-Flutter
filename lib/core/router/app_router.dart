@@ -11,6 +11,7 @@ import '../../features/shell/main_shell.dart';
 import '../../features/home/screens/home_screen.dart';
 import '../../features/expenses/screens/add_expense_screen.dart';
 import '../../features/history/screens/history_screen.dart';
+import '../../features/history/screens/catch_up_screen.dart';
 import '../../features/categories/screens/categories_screen.dart';
 import '../../features/subscriptions/screens/subscriptions_screen.dart';
 import '../../features/subscriptions/screens/add_subscription_screen.dart';
@@ -49,6 +50,7 @@ abstract final class AppRoutes {
   static const String shell = '/';
   static const String home = '/home';
   static const String addExpense = '/add';
+  static const String catchUp = '/catch-up';
   static const String analytics = '/analytics';
   static const String history = '/history';
   static const String settings = '/settings';
@@ -94,6 +96,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         }
         if (uri.host == 'insights' || uri.path.contains('insights')) {
           return AppRoutes.analytics;
+        }
+        if (uri.host == 'ledger' && uri.path.contains('add-entry')) {
+          return AppRoutes.ledgerAddEntry;
+        }
+        if (uri.host == 'ledger' || uri.path.contains('ledger')) {
+          return AppRoutes.ledger;
         }
         return AppRoutes.home;
       }
@@ -196,6 +204,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final existing = state.extra as Expense?;
           return AddExpenseScreen(existing: existing);
         },
+      ),
+      GoRoute(
+        path: AppRoutes.catchUp,
+        name: 'catchUp',
+        builder: (context, state) => const CatchUpScreen(),
       ),
       GoRoute(
         path: AppRoutes.updatePassword,

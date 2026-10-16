@@ -192,6 +192,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         centerTitle: true,
         actions: [
           IconButton(
+            icon: const Icon(Icons.auto_mode_rounded),
+            tooltip: 'Catch-Up Mode',
+            onPressed: () {
+              AppHaptics.lightImpact();
+              context.push(AppRoutes.catchUp);
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.download_rounded),
             tooltip: 'Export CSV',
             onPressed: _exportCsv,

@@ -22,8 +22,6 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserver {
-  int _currentIndex = 0;
-
   @override
   void initState() {
     super.initState();
@@ -73,15 +71,23 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
     ),
   ];
 
+  int _calculateSelectedIndex(BuildContext context) {
+    final location = GoRouterState.of(context).matchedLocation;
+    if (location.startsWith(AppRoutes.analytics)) return 1;
+    if (location.startsWith(AppRoutes.history)) return 2;
+    if (location.startsWith(AppRoutes.settings)) return 3;
+    return 0;
+  }
+
   void _onTabTapped(int index) {
-    if (index == _currentIndex) return;
     AppHaptics.lightImpact();
-    setState(() => _currentIndex = index);
     context.go(_tabs[index].route);
   }
 
   @override
   Widget build(BuildContext context) {
+    final currentIndex = _calculateSelectedIndex(context);
+
     ref.listen<SyncState>(offlineSyncServiceProvider, (prev, next) {
       if (prev?.isSyncing == true && !next.isSyncing && next.pendingCount == 0) {
         ref.invalidate(monthlyExpensesProvider);
@@ -97,7 +103,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
       body: widget.child,
       extendBody: true, // content flows behind the bottom nav
       bottomNavigationBar: _LuminousBottomNav(
-        currentIndex: _currentIndex,
+        currentIndex: currentIndex,
         tabs: _tabs,
         onTap: _onTabTapped,
       ),

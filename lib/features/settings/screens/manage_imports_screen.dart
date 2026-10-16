@@ -5,7 +5,9 @@ import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/services/excel_import_service.dart';
+import '../../../core/services/backup_service.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../models/import_job.dart';
@@ -21,8 +23,102 @@ class ManageImportsScreen extends ConsumerStatefulWidget {
 
 class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
   bool _isImporting = false;
+  bool _isBackingUp = false;
+  bool _isRestoring = false;
   double _progress = 0.0;
   String _statusMessage = '';
+
+  Future<void> _exportBackup() async {
+    setState(() => _isBackingUp = true);
+    AppHaptics.mediumImpact();
+    try {
+      final result = await ref.read(backupServiceProvider).exportFullBackup();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Exported ${result.counts.totalRecords} records across expenses, categories, tags, ledger & budgets!',
+            ),
+            backgroundColor: context.appColors.primaryContainer,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Backup failed: $e'),
+            backgroundColor: context.appColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBackingUp = false);
+    }
+  }
+
+  Future<void> _restoreBackup() async {
+    AppHaptics.selectionClick();
+    try {
+      final package = await ref.read(backupServiceProvider).pickAndPreviewBackup();
+      if (package == null) return;
+
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => _RestoreBackupDialog(package: package),
+      );
+
+      if (confirmed != true) return;
+
+      setState(() {
+        _isRestoring = true;
+        _progress = 0.0;
+        _statusMessage = 'Restoring ${package.counts.totalRecords} records...';
+      });
+
+      await ref.read(backupServiceProvider).restoreBackup(
+        package,
+        onProgress: (progress, status) {
+          if (mounted) {
+            setState(() {
+              _progress = progress;
+              _statusMessage = status;
+            });
+          }
+        },
+      );
+
+      if (mounted) {
+        AppHaptics.heavyImpact();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Successfully restored ${package.counts.totalRecords} records into Artha!',
+            ),
+            backgroundColor: context.appColors.primaryContainer,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Restore failed: $e'),
+            backgroundColor: context.appColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRestoring = false;
+          _progress = 0.0;
+          _statusMessage = '';
+        });
+      }
+    }
+  }
 
   Future<void> _startImport() async {
     final service = ref.read(excelImportServiceProvider);
@@ -130,12 +226,116 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
     final jobsAsync = ref.watch(importJobsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Manage Imports')),
-      body: _isImporting
+      appBar: AppBar(title: const Text('Data, Backup & Imports')),
+      body: (_isImporting || _isRestoring)
           ? _buildProgress()
           : ListView(
               padding: const EdgeInsets.all(AppSpacing.md),
               children: [
+                // ── Section 1: Complete JSON Backup & Restore ────────────────
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: context.appColors.surfaceContainer,
+                    borderRadius: AppRadius.card,
+                    border: Border.all(color: context.appColors.primary.withValues(alpha: 0.25)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: context.appColors.primary.withValues(alpha: 0.12),
+                              borderRadius: AppRadius.smAll,
+                            ),
+                            child: Icon(Icons.shield_rounded, color: context.appColors.primary, size: 22),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Complete Data Backup',
+                                  style: AppTextStyles.titleMd(color: context.appColors.onSurface),
+                                ),
+                                Text(
+                                  'Disaster Recovery & Portability',
+                                  style: AppTextStyles.labelCaps(color: context.appColors.primary),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Create a secure offline snapshot of your entire portfolio (expenses, categories, tags, ledger, recurring bills, subscriptions, budgets) or restore data from an existing backup.',
+                        style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              icon: _isBackingUp
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.download_rounded, size: 18),
+                              label: const Text('Export JSON'),
+                              style: ElevatedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                backgroundColor: context.appColors.primaryContainer,
+                                foregroundColor: context.appColors.onPrimaryContainer,
+                              ),
+                              onPressed: _isBackingUp ? null : _exportBackup,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.settings_backup_restore_rounded, size: 18),
+                              label: const Text('Restore Backup'),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                              onPressed: _restoreBackup,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.lg),
+
+                // ── Divider with Label ───────────────────────────────────────
+                Row(
+                  children: [
+                    const Expanded(child: Divider()),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                      child: Text(
+                        'SPREADSHEET IMPORTS',
+                        style: AppTextStyles.labelCaps(color: context.appColors.outline),
+                      ),
+                    ),
+                    const Expanded(child: Divider()),
+                  ],
+                ),
+
+                const SizedBox(height: AppSpacing.md),
+
+                // ── Section 2: CSV Import ────────────────────────────────────
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
@@ -150,7 +350,7 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
                         children: [
                           Icon(Icons.warning_amber_rounded, color: context.appColors.tertiary, size: 20),
                           const SizedBox(width: AppSpacing.sm),
-                          Text('Important', style: AppTextStyles.titleMd(color: context.appColors.tertiary)),
+                          Text('CSV Format Guidelines', style: AppTextStyles.titleMd(color: context.appColors.tertiary)),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -161,14 +361,14 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.md),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.upload_file_rounded),
                   label: const Text('Import CSV File'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.all(16),
-                    backgroundColor: context.appColors.primaryContainer,
-                    foregroundColor: context.appColors.onPrimaryContainer,
+                    backgroundColor: context.appColors.surfaceContainerHigh,
+                    foregroundColor: context.appColors.onSurface,
                   ),
                   onPressed: _startImport,
                 ),
@@ -228,23 +428,230 @@ class _ImportJobTile extends StatelessWidget {
 
   const _ImportJobTile({required this.job, required this.onUndo});
 
+  void _showJobDetails(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: context.appColors.surfaceContainerHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: context.appColors.primary.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.folder_open_rounded, color: context.appColors.primary, size: 22),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Import Batch Details', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+                        Text('Imported on ${DateFormat.yMMMd().add_jm().format(job.createdAt)}', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: context.appColors.surfaceContainerLowest,
+                  borderRadius: AppRadius.mdAll,
+                  border: Border.all(color: context.appColors.cardBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Source File:', style: AppTextStyles.labelCaps(color: context.appColors.outline)),
+                    Text(job.fileName, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text('Total Expenses Added:', style: AppTextStyles.labelCaps(color: context.appColors.outline)),
+                    Text('${job.rowCount} records', style: AppTextStyles.titleMd(color: context.appColors.primary)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Close'),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.delete_forever_rounded, size: 18),
+                      label: const Text('Delete Import'),
+                      style: FilledButton.styleFrom(backgroundColor: context.appColors.error),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        onUndo();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Card(
       color: context.appColors.surfaceContainer,
       margin: const EdgeInsets.only(bottom: AppSpacing.md),
       child: ListTile(
+        onTap: () => _showJobDetails(context),
         title: Text(job.fileName, style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
         subtitle: Text(
           '${job.rowCount} rows • ${DateFormat.yMMMd().format(job.createdAt)}',
           style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
         ),
-        trailing: IconButton(
-          icon: Icon(Icons.undo_rounded, color: context.appColors.error),
-          tooltip: 'Delete Import',
-          onPressed: onUndo,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: Icon(Icons.delete_outline_rounded, color: context.appColors.error),
+              tooltip: 'Delete Import',
+              onPressed: onUndo,
+            ),
+            Icon(Icons.chevron_right_rounded, size: 18, color: context.appColors.outline),
+          ],
         ),
       ),
+    );
+  }
+}
+
+class _RestoreBackupDialog extends StatelessWidget {
+  final BackupPackage package;
+
+  const _RestoreBackupDialog({required this.package});
+
+  Widget _buildCountChip(BuildContext context, String label, int count, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: context.appColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: context.appColors.cardBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: context.appColors.primary),
+          const SizedBox(width: 6),
+          Text(
+            '$count $label',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: context.appColors.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = package.counts;
+    return AlertDialog(
+      backgroundColor: context.appColors.surfaceContainerHigh,
+      title: Row(
+        children: [
+          Icon(Icons.settings_backup_restore_rounded, color: context.appColors.primary),
+          const SizedBox(width: AppSpacing.sm),
+          const Text('Restore Backup'),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Backup created on ${DateFormat.yMMMd().add_jm().format(package.exportedAt)}',
+              style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Package Contents (${counts.totalRecords} total records):',
+              style: AppTextStyles.titleMd(color: context.appColors.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _buildCountChip(context, 'Expenses', counts.expenses, Icons.receipt_long_rounded),
+                _buildCountChip(context, 'Categories', counts.categories, Icons.category_rounded),
+                _buildCountChip(context, 'Tags', counts.tags, Icons.label_rounded),
+                _buildCountChip(context, 'Contacts', counts.ledgerPeople, Icons.contacts_rounded),
+                _buildCountChip(context, 'Ledger Debts', counts.ledgerEntries, Icons.menu_book_rounded),
+                _buildCountChip(context, 'Bills', counts.recurringExpenses, Icons.repeat_rounded),
+                _buildCountChip(context, 'Subs', counts.subscriptions, Icons.event_repeat_rounded),
+                _buildCountChip(context, 'Budgets', counts.budgets, Icons.account_balance_wallet_rounded),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: context.appColors.primary.withValues(alpha: 0.08),
+                borderRadius: AppRadius.smAll,
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 16, color: context.appColors.primary),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'All records will be safely restored and cached offline for instant 0ms access.',
+                      style: AppTextStyles.labelCaps(color: context.appColors.primary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => context.pop(false),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () => context.pop(true),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: context.appColors.primaryContainer,
+            foregroundColor: context.appColors.onPrimaryContainer,
+          ),
+          child: const Text('Restore All'),
+        ),
+      ],
     );
   }
 }
@@ -291,27 +698,54 @@ class _PreviewDialogState extends State<_PreviewDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_selectedFiles.length > 1) ...[
-              Text('Selected Files:', style: AppTextStyles.titleMd(color: context.appColors.primary)),
-              const SizedBox(height: 8),
-              ..._selectedFiles.map((f) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(f.name, style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
-                trailing: IconButton(
-                  tooltip: 'Remove file',
-                  icon: Icon(Icons.close_rounded, color: context.appColors.error),
-                  onPressed: () => _removeFile(f),
-                  visualDensity: VisualDensity.compact,
+            Text(
+              'Selected Files (${_selectedFiles.length}):',
+              style: AppTextStyles.titleMd(color: context.appColors.primary),
+            ),
+            const SizedBox(height: 8),
+            if (_selectedFiles.isNotEmpty)
+              Container(
+                constraints: const BoxConstraints(maxHeight: 180),
+                decoration: BoxDecoration(
+                  color: context.appColors.surfaceContainerLowest,
+                  borderRadius: AppRadius.mdAll,
+                  border: Border.all(color: context.appColors.cardBorder),
                 ),
-              )),
-              const SizedBox(height: AppSpacing.md),
-            ] else ...[
-              Text('File: ${_selectedFiles.isNotEmpty ? _selectedFiles.first.name : "None"}', style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
-              Text('Found ${widget.totalRows} valid rows.', style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  itemCount: _selectedFiles.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (ctx, idx) {
+                    final f = _selectedFiles[idx];
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                      dense: true,
+                      leading: Icon(Icons.description_rounded, size: 20, color: context.appColors.primary),
+                      title: Text(
+                        f.name,
+                        style: AppTextStyles.bodySm(color: context.appColors.onSurface),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Remove this file',
+                        icon: Icon(Icons.delete_outline_rounded, color: context.appColors.error, size: 20),
+                        onPressed: () => _removeFile(f),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    );
+                  },
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: Text('All files removed. Please cancel and pick files again.', style: AppTextStyles.bodySm(color: context.appColors.error)),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            Text('Found ${widget.totalRows} valid rows in total.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+            const SizedBox(height: AppSpacing.md),
             if (_selectedFiles.isNotEmpty) ...[
               Text('Preview (First 5):', style: AppTextStyles.titleMd(color: context.appColors.primary)),
               const SizedBox(height: 8),
@@ -322,8 +756,7 @@ class _PreviewDialogState extends State<_PreviewDialog> {
                   style: AppTextStyles.dataMono(color: context.appColors.onSurfaceVariant).copyWith(fontSize: 12),
                 ),
               )),
-            ] else
-              Text('No files selected.', style: AppTextStyles.bodySm(color: context.appColors.error)),
+            ],
           ],
         ),
       ),

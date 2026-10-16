@@ -11,6 +11,7 @@ import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../models/ledger_person.dart';
 import '../providers/ledger_provider.dart';
+import '../../../core/services/widget_service.dart';
 
 // ─────────────────────────────────────────────
 // Sort & Filter enums
@@ -167,8 +168,27 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
       ref.invalidate(ledgerPeopleProvider);
       ref.invalidate(ledgerEntriesProvider);
       ref.invalidate(unsettledEntriesWithPersonProvider);
+      WidgetService.updateLedgerWidget(netBalance: 0, youllGet: 0, youOwe: 0);
       AppHaptics.mediumImpact();
     }
+  }
+
+  void _syncLedgerWidget(List<PersonBalance>? people) {
+    if (people == null) return;
+    double totalReceive = 0;
+    double totalPay = 0;
+    for (final pb in people) {
+      if (pb.netBalance > 0) {
+        totalReceive += pb.netBalance;
+      } else if (pb.netBalance < 0) {
+        totalPay += pb.netBalance.abs();
+      }
+    }
+    WidgetService.updateLedgerWidget(
+      netBalance: totalReceive - totalPay,
+      youllGet: totalReceive,
+      youOwe: totalPay,
+    );
   }
 
   List<PersonBalance> _applySortAndFilter(List<PersonBalance> all) {
@@ -220,6 +240,9 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final peopleAsync = ref.watch(ledgerPeopleProvider);
+    ref.listen<AsyncValue<List<PersonBalance>>>(ledgerPeopleProvider, (_, next) {
+      _syncLedgerWidget(next.valueOrNull);
+    });
 
     if (!_prefsLoaded) {
       return Scaffold(
@@ -282,6 +305,9 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
           onRetry: () => ref.invalidate(ledgerPeopleProvider),
         ),
         data: (allPeople) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _syncLedgerWidget(allPeople);
+          });
           if (allPeople.isEmpty) {
             return const EmptyStateWidget(
               icon: Icons.people_outline_rounded,

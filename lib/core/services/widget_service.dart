@@ -8,6 +8,7 @@ import '../utils/currency_formatter.dart';
 // - ArthaWidget (3x2 Medium)
 // - ArthaQuickAddWidget (2x1 Compact)
 // - ArthaBudgetWidget (4x2 Expanded)
+// - ArthaLedgerWidget (3x2 Ledger)
 // =============================================================================
 
 class WidgetService {
@@ -17,6 +18,45 @@ class WidgetService {
   static const String _keyMonthLabel = 'month_label';
   static const String _keyBudgetRemaining = 'budget_remaining';
   static const String _keyBudgetRemainingFormatted = 'budget_remaining_formatted';
+
+  // Personal Ledger widget keys
+  static const String _keyLedgerNet = 'ledger_net';
+  static const String _keyLedgerNetFormatted = 'ledger_net_formatted';
+  static const String _keyLedgerStatus = 'ledger_status';
+  static const String _keyLedgerReceiveFormatted = 'ledger_receive_formatted';
+  static const String _keyLedgerPayFormatted = 'ledger_pay_formatted';
+
+  /// Updates the home screen widget for the Personal Ledger sub-app.
+  static Future<void> updateLedgerWidget({
+    required double netBalance,
+    required double youllGet,
+    required double youOwe,
+    String currencyCode = 'INR',
+  }) async {
+    try {
+      final formattedNet = (netBalance == 0)
+          ? formatCurrency(0, currencyCode)
+          : '${netBalance > 0 ? '+' : '-'}${formatCurrency(netBalance.abs(), currencyCode)}';
+      final formattedReceive = formatCurrency(youllGet, currencyCode);
+      final formattedPay = formatCurrency(youOwe, currencyCode);
+      final status = netBalance > 0
+          ? 'People owe you'
+          : (netBalance < 0 ? 'You owe' : 'All settled up');
+
+      await HomeWidget.saveWidgetData<String>(_keyLedgerNetFormatted, formattedNet);
+      await HomeWidget.saveWidgetData<String>(_keyLedgerStatus, status);
+      await HomeWidget.saveWidgetData<String>(_keyLedgerReceiveFormatted, formattedReceive);
+      await HomeWidget.saveWidgetData<String>(_keyLedgerPayFormatted, formattedPay);
+      await HomeWidget.saveWidgetData<String>(_keyLedgerNet, netBalance.toStringAsFixed(2));
+
+      await HomeWidget.updateWidget(
+        androidName: 'ArthaLedgerWidget',
+        qualifiedAndroidName: 'com.artha.app.ArthaLedgerWidget',
+      );
+    } catch (_) {
+      // Widget update failures are non-critical
+    }
+  }
 
   /// Updates the home screen widgets with the latest spend and budget figures.
   /// Call after expense insert, update, or delete.

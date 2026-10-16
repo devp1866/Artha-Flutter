@@ -27,6 +27,23 @@ class Budget {
     );
   }
 
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'user_id': userId,
+        'year': year,
+        'month': month,
+        'category_id': categoryId,
+        'amount': amount,
+      };
+
+  Map<String, dynamic> toInsertMap() => {
+        'user_id': userId,
+        'year': year,
+        'month': month,
+        'category_id': categoryId,
+        'amount': amount,
+      };
+
   Budget copyWith({
     String? id,
     String? userId,

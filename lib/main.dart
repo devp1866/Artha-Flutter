@@ -109,11 +109,15 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
         if (uri == null) return;
         final router = ref.read(appRouterProvider);
         final uriStr = uri.toString();
-        if (uri.scheme == 'artha' || uriStr.contains('add-expense') || uriStr.contains('insights')) {
+        if (uri.scheme == 'artha' || uriStr.contains('add-expense') || uriStr.contains('insights') || uriStr.contains('ledger')) {
           if (uri.host == 'add-expense' || uriStr.contains('add-expense')) {
             router.push(AppRoutes.addExpense);
           } else if (uri.host == 'insights' || uriStr.contains('insights')) {
             router.go(AppRoutes.analytics);
+          } else if (uriStr.contains('add-entry')) {
+            router.push(AppRoutes.ledgerAddEntry);
+          } else if (uri.host == 'ledger' || uriStr.contains('ledger')) {
+            router.push(AppRoutes.ledger);
           } else {
             router.go(AppRoutes.home);
           }

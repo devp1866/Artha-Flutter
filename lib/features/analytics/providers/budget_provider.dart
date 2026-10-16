@@ -28,6 +28,23 @@ class BudgetRepository {
     return (rows as List).map((r) => Budget.fromMap(r)).toList();
   }
 
+  Future<List<Budget>> fetchAll(String userId) async {
+    try {
+      final rows = await _client
+          .from('budgets')
+          .select()
+          .eq('user_id', userId)
+          .timeout(const Duration(seconds: 8));
+      return (rows as List).map((r) => Budget.fromMap(r)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> insertBudget(Budget b) async {
+    await _client.from('budgets').insert(b.toInsertMap());
+  }
+
   Future<void> updateBudget(Budget b) async {
     await _client
         .from('budgets')

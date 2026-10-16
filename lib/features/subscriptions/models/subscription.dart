@@ -32,6 +32,19 @@ class Subscription {
     );
   }
 
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'user_id': userId,
+      'name': name,
+      'amount': amount,
+      'category_id': categoryId,
+      'billing_cycle': billingCycle,
+      'next_renewal_date': '${nextRenewalDate.year}-${nextRenewalDate.month.toString().padLeft(2, '0')}-${nextRenewalDate.day.toString().padLeft(2, '0')}',
+      'is_active': isActive,
+    };
+  }
+
   Map<String, dynamic> toInsertMap() {
     return {
       if (id.isNotEmpty) 'id': id,

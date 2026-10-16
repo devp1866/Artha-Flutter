@@ -11,6 +11,8 @@ import '../../../../core/widgets/month_year_picker.dart';
 import '../../../../core/widgets/shimmer_box.dart';
 import '../../../categories/providers/category_provider.dart';
 import '../../../expenses/models/expense.dart';
+import '../../../analytics/models/budget.dart';
+import '../../../analytics/providers/budget_provider.dart';
 import '../../providers/insight_provider.dart';
 
 // =============================================================================
@@ -387,6 +389,9 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
     final currencyCode = ref.watch(currencyProvider);
     final fmt = NumberFormat.simpleCurrency(name: currencyCode);
 
+    final budgetsAsync = ref.watch(monthlyBudgetsProvider);
+    final budgets = budgetsAsync.valueOrNull ?? const [];
+
     return Column(
       children: [
         SizedBox(
@@ -462,31 +467,75 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
           final pct = grandTotal > 0 ? (e.value / grandTotal * 100) : 0;
           final pieColors = context.appColors.chartPalettes;
           final color = pieColors[i % pieColors.length];
+
+          final catBudget = budgets.cast<Budget?>().firstWhere(
+            (b) => b?.categoryId == e.key,
+            orElse: () => null,
+          );
+          final hasBudget = catBudget != null && catBudget.amount > 0;
+          final budgetAmount = hasBudget ? catBudget.amount : 0.0;
+          final budgetRatio = hasBudget ? (e.value / budgetAmount).clamp(0.0, 1.0) : 0.0;
+          final isOver = hasBudget && e.value > budgetAmount;
+
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
+                Row(
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        cat.name,
+                        style: AppTextStyles.bodySm(
+                            color: context.appColors.onSurface),
+                      ),
+                    ),
+                    if (hasBudget) ...[
+                      Text(
+                        '${fmt.format(e.value)} / ${fmt.format(budgetAmount)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: isOver
+                              ? context.appColors.error
+                              : context.appColors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                    ],
+                    Text(
+                      '${pct.toStringAsFixed(0)}%',
+                      style: AppTextStyles.dataMono(
+                          color: context.appColors.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+                if (hasBudget) ...[
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: budgetRatio,
+                      minHeight: 3,
+                      color: isOver
+                          ? context.appColors.error
+                          : budgetRatio >= 0.85
+                              ? const Color(0xFFF59E0B)
+                              : color,
+                      backgroundColor: context.appColors.surfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    cat.name,
-                    style: AppTextStyles.bodySm(
-                        color: context.appColors.onSurface),
-                  ),
-                ),
-                Text(
-                  '${pct.toStringAsFixed(0)}%',
-                  style: AppTextStyles.dataMono(
-                      color: context.appColors.onSurfaceVariant),
-                ),
+                ],
               ],
             ),
           );

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/recurring_expense.dart';
@@ -8,13 +10,28 @@ class RecurringExpenseRepository {
   RecurringExpenseRepository(this._client);
 
   Future<List<RecurringExpense>> fetchAll(String userId) async {
-    final rows = await _client
-        .from('recurring_expenses')
-        .select()
-        .eq('user_id', userId)
-        .order('next_date', ascending: true);
+    final prefs = await SharedPreferences.getInstance();
+    final cacheKey = 'cached_recurring_expenses_$userId';
 
-    return (rows as List).map((r) => RecurringExpense.fromMap(r)).toList();
+    try {
+      final rows = await _client
+          .from('recurring_expenses')
+          .select()
+          .eq('user_id', userId)
+          .order('next_date', ascending: true)
+          .timeout(const Duration(seconds: 5));
+
+      final items = (rows as List).map((r) => RecurringExpense.fromMap(r)).toList();
+      await prefs.setString(cacheKey, jsonEncode(rows));
+      return items;
+    } catch (_) {
+      final raw = prefs.getString(cacheKey);
+      if (raw != null) {
+        final decoded = jsonDecode(raw) as List;
+        return decoded.map((r) => RecurringExpense.fromMap(r)).toList();
+      }
+      return [];
+    }
   }
 
   Future<void> insert(RecurringExpense expense) async {

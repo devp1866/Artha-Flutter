@@ -13,6 +13,7 @@ import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
+import '../../analytics/models/budget.dart';
 import '../../analytics/providers/budget_provider.dart';
 import '../../../core/providers/privacy_provider.dart';
 import '../../history/providers/history_paginated_provider.dart';
@@ -20,6 +21,9 @@ import '../../../core/services/notification_service.dart';
 import '../../../core/services/widget_service.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/widgets/offline_sync_badge.dart';
+import '../widgets/due_bills_banner.dart';
+import '../widgets/missed_days_banner.dart';
+import '../../expenses/widgets/quick_preset_strip.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -254,6 +258,16 @@ class _HomeContent extends ConsumerWidget {
             ),
           ),
 
+          // ── Due Recurring Bills & Subscriptions Alert ──────────────────
+          const SliverToBoxAdapter(
+            child: DueBillsBanner(),
+          ),
+
+          // ── Missed Days Catch-Up Alert ─────────────────────────────────
+          const SliverToBoxAdapter(
+            child: MissedDaysBanner(),
+          ),
+
           // ── Category chips ─────────────────────────────────────────────
           SliverToBoxAdapter(
             child: AnimatedSize(
@@ -262,7 +276,7 @@ class _HomeContent extends ConsumerWidget {
               child: topCategories.length <= 1
                   ? const SizedBox(width: double.infinity)
                   : SizedBox(
-                      height: 148,
+                      height: 168,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -277,6 +291,14 @@ class _HomeContent extends ConsumerWidget {
                         },
                       ),
                     ),
+            ),
+          ),
+
+          // ── Frequent & Quick Presets Strip ─────────────────────────────
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xs),
+              child: QuickPresetStrip(allowQuickLog: true),
             ),
           ),
 
@@ -295,7 +317,7 @@ class _HomeContent extends ConsumerWidget {
                   ),
                   TextButton(
                     onPressed: () {
-                      context.push(AppRoutes.history);
+                      context.go(AppRoutes.history);
                     },
                     child: Text(
                       'SEE ALL',
@@ -616,28 +638,71 @@ class _CategoryChip extends ConsumerWidget {
     ref.watch(categoryProvider); // trigger rebuild on category update
     final cat = ref.watch(categoryProvider.notifier).byId(categoryId);
     final currencyCode = ref.watch(currencyProvider);
-
     final isMasked = ref.watch(privacyModeProvider);
 
+    final budgetsAsync = ref.watch(homeBudgetsProvider);
+    final budgets = budgetsAsync.valueOrNull ?? const [];
+    final categoryBudget = budgets.cast<Budget?>().firstWhere(
+      (b) => b?.categoryId == categoryId,
+      orElse: () => null,
+    );
+
+    final hasBudget = categoryBudget != null && categoryBudget.amount > 0;
+    final budgetAmount = hasBudget ? categoryBudget.amount : 0.0;
+    final ratio = hasBudget ? (amount / budgetAmount).clamp(0.0, 1.0) : 0.0;
+    final isOver = hasBudget && amount > budgetAmount;
+    final percent = hasBudget ? ((amount / budgetAmount) * 100).toInt() : 0;
+
+    final progressColor = isOver
+        ? context.appColors.error
+        : ratio >= 0.85
+            ? const Color(0xFFF59E0B)
+            : cat.color;
+
     return Container(
-      width: 140,
+      width: 152,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: context.appColors.surfaceContainer,
         borderRadius: AppRadius.card,
-        border: Border.all(color: context.appColors.cardBorder),
+        border: Border.all(
+          color: isOver
+              ? context.appColors.error.withValues(alpha: 0.4)
+              : context.appColors.cardBorder,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: cat.color.withValues(alpha: 0.12),
-              borderRadius: AppRadius.smAll,
-            ),
-            child: Icon(cat.icon, color: cat.color, size: 22),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: cat.color.withValues(alpha: 0.12),
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: Icon(cat.icon, color: cat.color, size: 20),
+              ),
+              if (hasBudget)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: progressColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    isOver ? 'OVER' : '$percent%',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: progressColor,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const Spacer(),
           Text(
@@ -655,6 +720,35 @@ class _CategoryChip extends ConsumerWidget {
               style: AppTextStyles.titleMd(color: context.appColors.onSurface),
             ),
           ),
+          if (hasBudget) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: ratio,
+                minHeight: 4,
+                color: progressColor,
+                backgroundColor: context.appColors.surfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '/ ${formatCurrency(budgetAmount, currencyCode, isMasked: isMasked)}',
+              style: AppTextStyles.labelCaps(
+                color: isOver ? context.appColors.error : context.appColors.outline,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ] else ...[
+            const SizedBox(height: 4),
+            Text(
+              'No cap set',
+              style: AppTextStyles.labelCaps(
+                color: context.appColors.onSurfaceVariant.withValues(alpha: 0.5),
+              ),
+            ),
+          ],
         ],
       ),
     );

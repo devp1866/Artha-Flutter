@@ -322,8 +322,9 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.import_export_rounded, color: context.appColors.primary),
-                  title: Text('Manage Imports', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  leading: Icon(Icons.settings_backup_restore_rounded, color: context.appColors.primary),
+                  title: Text('Data, Backup & Imports', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  subtitle: Text('Full JSON backups, Excel & CSV imports', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
                   trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
                   onTap: () {
                     AppHaptics.lightImpact();
@@ -333,8 +334,6 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const SizedBox(height: AppSpacing.lg),
           const SizedBox(height: AppSpacing.lg),
           _SectionCard(
             title: 'About',
