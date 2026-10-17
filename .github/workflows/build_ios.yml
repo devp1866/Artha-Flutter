@@ -38,38 +38,21 @@ jobs:
           CODE_SIGNING_ALLOWED: 'NO'
           CODE_SIGNING_REQUIRED: 'NO'
           CODE_SIGN_IDENTITY: ''
+          DEVELOPMENT_TEAM: 'A1B2C3D4E5'
         run: |
           # 1. Compile Flutter Dart AOT and iOS plugins with codesigning disabled
           echo "Starting Flutter iOS build (no-codesign)..."
-          flutter build ios --release --no-codesign || true
+          flutter build ios --release --no-codesign
 
-          # 2. Locate the REAL compiled Runner.app (must have Info.plist and Runner executable)
-          echo "Locating compiled Runner.app with Info.plist..."
+          # 2. Locate the compiled Runner.app
+          echo "Locating compiled Runner.app..."
           APP_PATH=""
-          for candidate in $(find "$HOME/Library/Developer/Xcode/DerivedData" build . -name "Runner.app" -type d 2>/dev/null); do
-            if [ -f "$candidate/Info.plist" ] && [ -f "$candidate/Runner" ]; then
-              APP_PATH="$candidate"
-              echo "Found valid compiled Runner.app at: $APP_PATH"
-              break
-            fi
-          done
-
-          # Fallback: if not found, compile directly using xcodebuild
-          if [ -z "$APP_PATH" ]; then
-            echo "Valid Runner.app not found. Running direct xcodebuild..."
-            xcodebuild -workspace ios/Runner.xcworkspace \
-              -scheme Runner \
-              -configuration Release \
-              -destination 'generic/platform=iOS' \
-              -derivedDataPath build/DerivedData \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              build
-            for candidate in $(find build/DerivedData -name "Runner.app" -type d 2>/dev/null); do
-              if [ -f "$candidate/Info.plist" ] && [ -f "$candidate/Runner" ]; then
+          if [ -d "build/ios/iphoneos/Runner.app" ] && [ -f "build/ios/iphoneos/Runner.app/Info.plist" ]; then
+            APP_PATH="build/ios/iphoneos/Runner.app"
+          else
+            for candidate in $(find build . "$HOME/Library/Developer/Xcode/DerivedData" -name "Runner.app" -type d 2>/dev/null); do
+              if [ -f "$candidate/Info.plist" ]; then
                 APP_PATH="$candidate"
-                echo "Found valid compiled Runner.app from xcodebuild at: $APP_PATH"
                 break
               fi
             done
@@ -80,7 +63,7 @@ jobs:
             exit 1
           fi
 
-          echo "Successfully verified app bundle at: $APP_PATH"
+          echo "Found verified app bundle at: $APP_PATH"
           ls -la "$APP_PATH"
 
           # 3. Package into deployable test IPA payload
