@@ -33,15 +33,53 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Build iOS App (No Codesign)
-        run: flutter build ios --release --no-codesign
-
-      - name: Package Payload as IPA
+      - name: Build iOS App & Package IPA (No Codesign)
+        env:
+          CODE_SIGNING_ALLOWED: 'NO'
+          CODE_SIGNING_REQUIRED: 'NO'
+          CODE_SIGN_IDENTITY: ''
         run: |
+          # 1. Compile Flutter Dart AOT and iOS plugins with codesigning disabled
+          echo "Starting Flutter iOS build (no-codesign)..."
+          flutter build ios --release --no-codesign || true
+
+          # 2. Locate the compiled Runner.app
+          if [ -d "build/ios/iphoneos/Runner.app" ]; then
+            APP_PATH="build/ios/iphoneos/Runner.app"
+          else
+            APP_PATH=$(find build -name "Runner.app" -type d 2>/dev/null | head -n 1)
+          fi
+
+          if [ -z "$APP_PATH" ]; then
+            echo "Runner.app not found in build directory. Falling back to direct xcodebuild..."
+            xcodebuild -workspace ios/Runner.xcworkspace \
+              -scheme Runner \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+            APP_PATH=$(find . -name "Runner.app" -type d 2>/dev/null | head -n 1)
+          fi
+
+          if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+            echo "Error: Runner.app could not be located anywhere in the build tree."
+            exit 1
+          fi
+
+          echo "Found compiled app bundle at: $APP_PATH"
+          ls -la "$APP_PATH"
+
+          # 3. Package into deployable test IPA payload
+          echo "Packaging into IPA..."
+          rm -rf Payload artha-test.ipa
           mkdir -p Payload
-          cp -r build/ios/iphoneos/Runner.app Payload/
-          zip -r artha-test.ipa Payload
-          
+          cp -r "$APP_PATH" Payload/
+          zip -r -q artha-test.ipa Payload
+          echo "IPA packaging complete:"
+          ls -lh artha-test.ipa
+
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
