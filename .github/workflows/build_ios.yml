@@ -42,7 +42,7 @@ jobs:
         run: |
           # 1. Compile Flutter Dart AOT and iOS plugins with codesigning disabled
           echo "Starting Flutter iOS build (no-codesign)..."
-          flutter build ios --release --no-codesign
+          flutter build ios --release --no-codesign --no-tree-shake-icons
 
           # 2. Locate the compiled Runner.app
           echo "Locating compiled Runner.app..."
