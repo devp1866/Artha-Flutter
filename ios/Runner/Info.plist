@@ -68,5 +68,40 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<!-- Biometric Security (Face ID for iPhone XR, 11, 12, 13, 14, 15, 16, iPad Pro) -->
+		<key>NSFaceIDUsageDescription</key>
+		<string>Artha uses Face ID to securely authenticate and protect your private financial records.</string>
+
+		<!-- Deep Linking (Supabase Auth Callbacks & Widget/Shortcuts Navigation) -->
+		<key>CFBundleURLTypes</key>
+		<array>
+			<dict>
+				<key>CFBundleTypeRole</key>
+				<string>Editor</string>
+				<key>CFBundleURLName</key>
+				<string>com.artha.app</string>
+				<key>CFBundleURLSchemes</key>
+				<array>
+					<string>io.supabase.artha</string>
+					<string>artha</string>
+				</array>
+			</dict>
+		</array>
+
+		<!-- Data & Backup Compliance: Files App & Document Sharing -->
+		<key>UIFileSharingEnabled</key>
+		<true/>
+		<key>LSSupportsOpeningDocumentsInPlace</key>
+		<true/>
+
+		<!-- Document & Receipt Attachment Permissions -->
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Artha needs photo library access to attach receipt images or import financial documents.</string>
+		<key>NSCameraUsageDescription</key>
+		<string>Artha needs camera access to capture receipt photos for expense tracking.</string>
+
+		<!-- App Store Export Compliance (Standard HTTPS only, exempt from US DOC encryption classification) -->
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
 	</dict>
 </plist>

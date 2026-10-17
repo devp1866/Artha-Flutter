@@ -24,6 +24,7 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
   }
 
   Future<void> _checkOsPermissions() async {
+    await NotificationService().requestNotificationPermissions();
     final enabled = await NotificationService().areNotificationsEnabled();
     if (mounted) {
       setState(() => _osEnabled = enabled);

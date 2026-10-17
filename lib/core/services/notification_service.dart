@@ -45,15 +45,37 @@ class NotificationService {
     }
   }
 
+  Future<bool> requestNotificationPermissions() async {
+    try {
+      final iosImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      if (iosImpl != null) {
+        final granted = await iosImpl.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        return granted ?? false;
+      }
+      final androidImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (androidImpl != null) {
+        final granted = await androidImpl.requestNotificationsPermission();
+        return granted ?? false;
+      }
+    } catch (_) {}
+    return true;
+  }
+
   Future<bool> areNotificationsEnabled() async {
-    final androidImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-    if (androidImpl != null) {
-      return (await androidImpl.areNotificationsEnabled()) ?? false;
-    }
-    // For iOS, the flutter_local_notifications plugin doesn't expose a simple synchronous areNotificationsEnabled without triggering a prompt if not asked.
-    // However, it does not throw. 
-    return true; // Simplification since iOS prompts are strict.
+    try {
+      final androidImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (androidImpl != null) {
+        return (await androidImpl.areNotificationsEnabled()) ?? false;
+      }
+    } catch (_) {}
+    return true;
   }
 
   Future<NotificationSettings> _getSettings() async {
