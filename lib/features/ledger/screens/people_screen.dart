@@ -240,6 +240,9 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final peopleAsync = ref.watch(ledgerPeopleProvider);
+    if (peopleAsync.hasValue) {
+      _syncLedgerWidget(peopleAsync.value!);
+    }
     ref.listen<AsyncValue<List<PersonBalance>>>(ledgerPeopleProvider, (_, next) {
       _syncLedgerWidget(next.valueOrNull);
     });

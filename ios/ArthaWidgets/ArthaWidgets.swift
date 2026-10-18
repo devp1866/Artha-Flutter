@@ -5,7 +5,8 @@ import SwiftUI
 // Constants & Keys
 // Must match lib/core/services/widget_service.dart
 // =============================================================================
-let kAppGroupId = "group.com.artha.app"
+let kAppGroupPrimary = "group.com.artha.artha"
+let kAppGroupSecondary = "group.com.artha.app"
 
 struct WidgetKeys {
     static let monthTotalFormatted = "month_total_formatted"
@@ -20,11 +21,61 @@ struct WidgetKeys {
     static let ledgerReceiveFormatted = "ledger_receive_formatted"
     static let ledgerPayFormatted = "ledger_pay_formatted"
     static let ledgerNet = "ledger_net"
+
+    // Category Analytics keys
+    static let catTopName = "cat_top_name"
+    static let catTopAmount = "cat_top_amount"
+    static let catTopPercent = "cat_top_percent"
+    static let catTopColor = "cat_top_color"
+    static let catItemsJson = "cat_items_json"
 }
 
 // =============================================================================
-// Artha Timeline Entry & Provider
+// Multi-Container Reader Helper
+// Seamlessly reads across primary group, secondary group, or standard storage.
 // =============================================================================
+struct WidgetStorage {
+    static func readString(key: String, fallback: String = "") -> String {
+        if let val = UserDefaults(suiteName: kAppGroupPrimary)?.string(forKey: key), !val.isEmpty {
+            return val
+        }
+        if let val = UserDefaults(suiteName: kAppGroupSecondary)?.string(forKey: key), !val.isEmpty {
+            return val
+        }
+        if let val = UserDefaults.standard.string(forKey: key), !val.isEmpty {
+            return val
+        }
+        return fallback
+    }
+
+    static func readDouble(key: String, fallback: Double = 0.0) -> Double {
+        let str = readString(key: key)
+        if !str.isEmpty, let d = Double(str) {
+            return d
+        }
+        return fallback
+    }
+
+    static func readOptionalDouble(key: String) -> Double? {
+        let str = readString(key: key)
+        if !str.isEmpty, let d = Double(str) {
+            return d
+        }
+        return nil
+    }
+}
+
+// =============================================================================
+// Models
+// =============================================================================
+struct CategoryItem: Identifiable, Codable {
+    var id: String { name }
+    let name: String
+    let amount: String
+    let percent: Double
+    let color: String
+}
+
 struct ArthaEntry: TimelineEntry {
     let date: Date
     let monthTotalFormatted: String
@@ -39,8 +90,18 @@ struct ArthaEntry: TimelineEntry {
     let ledgerReceiveFormatted: String
     let ledgerPayFormatted: String
     let ledgerNet: Double
+
+    // Category Analytics
+    let catTopName: String
+    let catTopAmount: String
+    let catTopPercent: String
+    let catTopColor: String
+    let categories: [CategoryItem]
 }
 
+// =============================================================================
+// Timeline Provider
+// =============================================================================
 struct ArthaTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> ArthaEntry {
         ArthaEntry(
@@ -54,7 +115,16 @@ struct ArthaTimelineProvider: TimelineProvider {
             ledgerStatus: "People owe you",
             ledgerReceiveFormatted: "₹6,000",
             ledgerPayFormatted: "₹1,800",
-            ledgerNet: 4200
+            ledgerNet: 4200,
+            catTopName: "Food & Dining",
+            catTopAmount: "₹9,800",
+            catTopPercent: "40%",
+            catTopColor: "F59E0B",
+            categories: [
+                CategoryItem(name: "Food & Dining", amount: "₹9,800", percent: 0.40, color: "F59E0B"),
+                CategoryItem(name: "Shopping", amount: "₹6,100", percent: 0.25, color: "8B5CF6"),
+                CategoryItem(name: "Transport", amount: "₹3,700", percent: 0.15, color: "3B82F6")
+            ]
         )
     }
 
@@ -64,29 +134,34 @@ struct ArthaTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ArthaEntry>) -> ()) {
         let entry = fetchCurrentEntry()
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()
+        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date()
         let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
         completion(timeline)
     }
 
     private func fetchCurrentEntry() -> ArthaEntry {
-        let shared = UserDefaults(suiteName: kAppGroupId) ?? UserDefaults.standard
-        let monthTotalFormatted = shared.string(forKey: WidgetKeys.monthTotalFormatted) ?? "₹0"
-        let monthLabel = shared.string(forKey: WidgetKeys.monthLabel) ?? "Current Month"
-        let budgetRemainingFormatted = shared.string(forKey: WidgetKeys.budgetRemainingFormatted) ?? "No Budget"
+        let monthTotalFormatted = WidgetStorage.readString(key: WidgetKeys.monthTotalFormatted, fallback: "₹0")
+        let monthLabel = WidgetStorage.readString(key: WidgetKeys.monthLabel, fallback: "Current Month")
+        let budgetRemainingFormatted = WidgetStorage.readString(key: WidgetKeys.budgetRemainingFormatted, fallback: "No Budget")
+        let monthTotal = WidgetStorage.readDouble(key: WidgetKeys.monthTotal, fallback: 0.0)
+        let budgetRemaining = WidgetStorage.readOptionalDouble(key: WidgetKeys.budgetRemaining)
         
-        let monthTotalStr = shared.string(forKey: WidgetKeys.monthTotal) ?? "0"
-        let monthTotal = Double(monthTotalStr) ?? 0.0
+        let ledgerNetFormatted = WidgetStorage.readString(key: WidgetKeys.ledgerNetFormatted, fallback: "₹0")
+        let ledgerStatus = WidgetStorage.readString(key: WidgetKeys.ledgerStatus, fallback: "All settled up")
+        let ledgerReceiveFormatted = WidgetStorage.readString(key: WidgetKeys.ledgerReceiveFormatted, fallback: "₹0")
+        let ledgerPayFormatted = WidgetStorage.readString(key: WidgetKeys.ledgerPayFormatted, fallback: "₹0")
+        let ledgerNet = WidgetStorage.readDouble(key: WidgetKeys.ledgerNet, fallback: 0.0)
+
+        let catTopName = WidgetStorage.readString(key: WidgetKeys.catTopName, fallback: "General")
+        let catTopAmount = WidgetStorage.readString(key: WidgetKeys.catTopAmount, fallback: "₹0")
+        let catTopPercent = WidgetStorage.readString(key: WidgetKeys.catTopPercent, fallback: "0%")
+        let catTopColor = WidgetStorage.readString(key: WidgetKeys.catTopColor, fallback: "8B5CF6")
         
-        let budgetRemainingStr = shared.string(forKey: WidgetKeys.budgetRemaining)
-        let budgetRemaining = budgetRemainingStr != nil ? Double(budgetRemainingStr!) : nil
-        
-        let ledgerNetFormatted = shared.string(forKey: WidgetKeys.ledgerNetFormatted) ?? "₹0"
-        let ledgerStatus = shared.string(forKey: WidgetKeys.ledgerStatus) ?? "All settled up"
-        let ledgerReceiveFormatted = shared.string(forKey: WidgetKeys.ledgerReceiveFormatted) ?? "₹0"
-        let ledgerPayFormatted = shared.string(forKey: WidgetKeys.ledgerPayFormatted) ?? "₹0"
-        let ledgerNetStr = shared.string(forKey: WidgetKeys.ledgerNet) ?? "0"
-        let ledgerNet = Double(ledgerNetStr) ?? 0.0
+        var categories: [CategoryItem] = []
+        let jsonStr = WidgetStorage.readString(key: WidgetKeys.catItemsJson)
+        if !jsonStr.isEmpty, let data = jsonStr.data(using: .utf8) {
+            categories = (try? JSONDecoder().decode([CategoryItem].self, from: data)) ?? []
+        }
         
         return ArthaEntry(
             date: Date(),
@@ -99,7 +174,12 @@ struct ArthaTimelineProvider: TimelineProvider {
             ledgerStatus: ledgerStatus,
             ledgerReceiveFormatted: ledgerReceiveFormatted,
             ledgerPayFormatted: ledgerPayFormatted,
-            ledgerNet: ledgerNet
+            ledgerNet: ledgerNet,
+            catTopName: catTopName,
+            catTopAmount: catTopAmount,
+            catTopPercent: catTopPercent,
+            catTopColor: catTopColor,
+            categories: categories
         )
     }
 }
@@ -109,11 +189,11 @@ struct ArthaTimelineProvider: TimelineProvider {
 // =============================================================================
 extension Color {
     init(hex: String) {
-        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        let clean = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         var int: UInt64 = 0
-        Scanner(string: hex).scanHexInt64(&int)
+        Scanner(string: clean).scanHexInt64(&int)
         let a, r, g, b: UInt64
-        switch hex.count {
+        switch clean.count {
         case 3:
             (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
         case 6:
@@ -121,13 +201,13 @@ extension Color {
         case 8:
             (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
         default:
-            (a, r, g, b) = (255, 0, 0, 0)
+            (a, r, g, b) = (255, 139, 92, 246)
         }
         self.init(
             .sRGB,
             red: Double(r) / 255,
             green: Double(g) / 255,
-            blue: Double(b) / 255,
+            blue:  Double(b) / 255,
             opacity: Double(a) / 255
         )
     }
@@ -259,7 +339,7 @@ struct ArthaSpendWidgetView: View {
                         .lineLimit(1)
                 }
 
-                Text("Tap to open deep analytics & category breakdowns.")
+                Text("Tap to view dynamic insights and category trends.")
                     .font(.system(size: 10))
                     .foregroundColor(.white.opacity(0.5))
                     .lineLimit(2)
@@ -285,7 +365,7 @@ struct ArthaSpendWidget: Widget {
 }
 
 // =============================================================================
-// 2. ArthaQuickAddWidget (1-Tap Fast Shortcuts)
+// 2. ArthaQuickAddWidget (1-Tap Fast Shortcuts - Cleaned & Streamlined)
 // =============================================================================
 struct ArthaQuickAddWidgetView: View {
     @Environment(\.widgetFamily) var family
@@ -306,11 +386,11 @@ struct ArthaQuickAddWidgetView: View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 quickActionSquare(title: "Expense", icon: "plus.circle.fill", color: "8B5CF6", url: "artha://add-expense")
-                quickActionSquare(title: "Scan", icon: "camera.viewfinder", color: "10B981", url: "artha://scan")
+                quickActionSquare(title: "Split", icon: "person.2.fill", color: "10B981", url: "artha://add-entry")
             }
             HStack(spacing: 8) {
-                quickActionSquare(title: "Split", icon: "person.2.fill", color: "3B82F6", url: "artha://add-entry")
-                quickActionSquare(title: "Stats", icon: "chart.pie.fill", color: "F59E0B", url: "artha://insights")
+                quickActionSquare(title: "Ledger", icon: "book.closed.fill", color: "3B82F6", url: "artha://ledger")
+                quickActionSquare(title: "Insights", icon: "chart.pie.fill", color: "F59E0B", url: "artha://insights")
             }
         }
         .padding(12)
@@ -335,7 +415,7 @@ struct ArthaQuickAddWidgetView: View {
     private var mediumView: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("QUICK ACTIONS")
+                Text("QUICK SHORTCUTS")
                     .font(.system(size: 10, weight: .black, design: .rounded))
                     .foregroundColor(Color(hex: "8B5CF6"))
                 Spacer()
@@ -346,8 +426,8 @@ struct ArthaQuickAddWidgetView: View {
 
             HStack(spacing: 10) {
                 actionPill(title: "Add Expense", icon: "plus", color: "8B5CF6", url: "artha://add-expense")
-                actionPill(title: "Scan Receipt", icon: "camera.fill", color: "10B981", url: "artha://scan")
-                actionPill(title: "Split Bill", icon: "person.2.fill", color: "3B82F6", url: "artha://add-entry")
+                actionPill(title: "Split Bill", icon: "person.2.fill", color: "10B981", url: "artha://add-entry")
+                actionPill(title: "Analytics", icon: "chart.pie.fill", color: "3B82F6", url: "artha://insights")
             }
         }
         .padding(16)
@@ -385,7 +465,7 @@ struct ArthaQuickAddWidget: Widget {
             ArthaQuickAddWidgetView(entry: entry)
         }
         .configurationDisplayName("Quick Actions")
-        .description("Instant shortcuts to add expenses, scan receipts, and split bills.")
+        .description("Instant shortcuts to add expenses, split bills, and view analytics.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -694,7 +774,151 @@ struct ArthaLedgerWidget: Widget {
 }
 
 // =============================================================================
-// Widget Bundle (Exposes all 4 Widgets)
+// 5. ArthaCategoryWidget (Spending by Category Analytics)
+// =============================================================================
+struct ArthaCategoryWidgetView: View {
+    @Environment(\.widgetFamily) var family
+    var entry: ArthaEntry
+
+    var body: some View {
+        Group {
+            if family == .systemMedium {
+                mediumView
+            } else {
+                smallView
+            }
+        }
+        .applyWidgetBackground()
+    }
+
+    private var smallView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("TOP CATEGORY")
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .foregroundColor(Color(hex: entry.catTopColor))
+                Spacer()
+                Text(entry.catTopPercent)
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color(hex: entry.catTopColor).opacity(0.2))
+                    .cornerRadius(4)
+                    .foregroundColor(Color(hex: entry.catTopColor))
+            }
+
+            Spacer()
+
+            Text(entry.catTopAmount)
+                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                .foregroundColor(.white)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+
+            Text(entry.catTopName)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.85))
+                .lineLimit(1)
+
+            Spacer()
+
+            // Proportional progress bar
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.12))
+                    .frame(height: 6)
+                Capsule()
+                    .fill(Color(hex: entry.catTopColor))
+                    .frame(width: max(20, min(120, CGFloat(Double(entry.catTopPercent.replacingOccurrences(of: "%", with: "")) ?? 30) * 1.2)), height: 6)
+            }
+        }
+        .padding(14)
+        .widgetURL(URL(string: "artha://insights"))
+    }
+
+    private var mediumView: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("CATEGORIES")
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .foregroundColor(Color(hex: "8B5CF6"))
+
+                Spacer()
+
+                Text(entry.catTopName)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+
+                Text(entry.catTopAmount)
+                    .font(.system(size: 22, weight: .heavy, design: .rounded))
+                    .foregroundColor(Color(hex: entry.catTopColor))
+                    .lineLimit(1)
+
+                Text("\(entry.catTopPercent) of monthly spend")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(.white.opacity(0.6))
+            }
+
+            Divider()
+                .background(Color.white.opacity(0.15))
+
+            VStack(spacing: 7) {
+                if entry.categories.isEmpty {
+                    Text("No expenses recorded yet.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.5))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ForEach(entry.categories.prefix(3)) { item in
+                        VStack(spacing: 3) {
+                            HStack {
+                                Circle()
+                                    .fill(Color(hex: item.color))
+                                    .frame(width: 6, height: 6)
+                                Text(item.name)
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.9))
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(item.amount)
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
+                            }
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.1))
+                                    .frame(height: 4)
+                                Capsule()
+                                    .fill(Color(hex: item.color))
+                                    .frame(width: max(8, CGFloat(item.percent) * 140), height: 4)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .widgetURL(URL(string: "artha://insights"))
+    }
+}
+
+struct ArthaCategoryWidget: Widget {
+    let kind: String = "ArthaCategoryWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: ArthaTimelineProvider()) { entry in
+            ArthaCategoryWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Spending by Category")
+        .description("Track your top spending categories with proportional visual analytics.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+// =============================================================================
+// Widget Bundle (Exposes all 5 Native Widgets)
 // =============================================================================
 @main
 struct ArthaWidgetBundle: WidgetBundle {
@@ -703,5 +927,6 @@ struct ArthaWidgetBundle: WidgetBundle {
         ArthaQuickAddWidget()
         ArthaBudgetWidget()
         ArthaLedgerWidget()
+        ArthaCategoryWidget()
     }
 }

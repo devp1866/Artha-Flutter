@@ -25,6 +25,9 @@ import '../widgets/due_bills_banner.dart';
 import '../widgets/missed_days_banner.dart';
 import '../../expenses/widgets/quick_preset_strip.dart';
 
+import '../../ledger/providers/ledger_provider.dart';
+import '../../../core/categories/app_categories.dart';
+
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -51,6 +54,43 @@ class HomeScreen extends ConsumerWidget {
         budgetRemaining: remaining,
         currencyCode: currency,
       );
+
+      // Compute and sync Category Spending widget
+      final Map<String, double> categoryTotals = {};
+      for (final e in expenses) {
+        categoryTotals[e.categoryId] = (categoryTotals[e.categoryId] ?? 0.0) + e.amount;
+      }
+      final categories = ref.read(categoryProvider);
+      final sortedEntries = categoryTotals.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+
+      final List<Map<String, dynamic>> categoryBreakdown = [];
+      for (final entry in sortedEntries) {
+        final cat = categories.firstWhere(
+          (c) => c.id == entry.key,
+          orElse: () => const AppCategory(
+            id: '',
+            name: 'General',
+            icon: Icons.tag_rounded,
+            color: Color(0xFF8B5CF6),
+            bgColor: Color(0xFF1F1F28),
+          ),
+        );
+        final percent = total > 0 ? (entry.value / total) : 0.0;
+        final colorHex = cat.color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2);
+        categoryBreakdown.add({
+          'name': cat.name,
+          'amount': formatCurrency(entry.value, currency),
+          'percent': percent,
+          'color': colorHex,
+        });
+      }
+
+      WidgetService.updateCategoryWidget(
+        topCategories: categoryBreakdown,
+        totalSpend: total,
+        currencyCode: currency,
+      );
     }
 
     // Immediately sync if data is already available
@@ -61,6 +101,34 @@ class HomeScreen extends ConsumerWidget {
     // Keep home screen widgets updated on subsequent changes
     ref.listen(monthlyExpensesProvider, (_, next) {
       next.whenData(syncWidget);
+    });
+
+    // Sync Personal Ledger widget
+    void syncLedger(List<PersonBalance> people) {
+      double totalReceive = 0;
+      double totalPay = 0;
+      for (final pb in people) {
+        if (pb.netBalance > 0) {
+          totalReceive += pb.netBalance;
+        } else if (pb.netBalance < 0) {
+          totalPay += pb.netBalance.abs();
+        }
+      }
+      final currency = ref.read(currencyProvider);
+      WidgetService.updateLedgerWidget(
+        netBalance: totalReceive - totalPay,
+        youllGet: totalReceive,
+        youOwe: totalPay,
+        currencyCode: currency,
+      );
+    }
+
+    final ledgerAsync = ref.watch(ledgerPeopleProvider);
+    if (ledgerAsync.hasValue) {
+      syncLedger(ledgerAsync.value!);
+    }
+    ref.listen(ledgerPeopleProvider, (_, next) {
+      next.whenData(syncLedger);
     });
 
     return Scaffold(
