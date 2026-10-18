@@ -46,12 +46,10 @@ jobs:
             echo "SENTRY_DSN=$SENTRY_DSN" >> .env
           else
             echo "Writing production environment credentials into .env..."
-            cat << 'EOF' > .env
-SUPABASE_URL=https://jlppdesrwqljrytggifp.supabase.co
-SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpscHBkZXNyd3FsanJ5dGdnaWZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MzMyNDgsImV4cCI6MjA5OTAwOTI0OH0.opyCbiP01phRwSWwfSSyIh0wQqDX26qUT8LgNA9x2iA
-GEMINI_API_KEY="AQ.Ab8RN6Lao3WOpk634m-_IUafipmuyiCipjl2iaYGk7Xu8O9hrQ"
-SENTRY_DSN="https://88ecdf2118df690b7f9e301cfeed9cce@o4511927368679424.ingest.us.sentry.io/4511927373004800"
-EOF
+            echo "SUPABASE_URL=https://jlppdesrwqljrytggifp.supabase.co" > .env
+            echo "SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpscHBkZXNyd3FsanJ5dGdnaWZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MzMyNDgsImV4cCI6MjA5OTAwOTI0OH0.opyCbiP01phRwSWwfSSyIh0wQqDX26qUT8LgNA9x2iA" >> .env
+            echo 'GEMINI_API_KEY="AQ.Ab8RN6Lao3WOpk634m-_IUafipmuyiCipjl2iaYGk7Xu8O9hrQ"' >> .env
+            echo 'SENTRY_DSN="https://88ecdf2118df690b7f9e301cfeed9cce@o4511927368679424.ingest.us.sentry.io/4511927373004800"' >> .env
           fi
 
       - name: Install Dependencies
