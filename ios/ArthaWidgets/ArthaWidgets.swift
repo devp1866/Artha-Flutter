@@ -31,18 +31,84 @@ struct WidgetKeys {
 }
 
 // =============================================================================
-// Multi-Container Reader Helper
-// Seamlessly reads across primary group, secondary group, or standard storage.
+// Multi-Container & File Reader Helper
+// Seamlessly reads from App Group JSON file, UserDefaults suite, and CFPreferences.
 // =============================================================================
 struct WidgetStorage {
+    private static let appGroup = "group.com.artha.artha"
+
+    static func loadAllData() -> [String: String] {
+        var result: [String: String] = [:]
+
+        // 1. Direct atomic JSON file read from App Group Container (bypasses CFPreferences caching)
+        if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+            let fileURL = containerURL.appendingPathComponent("artha_widget_data.json")
+            if let data = try? Data(contentsOf: fileURL),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+                for (k, v) in json {
+                    result[k] = v
+                }
+            }
+        }
+
+        // Dynamic parent bundle container check
+        let bundleId = Bundle.main.bundleIdentifier ?? ""
+        let parentBundle = bundleId.components(separatedBy: ".").dropLast().joined(separator: ".")
+        let dynamicGroup = "group.\(parentBundle)"
+        if dynamicGroup != appGroup,
+           let dynamicContainerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: dynamicGroup) {
+            let fileURL = dynamicContainerURL.appendingPathComponent("artha_widget_data.json")
+            if let data = try? Data(contentsOf: fileURL),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+                for (k, v) in json where result[k] == nil {
+                    result[k] = v
+                }
+            }
+        }
+
+        // 2. UserDefaults suite
+        for group in [appGroup, dynamicGroup, "group.com.artha.app"] {
+            if let defaults = UserDefaults(suiteName: group) {
+                for (k, v) in defaults.dictionaryRepresentation() {
+                    if let str = v as? String, result[k] == nil {
+                        result[k] = str
+                    }
+                }
+            }
+        }
+
+        // 3. Direct CFPreferences fallback
+        for key in [
+            WidgetKeys.monthTotalFormatted,
+            WidgetKeys.monthLabel,
+            WidgetKeys.budgetRemainingFormatted,
+            WidgetKeys.monthTotal,
+            WidgetKeys.budgetRemaining,
+            WidgetKeys.ledgerNetFormatted,
+            WidgetKeys.ledgerStatus,
+            WidgetKeys.ledgerReceiveFormatted,
+            WidgetKeys.ledgerPayFormatted,
+            WidgetKeys.ledgerNet,
+            WidgetKeys.catTopName,
+            WidgetKeys.catTopAmount,
+            WidgetKeys.catTopPercent,
+            WidgetKeys.catTopColor,
+            WidgetKeys.catItemsJson
+        ] {
+            if result[key] == nil {
+                let groupCF = appGroup as CFString
+                if let cfVal = CFPreferencesCopyAppValue(key as CFString, groupCF) as? String {
+                    result[key] = cfVal
+                }
+            }
+        }
+
+        return result
+    }
+
     static func readString(key: String, fallback: String = "") -> String {
-        if let val = UserDefaults(suiteName: kAppGroupPrimary)?.string(forKey: key), !val.isEmpty {
-            return val
-        }
-        if let val = UserDefaults(suiteName: kAppGroupSecondary)?.string(forKey: key), !val.isEmpty {
-            return val
-        }
-        if let val = UserDefaults.standard.string(forKey: key), !val.isEmpty {
+        let dict = loadAllData()
+        if let val = dict[key], !val.isEmpty {
             return val
         }
         return fallback
@@ -134,8 +200,8 @@ struct ArthaTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ArthaEntry>) -> ()) {
         let entry = fetchCurrentEntry()
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date()
-        let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
+        // policy: .atEnd allows WidgetCenter.shared.reloadAllTimelines() to re-render without freeze
+        let timeline = Timeline(entries: [entry], policy: .atEnd)
         completion(timeline)
     }
 

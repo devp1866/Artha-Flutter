@@ -1,16 +1,19 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import '../utils/currency_formatter.dart';
 
 // =============================================================================
 // Widget Service
 // Bridge between Flutter and iOS / Android Home Screen Widgets.
-// Syncs current month total, label, budget status, category spending, and ledger.
+// Syncs monthly total, label, budget status, category spending, and ledger.
 // =============================================================================
 
 class WidgetService {
   static const String _primaryAppGroupId = 'group.com.artha.artha';
-  static const String _secondaryAppGroupId = 'group.com.artha.app';
+  static const MethodChannel _nativeChannel = MethodChannel('com.artha.app/widget_native_sync');
 
   static const String _keyMonthTotal = 'month_total';
   static const String _keyMonthTotalFormatted = 'month_total_formatted';
@@ -32,13 +35,65 @@ class WidgetService {
   static const String _keyCatTopColor = 'cat_top_color';
   static const String _keyCatItemsJson = 'cat_items_json';
 
-  /// Helper to safely save a key-value pair across both App Group containers.
-  static Future<void> _saveSharedData(String key, String value) async {
-    for (final group in [_primaryAppGroupId, _secondaryAppGroupId]) {
-      try {
-        await HomeWidget.setAppGroupId(group);
-        await HomeWidget.saveWidgetData<String>(key, value);
-      } catch (_) {}
+  // Central state cache so every update flushes a complete, coherent dataset
+  static final Map<String, String> _cachedData = {
+    _keyMonthTotal: '0.00',
+    _keyMonthTotalFormatted: '₹0',
+    _keyMonthLabel: 'Current Month',
+    _keyBudgetRemaining: '0.00',
+    _keyBudgetRemainingFormatted: 'No Budget',
+    _keyLedgerNet: '0.00',
+    _keyLedgerNetFormatted: '₹0',
+    _keyLedgerStatus: 'All settled up',
+    _keyLedgerReceiveFormatted: '₹0',
+    _keyLedgerPayFormatted: '₹0',
+    _keyCatTopName: 'No Expenses',
+    _keyCatTopAmount: '₹0',
+    _keyCatTopPercent: '0%',
+    _keyCatTopColor: '8B5CF6',
+    _keyCatItemsJson: '[]',
+  };
+
+  /// Flushes current state across native storage containers and triggers widget reloads.
+  static Future<void> _flush() async {
+    try {
+      // 1. iOS Native Channel: writes atomic JSON file to App Group container,
+      // updates UserDefaults with explicit synchronize(), and reloads all WidgetKit timelines.
+      if (!kIsWeb && Platform.isIOS) {
+        try {
+          await _nativeChannel.invokeMethod('syncAll', {'data': _cachedData});
+        } catch (_) {}
+      }
+
+      // 2. Standard HomeWidget plugin persistence
+      await HomeWidget.setAppGroupId(_primaryAppGroupId);
+      for (final entry in _cachedData.entries) {
+        try {
+          await HomeWidget.saveWidgetData<String>(entry.key, entry.value);
+        } catch (_) {}
+      }
+
+      // 3. Android widget reloads
+      if (!kIsWeb && Platform.isAndroid) {
+        await HomeWidget.updateWidget(
+          androidName: 'ArthaWidget',
+          qualifiedAndroidName: 'com.artha.app.ArthaWidget',
+        );
+        await HomeWidget.updateWidget(
+          androidName: 'ArthaQuickAddWidget',
+          qualifiedAndroidName: 'com.artha.app.ArthaQuickAddWidget',
+        );
+        await HomeWidget.updateWidget(
+          androidName: 'ArthaBudgetWidget',
+          qualifiedAndroidName: 'com.artha.app.ArthaBudgetWidget',
+        );
+        await HomeWidget.updateWidget(
+          androidName: 'ArthaLedgerWidget',
+          qualifiedAndroidName: 'com.artha.app.ArthaLedgerWidget',
+        );
+      }
+    } catch (_) {
+      // Non-critical background failure
     }
   }
 
@@ -59,20 +114,14 @@ class WidgetService {
           ? 'People owe you'
           : (netBalance < 0 ? 'You owe' : 'All settled up');
 
-      await _saveSharedData(_keyLedgerNetFormatted, formattedNet);
-      await _saveSharedData(_keyLedgerStatus, status);
-      await _saveSharedData(_keyLedgerReceiveFormatted, formattedReceive);
-      await _saveSharedData(_keyLedgerPayFormatted, formattedPay);
-      await _saveSharedData(_keyLedgerNet, netBalance.toStringAsFixed(2));
+      _cachedData[_keyLedgerNetFormatted] = formattedNet;
+      _cachedData[_keyLedgerStatus] = status;
+      _cachedData[_keyLedgerReceiveFormatted] = formattedReceive;
+      _cachedData[_keyLedgerPayFormatted] = formattedPay;
+      _cachedData[_keyLedgerNet] = netBalance.toStringAsFixed(2);
 
-      await HomeWidget.updateWidget(
-        androidName: 'ArthaLedgerWidget',
-        qualifiedAndroidName: 'com.artha.app.ArthaLedgerWidget',
-        iOSName: 'ArthaLedgerWidget',
-      );
-    } catch (_) {
-      // Widget update failures are non-critical
-    }
+      await _flush();
+    } catch (_) {}
   }
 
   /// Updates the home screen widgets with the latest spend and budget figures.
@@ -88,37 +137,16 @@ class WidgetService {
           ? '${formatCurrency(budgetRemaining, currencyCode)} left'
           : 'No Budget';
 
-      await _saveSharedData(_keyMonthTotalFormatted, formattedTotal);
-      await _saveSharedData(_keyMonthLabel, monthLabel);
-      await _saveSharedData(_keyBudgetRemainingFormatted, formattedRemaining);
-      await _saveSharedData(_keyMonthTotal, total.toStringAsFixed(2));
+      _cachedData[_keyMonthTotalFormatted] = formattedTotal;
+      _cachedData[_keyMonthLabel] = monthLabel;
+      _cachedData[_keyBudgetRemainingFormatted] = formattedRemaining;
+      _cachedData[_keyMonthTotal] = total.toStringAsFixed(2);
       if (budgetRemaining != null) {
-        await _saveSharedData(_keyBudgetRemaining, budgetRemaining.toStringAsFixed(2));
+        _cachedData[_keyBudgetRemaining] = budgetRemaining.toStringAsFixed(2);
       }
 
-      // Update Spend Widget
-      await HomeWidget.updateWidget(
-        androidName: 'ArthaWidget',
-        qualifiedAndroidName: 'com.artha.app.ArthaWidget',
-        iOSName: 'ArthaSpendWidget',
-      );
-
-      // Update Quick Actions Widget
-      await HomeWidget.updateWidget(
-        androidName: 'ArthaQuickAddWidget',
-        qualifiedAndroidName: 'com.artha.app.ArthaQuickAddWidget',
-        iOSName: 'ArthaQuickAddWidget',
-      );
-
-      // Update Budget Pulse Widget
-      await HomeWidget.updateWidget(
-        androidName: 'ArthaBudgetWidget',
-        qualifiedAndroidName: 'com.artha.app.ArthaBudgetWidget',
-        iOSName: 'ArthaBudgetWidget',
-      );
-    } catch (_) {
-      // Widget update failures are non-critical
-    }
+      await _flush();
+    } catch (_) {}
   }
 
   /// Updates the Spending by Category analytics widget.
@@ -130,26 +158,22 @@ class WidgetService {
     try {
       if (topCategories.isNotEmpty) {
         final top = topCategories.first;
-        await _saveSharedData(_keyCatTopName, top['name'] as String);
-        await _saveSharedData(_keyCatTopAmount, top['amount'] as String);
+        _cachedData[_keyCatTopName] = top['name'] as String;
+        _cachedData[_keyCatTopAmount] = top['amount'] as String;
         final percentNum = (top['percent'] as num).toDouble();
-        await _saveSharedData(_keyCatTopPercent, '${(percentNum * 100).toInt()}%');
-        await _saveSharedData(_keyCatTopColor, top['color'] as String);
+        _cachedData[_keyCatTopPercent] = '${(percentNum * 100).toInt()}%';
+        _cachedData[_keyCatTopColor] = top['color'] as String;
       } else {
-        await _saveSharedData(_keyCatTopName, 'No Expenses');
-        await _saveSharedData(_keyCatTopAmount, formatCurrency(0, currencyCode));
-        await _saveSharedData(_keyCatTopPercent, '0%');
-        await _saveSharedData(_keyCatTopColor, '8B5CF6');
+        _cachedData[_keyCatTopName] = 'No Expenses';
+        _cachedData[_keyCatTopAmount] = formatCurrency(0, currencyCode);
+        _cachedData[_keyCatTopPercent] = '0%';
+        _cachedData[_keyCatTopColor] = '8B5CF6';
       }
 
-      await _saveSharedData(_keyCatItemsJson, jsonEncode(topCategories.take(4).toList()));
+      _cachedData[_keyCatItemsJson] = jsonEncode(topCategories.take(4).toList());
 
-      await HomeWidget.updateWidget(
-        iOSName: 'ArthaCategoryWidget',
-      );
-    } catch (_) {
-      // Widget update failures are non-critical
-    }
+      await _flush();
+    } catch (_) {}
   }
 
   /// Initialize widget background click listener and primary app group ID.

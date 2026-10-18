@@ -1,79 +1,88 @@
 # Artha 💸
 
-**Artha** is a beautiful, comprehensive, and privacy-first personal finance and expense management application built entirely in Flutter. It helps you track your daily expenses, monitor strict category budgets, manage subscriptions, and automatically split tabs or track debts with friends using a built-in Ledger system.
+**Artha** is an ultra-premium, privacy-first personal finance and expense management application built with **Flutter**, **SwiftUI / WidgetKit**, and **Supabase**. It helps you track daily spending, monitor strict budget health with pacing gauges, manage subscriptions, track personal debts with an interactive Ledger, and stay on top of your financial health directly from your Home Screen with 5 native iOS & Android widgets.
 
-Everything is backed by **Supabase** for secure, real-time cloud synchronization, while local layers like biometric locks and 2FA keep your financial data strictly confidential.
-
----
-
-## ✨ Features
-
-- **Comprehensive Expense Tracking**: Log expenses quickly with tags, categories, custom dates, and receipt attachments.
-- **Dynamic Budgeting**: Set overall monthly limits or micro-manage budgets on a per-category basis. Visual warnings alert you when you're pacing too fast.
-- **The Ledger**: A built-in debt tracker. Track exactly who owes you money, who you owe, and automatically schedule push notification reminders to settle up.
-- **Subscriptions & Recurring Expenses**: Never miss a payment. Set up recurring payments that log themselves and notify you days before they renew.
-- **Insights & Analytics**: Visualize your spending habits through gorgeous charts, monthly pacing cards, and a comprehensive Year-in-Review generator.
-- **Enterprise-Grade Security**: 
-  - **Biometric App Lock**: Require Face ID / Fingerprint to open the app.
-  - **Two-Factor Authentication (2FA)**: Authenticator App (TOTP) support.
-  - **Auto-Logout**: Configurable inactivity timers.
-- **Cross-Device Sync**: Real-time cloud sync powered by Supabase with strict Row-Level Security (RLS) guaranteeing data isolation.
-- **Data Liberation**: Export your entire financial history to CSV at any time.
+Everything is backed by **Supabase** for secure, real-time cloud synchronization with Row-Level Security (RLS), alongside biometric security (Face ID / Touch ID) and 2FA to keep your financial life private and secure.
 
 ---
 
-## 🚀 How to Install and Run on Your Device
+## ✨ Core Features
 
-If you have cloned this repository and want to run the highly-optimized production version of the app directly on your physical Android device, follow these instructions:
+- **Comprehensive Expense Tracking**: Log expenses quickly with tags, categories, custom dates, and split payments.
+- **Dynamic Budget Pulse**: Set overall monthly limits or per-category budgets. Visual gauge meters alert you when pacing too fast.
+- **The Personal Ledger**: A built-in split debt tracker. Track exactly who owes you, what you owe, and manage settlements seamlessly.
+- **Subscriptions & Recurring Payments**: Automated tracking with renewal notifications and calendar awareness.
+- **Spending by Category Analytics**: Deep visual insights, proportional breakdowns, and category progress bars.
+- **Native iOS & Android Home Screen Widgets**:
+  - **Monthly Spend**: Track current month spending and remaining budget at a glance.
+  - **Quick Actions**: 1-tap shortcuts to Add Expense, Split Bill, view Ledger, or open Analytics.
+  - **Budget Pulse**: Circular gauge displaying percentage spent, remaining budget, and pace status.
+  - **Personal Ledger**: Live net balance, what people owe you, and what you owe.
+  - **Spending by Category**: Proportional visual analytics of your top spending categories.
+  - *Full compatibility with both Small (square) and Medium (rectangle) widget sizes.*
+- **Enterprise-Grade Security**:
+  - Biometric App Lock (Face ID / Touch ID / Fingerprint)
+  - Two-Factor Authentication (TOTP Authenticator)
+  - Auto-Logout inactivity timers
+- **Cross-Platform & Offline-Ready**: Fast SQLite local caching with instant cloud synchronization.
 
-### Prerequisites
-1. Ensure you have the [Flutter SDK](https://docs.flutter.dev/get-started/install) installed.
-2. Connect your Android device to your computer via USB cable.
-3. Ensure **USB Debugging** is enabled in your phone's Developer Options.
+---
 
-### Step 1: Environment Variables
-Create a file named `.env` in the root directory of the project. You will need to supply your own Supabase project credentials.
-```env
-SUPABASE_URL=https://your-project-id.supabase.co
-SUPABASE_ANON_KEY=your-anon-key
-SENTRY_DSN=your-sentry-dsn (Optional: leave blank to disable crash reporting)
-```
+## 📱 Native iOS Widgets (WidgetKit)
 
-### Step 2: Clean and Fetch Dependencies
-Wipe any stale cache and download the required packages:
-```bash
-flutter clean
-flutter pub get
-```
+Artha features native SwiftUI widgets built with Apple's modern **WidgetKit** framework:
 
-### Step 3: Build the Release APK
-Artha uses dynamically assigned Material Icons from the database for custom categories. To prevent the Flutter compiler from aggressively deleting these icons to save space, you **must** build the APK with the `--no-tree-shake-icons` flag:
-```bash
-flutter build apk --release --no-tree-shake-icons
-```
+| Widget | Small (Square) | Medium (Rectangle) |
+|---|---|---|
+| **Monthly Spend** | Month spend + budget status pill | Large figures + budget pacing breakdown |
+| **Quick Actions** | 4 fast shortcuts (Expense, Split, Ledger, Insights) | 3 action pills + spent counter |
+| **Budget Pulse** | Circular progress gauge + % used | Gauge meter + budget health status badge |
+| **Personal Ledger** | Net debt balance + lend/borrow pills | Net balance + dual receive/owe cards |
+| **Category Analytics** | Top category with proportional progress bar | Top category + 3 category progress bars |
 
-### Step 4: Install to Your Phone
-Once the build is successfully finished, push the compiled APK directly to your connected device using:
-```bash
-flutter install
-```
+Widgets synchronize instantly from the app through an atomic App Group container file pipeline and native timeline reloads.
 
-*(Note: If you have multiple devices or emulators connected, use `flutter devices` to find your phone's ID, then run `flutter install -d <YOUR_DEVICE_ID>`)*
+---
 
-Once it says "Installed successfully", you can unplug your phone, tap the **Artha** app icon in your app drawer, and take control of your finances!
+## 🚀 Installation & Running
+
+### Option A: Physical iPhone (iOS 15 - iOS 18+) via Sideloadly
+
+1. **Automated CI Build**: Every push to `main` automatically builds `artha-test.ipa` via GitHub Actions (`.github/workflows/build_ios.yml`).
+2. Go to the **Actions** tab in this GitHub repository.
+3. Click on the latest workflow run and download the `artha-test-ipa` artifact.
+4. Unzip the artifact to get `artha-test.ipa`.
+5. Connect your iPhone to your PC, open [Sideloadly](https://sideloadly.io), drag and drop `artha-test.ipa`, enter your Apple ID, and hit **Start**.
+6. On your iPhone: Go to **Settings > General > VPN & Device Management**, trust your developer certificate, and open Artha!
+
+### Option B: Physical Android Device (APK)
+
+1. Ensure Flutter SDK is installed and USB Debugging is enabled on your phone.
+2. Build the production release APK:
+   ```bash
+   flutter build apk --release --no-tree-shake-icons
+   ```
+3. Install to your device:
+   ```bash
+   flutter install
+   ```
 
 ---
 
 ## 🛠 Tech Stack
-- **Framework**: [Flutter](https://flutter.dev/) (Dart)
+
+- **Frontend**: [Flutter](https://flutter.dev/) (Dart 3.x)
+- **iOS Extension**: [SwiftUI & WidgetKit](https://developer.apple.com/widgets/) (Native Swift 5)
 - **State Management**: [Riverpod](https://riverpod.dev/)
-- **Backend / Database**: [Supabase](https://supabase.com/) (PostgreSQL, Auth, Storage)
+- **Backend / Database**: [Supabase](https://supabase.com/) (PostgreSQL, Auth, RLS)
 - **Routing**: GoRouter
-- **Crash Reporting**: Sentry
+- **Crash Reporting & Telemetry**: Sentry Flutter
+- **Security & Crypto**: `local_auth` (Biometrics), `crypto`
 
 ---
 
 ## 👨‍💻 Author
+
 - **GitHub**: [@devp1866](https://github.com/devp1866)
 
 ---

@@ -40,7 +40,7 @@ class HomeScreen extends ConsumerWidget {
       NotificationService().requestPermissionIfNeeded(context);
     });
 
-    // Helper to keep home screen widgets synchronized with latest figures
+    // Central helper to keep home screen widgets synchronized with latest figures
     void syncWidget(List<Expense> expenses) {
       final total = expenses.fold(0.0, (s, e) => s + e.amount);
       final monthLabel = DateFormat('MMMM yyyy').format(ref.read(currentMonthProvider));
@@ -48,6 +48,7 @@ class HomeScreen extends ConsumerWidget {
       final totalBudget = budgets.fold(0.0, (s, b) => s + b.amount);
       final remaining = (totalBudget > total) ? (totalBudget - total) : 0.0;
       final currency = ref.read(currencyProvider);
+      
       WidgetService.updateMonthlyTotal(
         total: total,
         monthLabel: monthLabel,
@@ -93,16 +94,6 @@ class HomeScreen extends ConsumerWidget {
       );
     }
 
-    // Immediately sync if data is already available
-    if (expensesAsync.hasValue) {
-      syncWidget(expensesAsync.value!);
-    }
-
-    // Keep home screen widgets updated on subsequent changes
-    ref.listen(monthlyExpensesProvider, (_, next) {
-      next.whenData(syncWidget);
-    });
-
     // Sync Personal Ledger widget
     void syncLedger(List<PersonBalance> people) {
       double totalReceive = 0;
@@ -123,10 +114,27 @@ class HomeScreen extends ConsumerWidget {
       );
     }
 
-    final ledgerAsync = ref.watch(ledgerPeopleProvider);
-    if (ledgerAsync.hasValue) {
-      syncLedger(ledgerAsync.value!);
-    }
+    // Schedule post-frame synchronization
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (expensesAsync.hasValue) {
+        syncWidget(expensesAsync.value!);
+      }
+      final ledgerData = ref.read(ledgerPeopleProvider).valueOrNull;
+      if (ledgerData != null) {
+        syncLedger(ledgerData);
+      }
+    });
+
+    // Keep home screen widgets updated on subsequent provider changes
+    ref.listen(monthlyExpensesProvider, (_, next) {
+      next.whenData(syncWidget);
+    });
+    ref.listen(homeBudgetsProvider, (_, next) {
+      final expenses = ref.read(monthlyExpensesProvider).valueOrNull;
+      if (expenses != null) {
+        syncWidget(expenses);
+      }
+    });
     ref.listen(ledgerPeopleProvider, (_, next) {
       next.whenData(syncLedger);
     });
