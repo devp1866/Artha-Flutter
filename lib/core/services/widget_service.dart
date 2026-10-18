@@ -12,7 +12,7 @@ import '../utils/currency_formatter.dart';
 // =============================================================================
 
 class WidgetService {
-  static const String _appGroupId = 'com.artha.app.widget';
+  static const String _appGroupId = 'group.com.artha.app';
   static const String _keyMonthTotal = 'month_total';
   static const String _keyMonthTotalFormatted = 'month_total_formatted';
   static const String _keyMonthLabel = 'month_label';
@@ -52,6 +52,7 @@ class WidgetService {
       await HomeWidget.updateWidget(
         androidName: 'ArthaLedgerWidget',
         qualifiedAndroidName: 'com.artha.app.ArthaLedgerWidget',
+        iOSName: 'ArthaLedgerWidget',
       );
     } catch (_) {
       // Widget update failures are non-critical
@@ -82,22 +83,25 @@ class WidgetService {
         await HomeWidget.saveWidgetData<String>(_keyBudgetRemaining, budgetRemaining.toStringAsFixed(2));
       }
 
-      // Update Medium 3x2 Widget
+      // Update Medium 3x2 / Small Spend Widget
       await HomeWidget.updateWidget(
         androidName: 'ArthaWidget',
         qualifiedAndroidName: 'com.artha.app.ArthaWidget',
+        iOSName: 'ArthaSpendWidget',
       );
 
-      // Update Compact 2x1 Quick Add Widget
+      // Update Compact 2x1 / Small Quick Add Widget
       await HomeWidget.updateWidget(
         androidName: 'ArthaQuickAddWidget',
         qualifiedAndroidName: 'com.artha.app.ArthaQuickAddWidget',
+        iOSName: 'ArthaQuickAddWidget',
       );
 
-      // Update Expanded 4x2 Budget Pulse Widget
+      // Update Expanded 4x2 / Small Budget Pulse Widget
       await HomeWidget.updateWidget(
         androidName: 'ArthaBudgetWidget',
         qualifiedAndroidName: 'com.artha.app.ArthaBudgetWidget',
+        iOSName: 'ArthaBudgetWidget',
       );
     } catch (_) {
       // Widget update failures are non-critical
