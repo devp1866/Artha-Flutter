@@ -210,12 +210,26 @@ BEGIN
     END IF;
 END $$;
 
--- Enforce composite foreign keys on expense_tags
+-- Enforce foreign keys on expense_tags
 ALTER TABLE public.expense_tags DROP CONSTRAINT IF EXISTS expense_tags_expense_id_fkey;
 ALTER TABLE public.expense_tags DROP CONSTRAINT IF EXISTS expense_tags_tag_id_fkey;
 ALTER TABLE public.expense_tags DROP CONSTRAINT IF EXISTS expense_tags_user_expense_fkey;
 ALTER TABLE public.expense_tags DROP CONSTRAINT IF EXISTS expense_tags_user_tag_fkey;
 
+-- Standard single-column foreign keys required by PostgREST for relationship embedding (select '*, tags(*)')
+ALTER TABLE public.expense_tags
+    ADD CONSTRAINT expense_tags_expense_id_fkey
+    FOREIGN KEY (expense_id)
+    REFERENCES public.expenses (id)
+    ON DELETE CASCADE;
+
+ALTER TABLE public.expense_tags
+    ADD CONSTRAINT expense_tags_tag_id_fkey
+    FOREIGN KEY (tag_id)
+    REFERENCES public.tags (id)
+    ON DELETE CASCADE;
+
+-- Composite foreign keys enforcing cross-tenant match at the database engine level
 ALTER TABLE public.expense_tags
     ADD CONSTRAINT expense_tags_user_expense_fkey
     FOREIGN KEY (user_id, expense_id)
@@ -360,3 +374,6 @@ DROP TRIGGER IF EXISTS trigger_handle_deleted_category ON public.categories;
 CREATE TRIGGER trigger_handle_deleted_category
     BEFORE DELETE ON public.categories
     FOR EACH ROW EXECUTE FUNCTION public.handle_deleted_category();
+
+-- Notify PostgREST to immediately refresh its schema cache
+NOTIFY pgrst, 'reload schema';

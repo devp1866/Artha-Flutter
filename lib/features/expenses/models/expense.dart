@@ -30,7 +30,7 @@ class Expense {
       id: map['id'] as String,
       userId: map['user_id'] as String,
       categoryId: map['category_id'] as String,
-      amount: (map['amount'] as num).toDouble(),
+      amount: map['amount'] is num ? (map['amount'] as num).toDouble() : (double.tryParse(map['amount']?.toString() ?? '0') ?? 0.0),
       date: DateTime.parse(map['expense_date'] as String),
       note: map['note'] as String?,
       importJobId: map['import_job_id'] as String?,
