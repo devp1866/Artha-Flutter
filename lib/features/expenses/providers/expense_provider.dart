@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -34,14 +33,26 @@ class ExpenseRepository {
       final start = DateTime(month.year, month.month, 1);
       final end = DateTime(month.year, month.month + 1, 1);
 
-      final rows = await _client
-          .from('expenses')
-          .select('*, tags(*)')
-          .eq('user_id', userId)
-          .gte('expense_date', _fmt(start))
-          .lt('expense_date', _fmt(end))
-          .order('expense_date', ascending: false)
-          .timeout(const Duration(seconds: 8));
+      dynamic rows;
+      try {
+        rows = await _client
+            .from('expenses')
+            .select('*, tags(*)')
+            .eq('user_id', userId)
+            .gte('expense_date', _fmt(start))
+            .lt('expense_date', _fmt(end))
+            .order('expense_date', ascending: false)
+            .timeout(const Duration(seconds: 8));
+      } catch (_) {
+        rows = await _client
+            .from('expenses')
+            .select()
+            .eq('user_id', userId)
+            .gte('expense_date', _fmt(start))
+            .lt('expense_date', _fmt(end))
+            .order('expense_date', ascending: false)
+            .timeout(const Duration(seconds: 8));
+      }
 
       final remote = (rows as List).map((r) => Expense.fromMap(r)).toList();
       final merged = _mergePendingExpenses(userId, remote, month: month);
@@ -62,12 +73,22 @@ class ExpenseRepository {
     final cached = _cache?.getCachedAllExpenses(userId);
 
     try {
-      final rows = await _client
-          .from('expenses')
-          .select('*, tags(*)')
-          .eq('user_id', userId)
-          .order('expense_date', ascending: false)
-          .timeout(const Duration(seconds: 8));
+      dynamic rows;
+      try {
+        rows = await _client
+            .from('expenses')
+            .select('*, tags(*)')
+            .eq('user_id', userId)
+            .order('expense_date', ascending: false)
+            .timeout(const Duration(seconds: 8));
+      } catch (_) {
+        rows = await _client
+            .from('expenses')
+            .select()
+            .eq('user_id', userId)
+            .order('expense_date', ascending: false)
+            .timeout(const Duration(seconds: 8));
+      }
 
       final remote = (rows as List).map((r) => Expense.fromMap(r)).toList();
       final merged = _mergePendingExpenses(userId, remote);
@@ -130,13 +151,24 @@ class ExpenseRepository {
     required DateTime from,
     required DateTime to,
   }) async {
-    final rows = await _client
-        .from('expenses')
-        .select('*, tags(*)')
-        .eq('user_id', userId)
-        .gte('expense_date', _fmt(from))
-        .lte('expense_date', _fmt(to))
-        .order('expense_date', ascending: false);
+    dynamic rows;
+    try {
+      rows = await _client
+          .from('expenses')
+          .select('*, tags(*)')
+          .eq('user_id', userId)
+          .gte('expense_date', _fmt(from))
+          .lte('expense_date', _fmt(to))
+          .order('expense_date', ascending: false);
+    } catch (_) {
+      rows = await _client
+          .from('expenses')
+          .select()
+          .eq('user_id', userId)
+          .gte('expense_date', _fmt(from))
+          .lte('expense_date', _fmt(to))
+          .order('expense_date', ascending: false);
+    }
 
     return (rows as List).map((r) => Expense.fromMap(r)).toList();
   }
@@ -189,9 +221,38 @@ class ExpenseRepository {
     }
 
     try {
-      final rows = await transformQuery
-          .range(from, to)
-          .timeout(const Duration(seconds: 6));
+      dynamic rows;
+      try {
+        rows = await transformQuery
+            .range(from, to)
+            .timeout(const Duration(seconds: 6));
+      } catch (_) {
+        var fallbackQuery = _client
+            .from('expenses')
+            .select()
+            .eq('user_id', userId);
+        if (dateFrom != null) fallbackQuery = fallbackQuery.gte('expense_date', _fmt(dateFrom));
+        if (dateTo != null) {
+          final exclusiveEnd = dateTo.add(const Duration(days: 1));
+          fallbackQuery = fallbackQuery.lt('expense_date', _fmt(exclusiveEnd));
+        }
+        if (categoryIds != null && categoryIds.isNotEmpty) {
+          fallbackQuery = fallbackQuery.inFilter('category_id', categoryIds);
+        }
+        if (searchText != null && searchText.isNotEmpty) {
+          fallbackQuery = fallbackQuery.ilike('note', '%$searchText%');
+        }
+        if (sortType == 1) {
+          fallbackQuery = fallbackQuery.order('expense_date', ascending: true);
+        } else if (sortType == 2) {
+          fallbackQuery = fallbackQuery.order('amount', ascending: false);
+        } else if (sortType == 3) {
+          fallbackQuery = fallbackQuery.order('amount', ascending: true);
+        } else {
+          fallbackQuery = fallbackQuery.order('expense_date', ascending: false);
+        }
+        rows = await fallbackQuery.range(from, to).timeout(const Duration(seconds: 6));
+      }
 
       var expenses = (rows as List).map((r) => Expense.fromMap(r)).toList();
 
