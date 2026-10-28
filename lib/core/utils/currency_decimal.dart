@@ -159,7 +159,6 @@ class CurrencyDecimal implements Comparable<CurrencyDecimal> {
   String toStringAsFixed(int fractionDigits) {
     final isNeg = isNegative;
     final absVal = _scaledValue.abs();
-    final divisor = BigInt.from(precisionScale);
 
     if (fractionDigits == 0) {
       final roundedWhole = _roundHalfUp(absVal, precisionScale);
