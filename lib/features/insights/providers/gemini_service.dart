@@ -1,9 +1,6 @@
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/theme/theme_provider.dart';
@@ -15,9 +12,15 @@ import '../models/insight_data.dart';
 // Providers
 // =============================================================================
 
+final aiInsightsOptInProvider = StateProvider<bool>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return prefs.getBool('ai_insights_enabled') ?? false;
+});
+
 final geminiServiceProvider = Provider<GeminiService>((ref) {
   final prefs = ref.watch(sharedPreferencesProvider);
-  return GeminiService(prefs);
+  final client = ref.watch(supabaseClientProvider);
+  return GeminiService(prefs, client);
 });
 
 final geminiTipProvider = FutureProvider.autoDispose.family<List<String>, DateTime>((ref, month) async {
@@ -25,8 +28,8 @@ final geminiTipProvider = FutureProvider.autoDispose.family<List<String>, DateTi
   if (user == null) return ["Please sign in to see insights."];
 
   final insightData = await ref.watch(insightTipFutureProvider(month).future);
-
   final service = ref.watch(geminiServiceProvider);
+  final isOptedIn = ref.watch(aiInsightsOptInProvider);
 
   String topCatName = 'General';
   if (insightData.spendingPatterns.mostFrequentCategoryId != null) {
@@ -39,19 +42,23 @@ final geminiTipProvider = FutureProvider.autoDispose.family<List<String>, DateTi
   final budgetAdherence = insightData.healthBreakdown.budgetAdherence;
   final estimatedOver = budgetAdherence < 100 ? 1 : 0; 
 
-  final aiTip = await service.getInsightTip(
-    userId: user.id,
-    month: month,
-    healthScore: insightData.healthScore,
-    topCategoryName: topCatName,
-    overBudgetCategories: estimatedOver, 
-    highestSpendDay: dowName,
-  );
+  String? aiTip;
+  if (isOptedIn) {
+    aiTip = await service.getInsightTip(
+      userId: user.id,
+      month: month,
+      healthScore: insightData.healthScore,
+      topCategoryName: topCatName,
+      overBudgetCategories: estimatedOver, 
+      highestSpendDay: dowName,
+      totalSpend: insightData.forecast.projectedMonthTotal,
+    );
+  }
 
   final localTips = service.getLocalTips(insightData, topCatName);
   
   final combined = <String>[];
-  if (aiTip != null) {
+  if (aiTip != null && aiTip.isNotEmpty) {
     combined.add(aiTip);
   }
   combined.addAll(localTips);
@@ -61,9 +68,22 @@ final geminiTipProvider = FutureProvider.autoDispose.family<List<String>, DateTi
 
 class GeminiService {
   final SharedPreferences _prefs;
-  final String _apiKey;
+  final SupabaseClient _client;
 
-  GeminiService(this._prefs) : _apiKey = ((dotenv.isInitialized ? dotenv.env['GEMINI_API_KEY'] : null) ?? const String.fromEnvironment('GEMINI_API_KEY')).replaceAll('"', '').trim();
+  GeminiService(this._prefs, this._client);
+
+  bool isOptedIn() => _prefs.getBool('ai_insights_enabled') ?? false;
+
+  Future<void> setOptIn(bool value, {String? userId}) async {
+    await _prefs.setBool('ai_insights_enabled', value);
+    if (userId != null) {
+      try {
+        await _client.from('profiles').upsert({'id': userId, 'ai_insights_enabled': value});
+      } catch (_) {
+        // Non-blocking if table or profile doesn't exist yet
+      }
+    }
+  }
 
   Future<String?> getInsightTip({
     required String userId,
@@ -72,6 +92,7 @@ class GeminiService {
     required String? topCategoryName,
     required int overBudgetCategories,
     required String highestSpendDay,
+    double? totalSpend,
     bool forceRefresh = false,
   }) async {
     final cacheKey = 'gemini_tip_${userId}_${month.year}_${month.month}';
@@ -85,13 +106,12 @@ class GeminiService {
     if (!forceRefresh) {
       final cached = _prefs.getString(cacheKey);
       if (cached != null && cached.isNotEmpty) {
-        // If not force refresh, always use cache if available for this month
         return cached;
       } else {
         shouldFetch = true;
       }
     } else {
-      // Force refresh requested, but we enforce half-day rate limits to save API credits
+      // Force refresh requested, enforce half-day rate limits
       final lastFetchStr = _prefs.getString(lastFetchKey);
       if (lastFetchStr != null) {
         final lastFetch = DateTime.tryParse(lastFetchStr);
@@ -99,7 +119,6 @@ class GeminiService {
           final wasFirstHalf = lastFetch.hour < 12;
           if (lastFetch.year == now.year && lastFetch.month == now.month && lastFetch.day == now.day) {
             if (isFirstHalf == wasFirstHalf) {
-              // Rate limited: Already fetched in this half-day block.
               shouldFetch = false;
               final cached = _prefs.getString(cacheKey);
               if (cached != null && cached.isNotEmpty) return cached;
@@ -114,64 +133,38 @@ class GeminiService {
       if (cached != null && cached.isNotEmpty) return cached;
     }
 
-    if (_apiKey.isEmpty) return null;
-
-    final prompt = 'Act as a realistic personal finance coach for an Indian user. Analyze the data and provide ONE insightful, actionable observation or tip (max 150 chars, plain text only, no emojis): \n'
-        'Top spend: $topCategoryName \n'
-        'Health score: $healthScore/100 \n'
-        'Over budget: ${overBudgetCategories > 0 ? 'yes' : 'none'} \n'
-        'High spend day: $highestSpendDay';
-
+    // Call Supabase Edge Function: generate-insights
+    // Sends aggregated metrics ONLY. API Key is kept server-side in Supabase Secrets.
     try {
-      final client = HttpClient();
-      final url = Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$_apiKey');
-      
-      final request = await client.postUrl(url);
-      request.headers.contentType = ContentType.json;
-      
-      final payload = {
-        "contents": [
-          {
-            "parts": [
-              {"text": prompt}
-            ]
-          }
-        ],
-        "generationConfig": {
-          "maxOutputTokens": 80,
-          "temperature": 0.8,
-        }
-      };
+      final response = await _client.functions.invoke(
+        'generate-insights',
+        body: {
+          'healthScore': healthScore,
+          'topCategoryName': topCategoryName,
+          'overBudgetCategories': overBudgetCategories,
+          'highestSpendDay': highestSpendDay,
+          'totalSpend': totalSpend,
+          'optIn': true,
+        },
+      );
 
-      request.write(jsonEncode(payload));
-      final response = await request.close();
-      
-      if (response.statusCode == 200) {
-        final body = await response.transform(utf8.decoder).join();
-        final json = jsonDecode(body);
-        
-        final candidates = json['candidates'] as List?;
-        if (candidates != null && candidates.isNotEmpty) {
-          final parts = candidates[0]['content']['parts'] as List?;
-          if (parts != null && parts.isNotEmpty) {
-            var text = parts[0]['text'] as String;
-            text = text.replaceAll('\n', ' ').trim();
-            if (text.length > 10 && text.length <= 180) {
-              await _prefs.setString(cacheKey, text);
-              await _prefs.setString(lastFetchKey, now.toIso8601String());
-              client.close();
-              return text;
-            }
-          }
+      if (response.status == 200 && response.data != null) {
+        final data = response.data as Map<String, dynamic>;
+        final tip = data['tip'] as String?;
+        if (tip != null && tip.trim().isNotEmpty) {
+          final cleaned = tip.replaceAll('\n', ' ').trim();
+          await _prefs.setString(cacheKey, cleaned);
+          await _prefs.setString(lastFetchKey, now.toIso8601String());
+          return cleaned;
         }
       }
-      
-      client.close();
-      return null;
-    } catch (e) {
-      return null;
+    } catch (_) {
+      // Fallback gracefully to cache if available
+      final cached = _prefs.getString(cacheKey);
+      if (cached != null && cached.isNotEmpty) return cached;
     }
+
+    return null;
   }
 
   Future<void> clearCache(String userId, DateTime month) async {
@@ -188,7 +181,6 @@ class GeminiService {
       tips.add("$topCategoryName is your top spend — worth reviewing");
     }
 
-    // projectedVsAvgPercent equivalent logic
     final monthlyProjected = data.forecast.projectedMonthTotal;
     final avgMonthly = data.forecast.trailing3MonthAverageDailyRate * 30;
     if (avgMonthly > 0 && monthlyProjected > avgMonthly * 1.15) {

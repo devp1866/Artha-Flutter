@@ -13,6 +13,7 @@ class AiInsightCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tipAsync = ref.watch(geminiTipProvider(month));
+    final isOptedIn = ref.watch(aiInsightsOptInProvider);
 
     return Container(
       decoration: BoxDecoration(
@@ -35,53 +36,96 @@ class AiInsightCard extends ConsumerWidget {
                       style: AppTextStyles.labelCaps(color: context.appColors.primary)),
                 ],
               ),
-              IconButton(
-                icon: Icon(Icons.refresh, color: context.appColors.primary, size: 20),
-                tooltip: 'Refresh AI Insights',
-                onPressed: () async {
-                  final hasAccess =
-                      ref.read(entitlementServiceProvider).hasAccess(FeatureKey.geminiInsights);
-                  if (hasAccess) {
-                    final user = ref.read(supabaseClientProvider).auth.currentUser;
-                    if (user != null) {
-                      final prefs = await SharedPreferences.getInstance();
-                      final lastFetchStr = prefs.getString('gemini_last_fetch_${user.id}');
-                      bool rateLimited = false;
-                      if (lastFetchStr != null) {
-                        final lastFetch = DateTime.tryParse(lastFetchStr);
-                        final now = DateTime.now();
-                        if (lastFetch != null &&
-                            lastFetch.year == now.year &&
-                            lastFetch.month == now.month &&
-                            lastFetch.day == now.day) {
-                          if ((lastFetch.hour < 12) == (now.hour < 12)) {
-                            rateLimited = true;
+              if (isOptedIn)
+                IconButton(
+                  icon: Icon(Icons.refresh, color: context.appColors.primary, size: 20),
+                  tooltip: 'Refresh AI Insights',
+                  onPressed: () async {
+                    final hasAccess =
+                        ref.read(entitlementServiceProvider).hasAccess(FeatureKey.geminiInsights);
+                    if (hasAccess) {
+                      final user = ref.read(supabaseClientProvider).auth.currentUser;
+                      if (user != null) {
+                        final prefs = await SharedPreferences.getInstance();
+                        final lastFetchStr = prefs.getString('gemini_last_fetch_${user.id}');
+                        bool rateLimited = false;
+                        if (lastFetchStr != null) {
+                          final lastFetch = DateTime.tryParse(lastFetchStr);
+                          final now = DateTime.now();
+                          if (lastFetch != null &&
+                              lastFetch.year == now.year &&
+                              lastFetch.month == now.month &&
+                              lastFetch.day == now.day) {
+                            if ((lastFetch.hour < 12) == (now.hour < 12)) {
+                              rateLimited = true;
+                            }
                           }
                         }
-                      }
 
-                      if (rateLimited) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text(
-                                    'AI Insights update automatically twice a day (morning & evening).')),
-                          );
+                        if (rateLimited) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text(
+                                      'AI Insights update automatically twice a day (morning & evening).')),
+                            );
+                          }
+                        } else {
+                          await ref.read(geminiServiceProvider).clearCache(user.id, month);
+                          ref.invalidate(geminiTipProvider(month));
                         }
-                      } else {
-                        // Allow refresh by clearing the cache
-                        await ref.read(geminiServiceProvider).clearCache(user.id, month);
-                        ref.invalidate(geminiTipProvider(month));
                       }
                     }
-                  }
-                },
-                constraints: const BoxConstraints(),
-                padding: EdgeInsets.zero,
-              ),
+                  },
+                  constraints: const BoxConstraints(),
+                  padding: EdgeInsets.zero,
+                ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
+          if (!isOptedIn)
+            Container(
+              margin: const EdgeInsets.only(bottom: AppSpacing.md),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: context.appColors.surfaceContainerHigh,
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(color: context.appColors.primary.withValues(alpha: 0.25)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.shield_outlined, size: 18, color: context.appColors.primary),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text('Privacy-First AI Insights',
+                          style: AppTextStyles.bodySm(color: context.appColors.primary)
+                              .copyWith(fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Receive AI-powered financial tips based on your category aggregates. Personal notes and contacts are never transmitted.',
+                    style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final user = ref.read(supabaseClientProvider).auth.currentUser;
+                        await ref.read(geminiServiceProvider).setOptIn(true, userId: user?.id);
+                        ref.read(aiInsightsOptInProvider.notifier).state = true;
+                        ref.invalidate(geminiTipProvider(month));
+                      },
+                      icon: const Icon(Icons.auto_awesome, size: 16),
+                      label: const Text('Enable AI Insights'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           tipAsync.when(
             loading: () => Column(
               children: List.generate(
@@ -158,9 +202,9 @@ class AiInsightCard extends ConsumerWidget {
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             color: context.appColors.primaryContainer.withValues(alpha: 0.3),
-                            shape: BoxShape.circle,
+                            borderRadius: AppRadius.smAll,
                           ),
-                          child: Icon(icon, color: context.appColors.primary, size: 20),
+                          child: Icon(icon, color: context.appColors.primary, size: 18),
                         ),
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
@@ -184,7 +228,9 @@ class AiInsightCard extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.sm),
                   child: Text(
-                    'Insights update automatically twice a day.',
+                    isOptedIn
+                        ? 'AI Insights update automatically twice a day.'
+                        : 'Rule-based insights shown. Enable AI above for Gemini tips.',
                     style: AppTextStyles.bodySm(
                         color: context.appColors.onSurfaceVariant.withValues(alpha: 0.7)),
                     textAlign: TextAlign.center,

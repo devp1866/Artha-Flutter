@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/currency_decimal.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
 
@@ -112,13 +113,12 @@ class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
   void _applyPercentage(double percent) {
     AppHaptics.mediumImpact();
     setState(() {
-      final base = _evaluatedResult ?? MathEvaluator.evaluate(_expression) ?? 0.0;
-      if (base > 0) {
-        final added = base * (percent / 100.0);
-        final total = base + added;
-        _expression = total == total.roundToDouble()
-            ? total.toInt().toString()
-            : total.toStringAsFixed(2);
+      final base = MathEvaluator.evaluateDecimal(_expression);
+      if (base != null && !base.isZero && !base.isNegative) {
+        final percentDec = CurrencyDecimal.fromDouble(percent) / CurrencyDecimal.parse('100');
+        final total = base + (base * percentDec);
+        final formatted = total.toStringAsFixed(2);
+        _expression = formatted.endsWith('.00') ? formatted.substring(0, formatted.length - 3) : formatted;
         _evaluate();
       }
     });

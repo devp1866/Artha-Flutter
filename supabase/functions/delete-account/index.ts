@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3"
 
@@ -50,37 +51,36 @@ serve(async (req: Request) => {
     const userId = user.id
     console.log(`[delete-account] Starting deletion for user: ${userId}`)
 
-    // ── Step 1: Delete user data in correct FK dependency order ────────────────
-
+    // ── Step 1: Delete user data in reverse FK dependency order ────────────────
     // Junction table first (expense_tags references both expenses and tags)
     const { error: etErr } = await supabaseAdmin
       .from('expense_tags')
       .delete()
-      .in('expense_id',
-        supabaseAdmin.from('expenses').select('id').eq('user_id', userId)
-      )
+      .eq('user_id', userId)
     if (etErr) console.warn('[delete-account] expense_tags delete warning:', etErr.message)
 
-    // Core data tables
+    // Complete list of user tables in exact reverse FK dependency order
     const tables = [
+      'insights_cache',
+      'ledger_reminders',
+      'ledger_entries',
+      'ledger_people',
+      'recurring_expenses',
       'expenses',
       'categories',
       'budgets',
       'subscriptions',
       'tags',
       'import_jobs',
-      // Ledger entries BEFORE ledger_people (ledger_entries.person_id -> ledger_people)
-      'ledger_entries',
-      'ledger_people',
-      // Entitlements last — FK references auth.users directly
       'user_entitlements',
+      'profiles',
     ]
 
     for (const table of tables) {
       const { error: tErr } = await supabaseAdmin
         .from(table)
         .delete()
-        .eq('user_id', userId)
+        .eq(table === 'profiles' ? 'id' : 'user_id', userId)
       if (tErr) {
         // Log but don't abort — missing rows are fine, wrong order is not
         console.warn(`[delete-account] ${table} delete warning:`, tErr.message)
@@ -107,7 +107,6 @@ serve(async (req: Request) => {
     }
 
     // ── Step 3: Delete the auth.users row ──────────────────────────────────────
-    // With all FK child rows gone (or cascaded), this will now succeed.
     const { error: deleteAuthError } = await supabaseAdmin.auth.admin.deleteUser(userId)
     if (deleteAuthError) {
       console.error('[delete-account] auth.admin.deleteUser failed:', deleteAuthError)
@@ -135,4 +134,3 @@ serve(async (req: Request) => {
     )
   }
 })
-

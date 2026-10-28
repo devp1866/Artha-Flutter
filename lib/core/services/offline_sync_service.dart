@@ -178,6 +178,7 @@ class OfflineSyncService extends StateNotifier<SyncState> {
     final tags = payload['tags'] as List?;
     if (tags != null && tags.isNotEmpty) {
       final tagInserts = tags.map((t) => {
+            'user_id': payload['user_id'],
             'expense_id': payload['id'],
             'tag_id': t['id'],
           }).toList();

@@ -1,0 +1,121 @@
+-- pgTAP Test Suite: RLS & Cross-Tenant Isolation Tests
+-- Run with: pg_prove -U postgres -d postgres supabase/tests/database/rls_tenancy.test.sql
+
+BEGIN;
+SELECT plan(10);
+
+-- Enable pgtap extension if not already enabled
+CREATE EXTENSION IF NOT EXISTS pgtap;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test Setup: Create Two Isolated Test Tenants
+-- ─────────────────────────────────────────────────────────────────────────────
+\set tenant_a 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+\set tenant_b 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+
+INSERT INTO auth.users (id, email)
+VALUES 
+    (:'tenant_a', 'tenant_a@artha.test'),
+    (:'tenant_b', 'tenant_b@artha.test')
+ON CONFLICT (id) DO NOTHING;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 1: RLS Enabled on All Core Tables
+-- ─────────────────────────────────────────────────────────────────────────────
+SELECT row_level_security_is('public', 'expenses', 'on', 'RLS should be enabled on expenses');
+SELECT row_level_security_is('public', 'tags', 'on', 'RLS should be enabled on tags');
+SELECT row_level_security_is('public', 'expense_tags', 'on', 'RLS should be enabled on expense_tags');
+SELECT row_level_security_is('public', 'ledger_entries', 'on', 'RLS should be enabled on ledger_entries');
+SELECT row_level_security_is('public', 'budgets', 'on', 'RLS should be enabled on budgets');
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 2: Cross-Tenant Tag Linking Prevention (Composite Foreign Key & RLS)
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Setup: Tenant B creates an expense and a tag
+INSERT INTO public.expenses (id, user_id, amount, expense_date)
+VALUES ('11111111-1111-1111-1111-111111111111', :'tenant_b', 500.00, '2026-10-01')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.tags (id, user_id, name)
+VALUES ('22222222-2222-2222-2222-222222222222', :'tenant_b', 'Tenant B Secret')
+ON CONFLICT (id) DO NOTHING;
+
+-- Setup: Tenant A creates an expense and tag
+INSERT INTO public.expenses (id, user_id, amount, expense_date)
+VALUES ('33333333-3333-3333-3333-333333333333', :'tenant_a', 250.00, '2026-10-01')
+ON CONFLICT (id) DO NOTHING;
+
+-- Test: Tenant A attempts to link Tenant B's tag to Tenant A's expense
+SELECT throws_ok(
+    $$
+        INSERT INTO public.expense_tags (user_id, expense_id, tag_id)
+        VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222')
+    $$,
+    '23503', -- foreign_key_violation
+    NULL,
+    'Tenant A cannot attach Tenant B tag to their expense (Foreign Key Violation)'
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 3: Cross-Tenant Ledger Entry Linking Prevention
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Setup: Tenant B creates a ledger person
+INSERT INTO public.ledger_people (id, user_id, name)
+VALUES ('44444444-4444-4444-4444-444444444444', :'tenant_b', 'Tenant B Contact')
+ON CONFLICT (id) DO NOTHING;
+
+-- Test: Tenant A attempts to create an entry pointing at Tenant B's contact
+SELECT throws_ok(
+    $$
+        INSERT INTO public.ledger_entries (user_id, person_id, direction, amount, entry_date)
+        VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '44444444-4444-4444-4444-444444444444', 'gave', 1000.00, '2026-10-01')
+    $$,
+    '23503', -- foreign_key_violation
+    NULL,
+    'Tenant A cannot create a ledger entry pointing at Tenant B person'
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 4: Budget Duplicate Prevention (NULLS NOT DISTINCT)
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Insert first overall budget
+INSERT INTO public.budgets (user_id, year, month, category_id, amount)
+VALUES (:'tenant_a', 2026, 10, NULL, 50000.00);
+
+-- Second overall budget for the same month must fail unique constraint
+SELECT throws_ok(
+    $$
+        INSERT INTO public.budgets (user_id, year, month, category_id, amount)
+        VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 2026, 10, NULL, 60000.00)
+    $$,
+    '23505', -- unique_violation
+    NULL,
+    'Duplicate overall budget for the same month must fail unique constraint'
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 5: High Precision Money Storage (No floating point drift)
+-- ─────────────────────────────────────────────────────────────────────────────
+INSERT INTO public.expenses (user_id, amount, expense_date)
+VALUES (:'tenant_a', 19.99, '2026-10-01');
+
+SELECT results_eq(
+    $$
+        SELECT amount FROM public.expenses WHERE user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND amount = 19.99
+    $$,
+    $$ VALUES (19.99::numeric(14,2)) $$,
+    'Expenses amount stored as exact NUMERIC(14,2)'
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 6: App Config Dynamic Gemini Model Exists
+-- ─────────────────────────────────────────────────────────────────────────────
+SELECT results_eq(
+    $$ SELECT gemini_model FROM public.app_config WHERE id = TRUE $$,
+    $$ VALUES ('gemini-2.5-flash'::text) $$,
+    'app_config default gemini_model is gemini-2.5-flash'
+);
+
+SELECT * FROM finish();
+ROLLBACK;
+

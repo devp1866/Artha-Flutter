@@ -22,6 +22,7 @@ import '../../../core/providers/currency_provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/providers/user_provider.dart';
+import '../../insights/providers/gemini_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -31,6 +32,7 @@ class SettingsScreen extends ConsumerWidget {
     final autoLogoutState = ref.watch(autoLogoutProvider);
     final mfaAsync = ref.watch(mfaStatusProvider);
     final userNameAsync = ref.watch(userNameProvider);
+    final isAiOptedIn = ref.watch(aiInsightsOptInProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -237,6 +239,22 @@ class SettingsScreen extends ConsumerWidget {
                   title: Text('Notifications', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push(AppRoutes.notificationSettings),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.auto_awesome_outlined, color: context.appColors.primary),
+                  title: Text('AI Insights (Gemini)', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  subtitle: Text('Aggregated statistics only. No raw notes.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                  trailing: Switch(
+                    value: isAiOptedIn,
+                    onChanged: (val) async {
+                      AppHaptics.selectionClick();
+                      final user = ref.read(supabaseClientProvider).auth.currentUser;
+                      await ref.read(geminiServiceProvider).setOptIn(val, userId: user?.id);
+                      ref.read(aiInsightsOptInProvider.notifier).state = val;
+                    },
+                    activeTrackColor: context.appColors.primary,
+                  ),
                 ),
               ],
             ),

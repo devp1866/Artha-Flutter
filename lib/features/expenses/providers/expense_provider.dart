@@ -56,7 +56,7 @@ class ExpenseRepository {
   }
 
   /// Fetch all expenses for [userId], grouped-by-month summary.
-  /// Returns a map of `yyyy-MM` → total amount.
+  /// Returns a map of `yyyy-MM` â†’ total amount.
   Future<List<Expense>> fetchAll({required String userId}) async {
     final cached = _cache?.getCachedAllExpenses(userId);
 
@@ -284,6 +284,7 @@ class ExpenseRepository {
 
       if (effectiveExpense.tags.isNotEmpty) {
         final tagInserts = effectiveExpense.tags.map((t) => {
+              'user_id': createdExpense.userId,
               'expense_id': createdExpense.id,
               'tag_id': t.id,
             }).toList();
@@ -368,6 +369,7 @@ class ExpenseRepository {
       await _client.from('expense_tags').delete().eq('expense_id', expense.id);
       if (expense.tags.isNotEmpty) {
         final tagInserts = expense.tags.map((t) => {
+              'user_id': expense.userId,
               'expense_id': expense.id,
               'tag_id': t.id,
             }).toList();

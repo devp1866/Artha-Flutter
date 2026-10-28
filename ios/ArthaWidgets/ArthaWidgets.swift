@@ -200,8 +200,10 @@ struct ArthaTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ArthaEntry>) -> ()) {
         let entry = fetchCurrentEntry()
-        // policy: .atEnd allows WidgetCenter.shared.reloadAllTimelines() to re-render without freeze
-        let timeline = Timeline(entries: [entry], policy: .atEnd)
+        // Prevent WidgetKit budget throttling by scheduling next periodic refresh in 45 minutes.
+        // User interactions in the app trigger immediate refreshes via WidgetCenter.shared.reloadAllTimelines().
+        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 45, to: Date()) ?? Date().addingTimeInterval(2700)
+        let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
         completion(timeline)
     }
 
