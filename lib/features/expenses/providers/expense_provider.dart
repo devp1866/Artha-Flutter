@@ -227,31 +227,32 @@ class ExpenseRepository {
             .range(from, to)
             .timeout(const Duration(seconds: 6));
       } catch (_) {
-        var fallbackQuery = _client
+        var fallbackFilter = _client
             .from('expenses')
             .select()
             .eq('user_id', userId);
-        if (dateFrom != null) fallbackQuery = fallbackQuery.gte('expense_date', _fmt(dateFrom));
+        if (dateFrom != null) fallbackFilter = fallbackFilter.gte('expense_date', _fmt(dateFrom));
         if (dateTo != null) {
           final exclusiveEnd = dateTo.add(const Duration(days: 1));
-          fallbackQuery = fallbackQuery.lt('expense_date', _fmt(exclusiveEnd));
+          fallbackFilter = fallbackFilter.lt('expense_date', _fmt(exclusiveEnd));
         }
         if (categoryIds != null && categoryIds.isNotEmpty) {
-          fallbackQuery = fallbackQuery.inFilter('category_id', categoryIds);
+          fallbackFilter = fallbackFilter.inFilter('category_id', categoryIds);
         }
         if (searchText != null && searchText.isNotEmpty) {
-          fallbackQuery = fallbackQuery.ilike('note', '%$searchText%');
+          fallbackFilter = fallbackFilter.ilike('note', '%$searchText%');
         }
+        PostgrestTransformBuilder fallbackTransform;
         if (sortType == 1) {
-          fallbackQuery = fallbackQuery.order('expense_date', ascending: true);
+          fallbackTransform = fallbackFilter.order('expense_date', ascending: true);
         } else if (sortType == 2) {
-          fallbackQuery = fallbackQuery.order('amount', ascending: false);
+          fallbackTransform = fallbackFilter.order('amount', ascending: false);
         } else if (sortType == 3) {
-          fallbackQuery = fallbackQuery.order('amount', ascending: true);
+          fallbackTransform = fallbackFilter.order('amount', ascending: true);
         } else {
-          fallbackQuery = fallbackQuery.order('expense_date', ascending: false);
+          fallbackTransform = fallbackFilter.order('expense_date', ascending: false);
         }
-        rows = await fallbackQuery.range(from, to).timeout(const Duration(seconds: 6));
+        rows = await fallbackTransform.range(from, to).timeout(const Duration(seconds: 6));
       }
 
       var expenses = (rows as List).map((r) => Expense.fromMap(r)).toList();
