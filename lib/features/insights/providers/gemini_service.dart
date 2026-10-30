@@ -24,12 +24,14 @@ final geminiServiceProvider = Provider<GeminiService>((ref) {
 });
 
 final geminiTipProvider = FutureProvider.autoDispose.family<List<String>, DateTime>((ref, month) async {
+  final isOptedIn = ref.watch(aiInsightsOptInProvider);
+  if (!isOptedIn) return const [];
+
   final user = ref.watch(supabaseClientProvider).auth.currentUser;
-  if (user == null) return ["Please sign in to see insights."];
+  if (user == null) return const ["Please sign in to see insights."];
 
   final insightData = await ref.watch(insightTipFutureProvider(month).future);
   final service = ref.watch(geminiServiceProvider);
-  final isOptedIn = ref.watch(aiInsightsOptInProvider);
 
   String topCatName = 'General';
   if (insightData.spendingPatterns.mostFrequentCategoryId != null) {
