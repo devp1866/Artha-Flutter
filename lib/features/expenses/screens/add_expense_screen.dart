@@ -867,7 +867,7 @@ class _AmountSection extends ConsumerWidget {
               child: TextField(
                 controller: controller,
                 autofocus: true,
-                keyboardType: TextInputType.text,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: false),
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[\d.,+\-*/×÷ ]')),
                 ],
@@ -1094,9 +1094,35 @@ class _CategoryGrid extends ConsumerWidget {
     this.isAutoSuggested = false,
   });
 
+  List<AppCategory> _sortCategoriesContextually(List<AppCategory> list) {
+    final hour = DateTime.now().hour;
+    final List<String> priorityOrder;
+    if (hour >= 5 && hour < 12) {
+      // Morning (5 AM - 12 PM): Food, Groceries, Transport, Bills
+      priorityOrder = ['food', 'groceries', 'transport', 'bills', 'health', 'shopping', 'entertainment', 'other'];
+    } else if (hour >= 12 && hour < 17) {
+      // Afternoon (12 PM - 5 PM): Food, Groceries, Shopping, Bills
+      priorityOrder = ['food', 'groceries', 'shopping', 'bills', 'transport', 'entertainment', 'health', 'other'];
+    } else {
+      // Evening / Night (5 PM - 5 AM): Food, Entertainment, Shopping, Transport
+      priorityOrder = ['food', 'entertainment', 'shopping', 'transport', 'groceries', 'health', 'bills', 'other'];
+    }
+
+    final sorted = List<AppCategory>.from(list);
+    sorted.sort((a, b) {
+      final indexA = priorityOrder.indexOf(a.id);
+      final indexB = priorityOrder.indexOf(b.id);
+      final rankA = indexA == -1 ? 99 : indexA;
+      final rankB = indexB == -1 ? 99 : indexB;
+      return rankA.compareTo(rankB);
+    });
+    return sorted;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final categories = ref.watch(categoryProvider);
+    final rawCategories = ref.watch(categoryProvider);
+    final categories = _sortCategoriesContextually(rawCategories);
     
     return Container(
       decoration: BoxDecoration(

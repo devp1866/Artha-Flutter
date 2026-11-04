@@ -260,15 +260,22 @@ class MonthTotal {
 // Spending Line Chart
 // =============================================================================
 
-class SpendingLineChart extends ConsumerWidget {
+class SpendingLineChart extends ConsumerStatefulWidget {
   final List<MonthTotal> months;
 
   const SpendingLineChart({super.key, required this.months});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final maxY = months.map((m) => m.total).reduce(math.max);
-    final spots = months.asMap().entries.map((e) {
+  ConsumerState<SpendingLineChart> createState() => _SpendingLineChartState();
+}
+
+class _SpendingLineChartState extends ConsumerState<SpendingLineChart> {
+  int? _lastTouchedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxY = widget.months.map((m) => m.total).reduce(math.max);
+    final spots = widget.months.asMap().entries.map((e) {
       return FlSpot(e.key.toDouble(), e.value.total);
     }).toList();
 
@@ -295,11 +302,11 @@ class SpendingLineChart extends ConsumerWidget {
               reservedSize: 28,
               getTitlesWidget: (value, meta) {
                 final idx = value.toInt();
-                if (idx < 0 || idx >= months.length) return const SizedBox();
+                if (idx < 0 || idx >= widget.months.length) return const SizedBox();
                 return Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    DateFormat('MMM').format(months[idx].month),
+                    DateFormat('MMM').format(widget.months[idx].month),
                     style: AppTextStyles.labelCaps(
                         color: context.appColors.onSurfaceVariant),
                   ),
@@ -309,22 +316,68 @@ class SpendingLineChart extends ConsumerWidget {
           ),
         ),
         lineTouchData: LineTouchData(
+          handleBuiltInTouches: true,
           touchCallback: (event, response) {
-            if (event is FlTapUpEvent || event is FlPanDownEvent) {
-              AppHaptics.selectionClick();
+            if (response != null &&
+                response.lineBarSpots != null &&
+                response.lineBarSpots!.isNotEmpty) {
+              final spot = response.lineBarSpots!.first;
+              if (spot.spotIndex != _lastTouchedIndex) {
+                _lastTouchedIndex = spot.spotIndex;
+                AppHaptics.selectionClick();
+              }
+            } else if (event is FlPanEndEvent || event is FlTapUpEvent) {
+              _lastTouchedIndex = null;
             }
+          },
+          getTouchedSpotIndicator: (barData, spotIndexes) {
+            return spotIndexes.map((index) {
+              return TouchedSpotIndicatorData(
+                FlLine(
+                  color: context.appColors.primary.withValues(alpha: 0.5),
+                  strokeWidth: 1.5,
+                  dashArray: [4, 4],
+                ),
+                FlDotData(
+                  show: true,
+                  getDotPainter: (spot, percent, barData, index) {
+                    return FlDotCirclePainter(
+                      radius: 6,
+                      color: context.appColors.secondary,
+                      strokeWidth: 2.5,
+                      strokeColor: context.appColors.surface,
+                    );
+                  },
+                ),
+              );
+            }).toList();
           },
           touchTooltipData: LineTouchTooltipData(
             getTooltipColor: (_) => context.appColors.surfaceContainerHigh,
-            getTooltipItems: (spots) => spots
-                .map((s) => LineTooltipItem(
-                      NumberFormat.simpleCurrency(
-                              name: ref.watch(currencyProvider),
-                              decimalDigits: 0)
-                          .format(s.y),
-                      AppTextStyles.dataMono(color: context.appColors.onSurface),
-                    ))
-                .toList(),
+            tooltipBorder: BorderSide(
+              color: context.appColors.primary.withValues(alpha: 0.35),
+              width: 1,
+            ),
+            tooltipRoundedRadius: 8,
+            getTooltipItems: (touchedSpots) {
+              return touchedSpots.map((s) {
+                final idx = s.spotIndex;
+                final monthTotal = idx >= 0 && idx < widget.months.length ? widget.months[idx] : null;
+                final monthLabel = monthTotal != null
+                    ? DateFormat('MMMM yyyy').format(monthTotal.month)
+                    : '';
+                final amountFormatted = formatCurrency(
+                  s.y,
+                  ref.watch(currencyProvider),
+                );
+                return LineTooltipItem(
+                  '$monthLabel\n$amountFormatted',
+                  AppTextStyles.dataMono(color: context.appColors.onSurface).copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                );
+              }).toList();
+            },
           ),
         ),
         lineBarsData: [
