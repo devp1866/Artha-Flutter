@@ -513,12 +513,30 @@ abstract final class AppTextStyles {
         color: color,
       );
 
+  /// 15/22, weight 500.
+  /// Used for: prominent body items, buttons, speed dial labels.
+  static TextStyle bodyMd({Color? color}) => GoogleFonts.inter(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        height: 22 / 15,
+        color: color,
+      );
+
   /// 14/20, weight 400.
   /// Used for: transaction sub-labels, footnotes, footer links.
   static TextStyle bodySm({Color? color}) => GoogleFonts.inter(
         fontSize: 14,
         fontWeight: FontWeight.w400,
         height: 20 / 14,
+        color: color,
+      );
+
+  /// 12/16, weight 400.
+  /// Used for: captions, secondary timestamps, subtitles.
+  static TextStyle bodyXs({Color? color}) => GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        height: 16 / 12,
         color: color,
       );
 
