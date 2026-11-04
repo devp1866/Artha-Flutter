@@ -366,10 +366,8 @@ class _SpendingLineChartState extends ConsumerState<SpendingLineChart> {
                 final monthLabel = monthTotal != null
                     ? DateFormat('MMMM yyyy').format(monthTotal.month)
                     : '';
-                final amountFormatted = formatCurrency(
-                  s.y,
-                  ref.watch(currencyProvider),
-                );
+                final currencyCode = ref.watch(currencyProvider);
+                final amountFormatted = NumberFormat.simpleCurrency(name: currencyCode).format(s.y);
                 return LineTooltipItem(
                   '$monthLabel\n$amountFormatted',
                   AppTextStyles.dataMono(color: context.appColors.onSurface).copyWith(

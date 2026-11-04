@@ -1129,8 +1129,6 @@ class _SpendVelocityPainter extends CustomPainter {
         oldDelegate.currentDay != currentDay;
   }
 }
-  }
-}
 
 // =============================================================================
 // Category chip (horizontal scroll card)
