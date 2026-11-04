@@ -187,6 +187,21 @@ class SettingsScreen extends ConsumerWidget {
                     },
                   ),
                 ),
+                if (ref.watch(themeProvider) != ThemeMode.light)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.contrast_rounded, color: context.appColors.primary),
+                    title: Text('OLED Pitch Black', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                    subtitle: Text('Pure #000000 blacks for Super Retina & AMOLED displays', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                    trailing: Switch(
+                      value: ref.watch(oledModeProvider),
+                      onChanged: (val) {
+                        AppHaptics.selectionClick();
+                        ref.read(oledModeProvider.notifier).setOled(val);
+                      },
+                      activeTrackColor: context.appColors.primary,
+                    ),
+                  ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.fingerprint_rounded, color: context.appColors.primary),

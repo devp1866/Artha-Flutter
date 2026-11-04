@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -300,6 +301,43 @@ const darkColors = AppColorsExtension(
   outlineVariant: Color(0xFF464555),
 );
 
+/// Pure OLED pitch-black theme for AMOLED and Super Retina displays.
+const oledDarkColors = AppColorsExtension(
+  background: Color(0xFF000000),
+  surface: Color(0xFF000000),
+  surfaceContainerLowest: Color(0xFF000000),
+  surfaceContainerLow: Color(0xFF0D0D12),
+  surfaceContainer: Color(0xFF15141D),
+  surfaceContainerHigh: Color(0xFF201F2A),
+  surfaceContainerHighest: Color(0xFF2C2B37),
+  surfaceVariant: Color(0xFF2C2B37),
+  surfaceBright: Color(0xFF353441),
+  primary: Color(0xFFC3C0FF),
+  primaryContainer: Color(0xFF4F46E5),
+  onPrimaryContainer: Color(0xFFDAD7FF),
+  primaryFixed: Color(0xFFE2DFFF),
+  primaryFixedDim: Color(0xFFC3C0FF),
+  inversePrimary: Color(0xFF4D44E3),
+  secondary: Color(0xFF6BD8CB),
+  secondaryContainer: Color(0xFF29A195),
+  onSecondary: Color(0xFF003732),
+  onSecondaryContainer: Color(0xFF00302B),
+  tertiary: Color(0xFFD0BCFF),
+  tertiaryContainer: Color(0xFF6F3DD9),
+  onTertiaryContainer: Color(0xFFE3D5FF),
+  error: Color(0xFFFFB4AB),
+  errorContainer: Color(0xFF93000A),
+  onError: Color(0xFF690005),
+  onErrorContainer: Color(0xFFFFDAD6),
+  onSurface: Color(0xFFE4E1EE),
+  onBackground: Color(0xFFE4E1EE),
+  onSurfaceVariant: Color(0xFFC7C4D8),
+  inverseSurface: Color(0xFFE4E1EE),
+  inverseOnSurface: Color(0xFF302F39),
+  outline: Color(0xFF918FA1),
+  outlineVariant: Color(0xFF464555),
+);
+
 // Backward compatibility redirect - DO NOT USE IN NEW CODE!
 // We keep this temporarily so the app still compiles before we replace everything.
 // It uses dark colors by default (so app looks exactly the same).
@@ -497,10 +535,10 @@ abstract final class AppTextStyles {
       );
 
   // ---------------------------------------------------------------------------
-  // JetBrains Mono — Financial / numeric data ONLY
+  // JetBrains Mono — Financial / numeric data ONLY with Tabular Figures
   // ---------------------------------------------------------------------------
 
-  /// 14/20, weight 500.
+  /// 14/20, weight 500 with Tabular Figures.
   /// Used for: ALL currency strings (-$5.50, $2,450.80), transaction amounts,
   /// donut chart center total, budget progress figures, ledger row totals.
   static TextStyle dataMono({Color? color}) => GoogleFonts.jetBrainsMono(
@@ -508,15 +546,27 @@ abstract final class AppTextStyles {
         fontWeight: FontWeight.w500,
         height: 20 / 14,
         color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
       );
 
-  /// Larger data-mono variant for hero amounts.
+  /// 24/32, weight 600 with Tabular Figures for mid-size balances and headers.
+  static TextStyle dataMonoLg({Color? color}) => GoogleFonts.jetBrainsMono(
+        fontSize: 24,
+        fontWeight: FontWeight.w600,
+        height: 32 / 24,
+        letterSpacing: -0.5,
+        color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+
+  /// Larger data-mono variant for hero amounts with Tabular Figures.
   static TextStyle dataMonoHero({Color? color}) => GoogleFonts.jetBrainsMono(
         fontSize: 48,
         fontWeight: FontWeight.w700,
         height: 56 / 48,
         letterSpacing: -0.96,
         color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
       );
 }
 
@@ -526,8 +576,13 @@ abstract final class AppTextStyles {
 // Usage: MaterialApp(theme: AppTheme.buildTheme())
 // =============================================================================
 abstract final class AppTheme {
-  static ThemeData buildTheme({Brightness brightness = Brightness.dark}) {
-    final AppColorsExtension colors = brightness == Brightness.light ? lightColors : darkColors;
+  static ThemeData buildTheme({
+    Brightness brightness = Brightness.dark,
+    bool isOled = false,
+  }) {
+    final AppColorsExtension colors = brightness == Brightness.light
+        ? lightColors
+        : (isOled ? oledDarkColors : darkColors);
     // ignore: prefer_const_constructors
     final colorScheme = ColorScheme(
       brightness: brightness,

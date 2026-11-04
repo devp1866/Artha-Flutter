@@ -143,7 +143,10 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
       title: 'Artha',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.buildTheme(brightness: Brightness.light),
-      darkTheme: AppTheme.buildTheme(brightness: Brightness.dark),
+      darkTheme: AppTheme.buildTheme(
+        brightness: Brightness.dark,
+        isOled: ref.watch(oledModeProvider),
+      ),
       themeMode: ref.watch(themeProvider),
       routerConfig: router,
       builder: (context, child) {

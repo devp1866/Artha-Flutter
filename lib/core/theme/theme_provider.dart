@@ -43,3 +43,25 @@ class ThemeNotifier extends Notifier<ThemeMode> {
     }
   }
 }
+
+final oledModeProvider = StateNotifierProvider<OledModeNotifier, bool>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return OledModeNotifier(prefs);
+});
+
+class OledModeNotifier extends StateNotifier<bool> {
+  static const _oledKey = 'oled_mode';
+  final SharedPreferences _prefs;
+
+  OledModeNotifier(this._prefs) : super(_prefs.getBool(_oledKey) ?? false);
+
+  Future<void> toggle() async {
+    state = !state;
+    await _prefs.setBool(_oledKey, state);
+  }
+
+  Future<void> setOled(bool value) async {
+    state = value;
+    await _prefs.setBool(_oledKey, value);
+  }
+}

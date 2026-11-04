@@ -494,7 +494,12 @@ class _RotatingStatCard extends ConsumerStatefulWidget {
   final List<Expense> expenses;
   final double budget;
   final String currencyCode;
-  const _RotatingStatCard({required this.total, required this.expenses, required this.budget, required this.currencyCode});
+  const _RotatingStatCard({
+    required this.total,
+    required this.expenses,
+    required this.budget,
+    required this.currencyCode,
+  });
 
   @override
   ConsumerState<_RotatingStatCard> createState() => _RotatingStatCardState();
@@ -505,6 +510,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
   Timer? _timer;
   int _currentPage = 0;
   double _prevTotal = 0;
+  int? _scrubbedDay;
 
   @override
   void initState() {
@@ -530,8 +536,8 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
 
   void _startTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 4), (timer) {
-      if (!mounted) return;
+    _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      if (!mounted || _scrubbedDay != null) return;
       int nextPage = (_currentPage + 1) % 3;
       _pageController.animateToPage(
         nextPage,
@@ -546,28 +552,63 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
     setState(() {
       _currentPage = index;
     });
-    // Restart timer when manually changed
     _startTimer();
   }
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    
+    final selectedMonth = ref.watch(currentMonthProvider);
+    final isCurrentMonth = selectedMonth.year == now.year && selectedMonth.month == now.month;
+    final lastDayOfMonth = DateTime(selectedMonth.year, selectedMonth.month + 1, 0);
+    final daysInMonth = lastDayOfMonth.day;
+    final currentDay = isCurrentMonth ? now.day : daysInMonth;
+    final remainingDays = isCurrentMonth ? (daysInMonth - now.day + 1).clamp(1, 31) : 1;
+
     final isMasked = ref.watch(privacyModeProvider);
+
+    // Compute cumulative spending trajectory for sparkline
+    final Map<int, double> dailyMap = {};
+    for (final e in widget.expenses) {
+      if (e.date.year == selectedMonth.year && e.date.month == selectedMonth.month) {
+        dailyMap[e.date.day] = (dailyMap[e.date.day] ?? 0.0) + e.amount;
+      }
+    }
+    final List<double> cumulativeData = [];
+    double running = 0.0;
+    for (int d = 1; d <= currentDay; d++) {
+      running += (dailyMap[d] ?? 0.0);
+      cumulativeData.add(running);
+    }
+
+    // Safe-to-Spend Pacing calculations
+    final hasBudget = widget.budget > 0;
+    final remainingBudget = widget.budget - widget.total;
+    final isOverBudget = hasBudget && widget.total > widget.budget;
+    final safePerDay = (hasBudget && !isOverBudget) ? remainingBudget / remainingDays : 0.0;
+    final avgPerDay = (widget.total > 0 && currentDay > 0) ? widget.total / currentDay : 0.0;
+
+    // Display values when scrubbed vs normal
+    final double displayTotal = _scrubbedDay != null &&
+            _scrubbedDay! >= 1 &&
+            _scrubbedDay! <= cumulativeData.length
+        ? cumulativeData[_scrubbedDay! - 1]
+        : widget.total;
 
     // Page 1: Total spent with smooth animated counter
     final totalSpentWidget = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
-          'TOTAL SPENT',
-          style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+          _scrubbedDay != null ? 'DAY $_scrubbedDay CUMULATIVE SPEND' : 'TOTAL SPENT',
+          style: AppTextStyles.labelCaps(
+            color: _scrubbedDay != null ? context.appColors.secondary : context.appColors.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: AppSpacing.xs),
         TweenAnimationBuilder<double>(
-          tween: Tween<double>(begin: _prevTotal, end: widget.total),
-          duration: const Duration(milliseconds: 650),
+          tween: Tween<double>(begin: _prevTotal, end: displayTotal),
+          duration: const Duration(milliseconds: 350),
           curve: Curves.easeOutCubic,
           builder: (context, animatedVal, _) {
             return Text(
@@ -580,8 +621,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
     );
 
     // Page 2: Days left in month
-    final lastDayOfMonth = DateTime(now.year, now.month + 1, 0);
-    final daysLeft = lastDayOfMonth.day - now.day;
+    final daysLeft = isCurrentMonth ? (daysInMonth - now.day) : 0;
     final daysLeftWidget = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -602,7 +642,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
     if (widget.expenses.isNotEmpty) {
       final mostRecent = widget.expenses.reduce((a, b) => a.date.isAfter(b.date) ? a : b).date;
       daysSince = now.difference(mostRecent).inDays;
-      if (daysSince < 0) daysSince = 0; // In case of future dates
+      if (daysSince < 0) daysSince = 0;
     }
     final daysSinceWidget = Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -619,83 +659,476 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
       ],
     );
 
-    return Column(
-      children: [
-        SizedBox(
-          height: 90,
-          child: PageView(
-            controller: _pageController,
-            onPageChanged: _onPageChanged,
-            children: [
-              totalSpentWidget,
-              daysLeftWidget,
-              daysSinceWidget,
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(3, (index) {
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              height: 6,
-              width: _currentPage == index ? 16 : 6,
-              decoration: BoxDecoration(
-                color: _currentPage == index
-                    ? context.appColors.primary
-                    : context.appColors.outlineVariant,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        // Budget progress bar
-        if (widget.budget > 0) ...[
-          ClipRRect(
-            borderRadius: AppRadius.pill,
-            child: LinearProgressIndicator(
-              value: (widget.total / widget.budget).clamp(0.0, 1.0),
-              minHeight: 8,
-              color: widget.total > widget.budget ? context.appColors.error : context.appColors.primaryContainer,
-              backgroundColor: context.appColors.surfaceVariant,
+    return GestureDetector(
+      onLongPress: () {
+        AppHaptics.mediumImpact();
+        ref.read(privacyModeProvider.notifier).toggle();
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ref.read(privacyModeProvider)
+                  ? 'Privacy Mode enabled — Balances hidden'
+                  : 'Privacy Mode disabled — Balances visible',
             ),
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(formatCurrency(0, widget.currencyCode, isMasked: isMasked), style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
-              if (widget.total > widget.budget)
+        );
+      },
+      onDoubleTap: () {
+        AppHaptics.selectionClick();
+        ref.read(privacyModeProvider.notifier).toggle();
+      },
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: context.appColors.surfaceContainerLow,
+          borderRadius: AppRadius.card,
+          border: Border.all(color: context.appColors.cardBorder),
+          boxShadow: [
+            BoxShadow(
+              color: context.appColors.primaryContainer.withValues(alpha: 0.08),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            // Top Row: Pacing status badge + Privacy Indicator
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // Safe-to-Spend Pacing Pill
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isOverBudget
+                        ? context.appColors.errorContainer.withValues(alpha: 0.15)
+                        : (hasBudget
+                            ? context.appColors.secondaryContainer.withValues(alpha: 0.15)
+                            : context.appColors.primaryContainer.withValues(alpha: 0.12)),
+                    borderRadius: AppRadius.pill,
+                    border: Border.all(
+                      color: isOverBudget
+                          ? context.appColors.error.withValues(alpha: 0.35)
+                          : (hasBudget
+                              ? context.appColors.secondary.withValues(alpha: 0.35)
+                              : context.appColors.primaryContainer.withValues(alpha: 0.25)),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isOverBudget
+                            ? Icons.warning_amber_rounded
+                            : (hasBudget ? Icons.bolt_rounded : Icons.speed_rounded),
+                        size: 13,
+                        color: isOverBudget
+                            ? context.appColors.error
+                            : (hasBudget ? context.appColors.secondary : context.appColors.primary),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isOverBudget
+                            ? 'Over by ${formatCurrency(-remainingBudget, widget.currencyCode, isMasked: isMasked)}'
+                            : (hasBudget
+                                ? '${formatCurrency(safePerDay, widget.currencyCode, isMasked: isMasked)}/day safe'
+                                : 'Avg ${formatCurrency(avgPerDay, widget.currencyCode, isMasked: isMasked)}/day'),
+                        style: AppTextStyles.labelCaps(
+                          color: isOverBudget
+                              ? context.appColors.error
+                              : (hasBudget ? context.appColors.secondary : context.appColors.primary),
+                        ).copyWith(fontSize: 10, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Privacy Indicator pill
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.warning_amber_rounded, size: 14, color: context.appColors.error),
-                    const SizedBox(width: 4),
+                    if (isMasked)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Icon(Icons.lock_outline_rounded, size: 12, color: context.appColors.outline),
+                      ),
                     Text(
-                      'Over Budget by ${formatCurrency(widget.total - widget.budget, widget.currencyCode, isMasked: isMasked)}',
-                      style: AppTextStyles.labelCaps(color: context.appColors.error),
+                      'HOLD TO HIDE',
+                      style: AppTextStyles.labelCaps(
+                        color: context.appColors.outline.withValues(alpha: 0.6),
+                      ).copyWith(fontSize: 9),
                     ),
                   ],
-                )
-              else
-                Text(
-                  'Budget: ${formatCurrency(widget.budget, widget.currencyCode, isMasked: isMasked)}',
-                  style: AppTextStyles.labelCaps(color: context.appColors.outline),
                 ),
+              ],
+            ),
+
+            const SizedBox(height: AppSpacing.sm),
+
+            // Rotating Headline Metrics
+            SizedBox(
+              height: 84,
+              child: PageView(
+                controller: _pageController,
+                onPageChanged: _onPageChanged,
+                children: [
+                  totalSpentWidget,
+                  daysLeftWidget,
+                  daysSinceWidget,
+                ],
+              ),
+            ),
+
+            // Page indicator dots
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(3, (index) {
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  height: 5,
+                  width: _currentPage == index ? 14 : 5,
+                  decoration: BoxDecoration(
+                    color: _currentPage == index
+                        ? context.appColors.primary
+                        : context.appColors.outlineVariant.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                );
+              }),
+            ),
+
+            const SizedBox(height: AppSpacing.md),
+
+            // Interactive Mini Cumulative Spend Sparkline
+            if (cumulativeData.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Column(
+                  children: [
+                    _SpendVelocitySparkline(
+                      cumulativeSpend: cumulativeData,
+                      maxBudget: widget.budget,
+                      totalDays: daysInMonth,
+                      currentDay: currentDay,
+                      scrubbedDay: _scrubbedDay,
+                      primaryColor: context.appColors.primaryContainer,
+                      guideColor: context.appColors.outline,
+                      accentColor: context.appColors.secondary,
+                      onScrub: (day) {
+                        if (_scrubbedDay != day) {
+                          AppHaptics.selectionClick();
+                          setState(() {
+                            _scrubbedDay = day;
+                          });
+                        }
+                      },
+                      onScrubEnd: () {
+                        setState(() {
+                          _scrubbedDay = null;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Day 1', style: AppTextStyles.labelCaps(color: context.appColors.outline).copyWith(fontSize: 9)),
+                        Text('Scrub curve to inspect daily pace', style: AppTextStyles.labelCaps(color: context.appColors.outline.withValues(alpha: 0.6)).copyWith(fontSize: 8)),
+                        Text('Day $daysInMonth', style: AppTextStyles.labelCaps(color: context.appColors.outline).copyWith(fontSize: 9)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+            // Budget Progress Gauge
+            if (widget.budget > 0) ...[
+              const SizedBox(height: AppSpacing.xs),
+              ClipRRect(
+                borderRadius: AppRadius.pill,
+                child: LinearProgressIndicator(
+                  value: (widget.total / widget.budget).clamp(0.0, 1.0),
+                  minHeight: 6,
+                  color: isOverBudget ? context.appColors.error : context.appColors.primaryContainer,
+                  backgroundColor: context.appColors.surfaceVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '${((widget.total / widget.budget) * 100).toInt()}% of budget',
+                    style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant).copyWith(fontSize: 10),
+                  ),
+                  Text(
+                    'Budget: ${formatCurrency(widget.budget, widget.currencyCode, isMasked: isMasked)}',
+                    style: AppTextStyles.labelCaps(
+                      color: isOverBudget ? context.appColors.error : context.appColors.outline,
+                    ).copyWith(fontSize: 10),
+                  ),
+                ],
+              ),
+            ] else ...[
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'No overall budget set',
+                    style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant.withValues(alpha: 0.6)).copyWith(fontSize: 10),
+                  ),
+                  GestureDetector(
+                    onTap: () {
+                      AppHaptics.lightImpact();
+                      context.push(AppRoutes.budgets);
+                    },
+                    child: Text(
+                      'SET BUDGET',
+                      style: AppTextStyles.labelCaps(color: context.appColors.primary).copyWith(fontSize: 10, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
             ],
-          ),
-        ] else ...[
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'No overall budget set for this month',
-            style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
-          ),
-        ],
-      ],
+          ],
+        ),
+      ),
     );
+  }
+}
+
+// =============================================================================
+// Interactive Mini Spend Velocity Sparkline Widget & Painter
+// =============================================================================
+
+class _SpendVelocitySparkline extends StatelessWidget {
+  final List<double> cumulativeSpend;
+  final double maxBudget;
+  final int totalDays;
+  final int currentDay;
+  final int? scrubbedDay;
+  final ValueChanged<int>? onScrub;
+  final VoidCallback? onScrubEnd;
+  final Color primaryColor;
+  final Color guideColor;
+  final Color accentColor;
+
+  const _SpendVelocitySparkline({
+    required this.cumulativeSpend,
+    required this.maxBudget,
+    required this.totalDays,
+    required this.currentDay,
+    this.scrubbedDay,
+    this.onScrub,
+    this.onScrubEnd,
+    required this.primaryColor,
+    required this.guideColor,
+    required this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (details) => _handleTouch(details.localPosition.dx, width),
+          onHorizontalDragUpdate: (details) => _handleTouch(details.localPosition.dx, width),
+          onHorizontalDragEnd: (_) => onScrubEnd?.call(),
+          onHorizontalDragCancel: () => onScrubEnd?.call(),
+          onTapDown: (details) => _handleTouch(details.localPosition.dx, width),
+          onTapUp: (_) => onScrubEnd?.call(),
+          onTapCancel: () => onScrubEnd?.call(),
+          child: SizedBox(
+            height: 48,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _SpendVelocityPainter(
+                cumulativeSpend: cumulativeSpend,
+                maxBudget: maxBudget,
+                totalDays: totalDays,
+                currentDay: currentDay,
+                scrubbedDay: scrubbedDay,
+                primaryColor: primaryColor,
+                guideColor: guideColor,
+                accentColor: accentColor,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _handleTouch(double localX, double totalWidth) {
+    if (totalWidth <= 0 || currentDay <= 0) return;
+    final ratio = (localX / totalWidth).clamp(0.0, 1.0);
+    final day = (ratio * currentDay).ceil().clamp(1, currentDay);
+    onScrub?.call(day);
+  }
+}
+
+class _SpendVelocityPainter extends CustomPainter {
+  final List<double> cumulativeSpend;
+  final double maxBudget;
+  final int totalDays;
+  final int currentDay;
+  final int? scrubbedDay;
+  final Color primaryColor;
+  final Color guideColor;
+  final Color accentColor;
+
+  _SpendVelocityPainter({
+    required this.cumulativeSpend,
+    required this.maxBudget,
+    required this.totalDays,
+    required this.currentDay,
+    this.scrubbedDay,
+    required this.primaryColor,
+    required this.guideColor,
+    required this.accentColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0 || cumulativeSpend.isEmpty) return;
+
+    final double highestSpend = cumulativeSpend.isNotEmpty ? cumulativeSpend.last : 0.0;
+    final double ceiling = (maxBudget > highestSpend ? maxBudget : highestSpend);
+    final double scaleY = ceiling > 0 ? (size.height - 8) / ceiling : 1.0;
+
+    // 1. Draw linear ideal budget guide line if budget is set
+    if (maxBudget > 0) {
+      final guidePaint = Paint()
+        ..color = guideColor.withValues(alpha: 0.30)
+        ..strokeWidth = 1.0
+        ..style = PaintingStyle.stroke;
+
+      final guidePath = Path();
+      guidePath.moveTo(0, size.height - 4);
+      final budgetY = (size.height - 4) - (maxBudget * scaleY);
+      guidePath.lineTo(size.width, budgetY.clamp(4.0, size.height - 4));
+      
+      _drawDashedLine(canvas, guidePath, guidePaint);
+    }
+
+    // 2. Build cumulative spend path
+    final path = Path();
+    final fillPath = Path();
+
+    final points = <Offset>[];
+    for (int i = 0; i < cumulativeSpend.length; i++) {
+      final x = totalDays > 1 ? (i * (size.width / (totalDays - 1))).clamp(0.0, size.width) : 0.0;
+      final y = ((size.height - 4) - (cumulativeSpend[i] * scaleY)).clamp(4.0, size.height - 4);
+      points.add(Offset(x, y));
+    }
+
+    if (points.isNotEmpty) {
+      path.moveTo(points.first.dx, points.first.dy);
+      fillPath.moveTo(points.first.dx, size.height);
+      fillPath.lineTo(points.first.dx, points.first.dy);
+
+      for (int i = 0; i < points.length - 1; i++) {
+        final p0 = points[i];
+        final p1 = points[i + 1];
+        final midX = (p0.dx + p1.dx) / 2;
+        path.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+        fillPath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+      }
+
+      fillPath.lineTo(points.last.dx, size.height);
+      fillPath.close();
+
+      // Draw gradient fill
+      final fillPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            primaryColor.withValues(alpha: 0.25),
+            primaryColor.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+
+      canvas.drawPath(fillPath, fillPaint);
+
+      // Draw smooth line stroke
+      final linePaint = Paint()
+        ..color = primaryColor
+        ..strokeWidth = 2.0
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+
+      canvas.drawPath(path, linePaint);
+
+      // 3. Draw active head point
+      final head = points.last;
+      final headGlow = Paint()
+        ..color = primaryColor.withValues(alpha: 0.35)
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(head, 6.0, headGlow);
+
+      final headDot = Paint()
+        ..color = primaryColor
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(head, 3.0, headDot);
+
+      // 4. Draw scrub crosshair if user is currently scrubbing
+      if (scrubbedDay != null && scrubbedDay! >= 1 && scrubbedDay! <= points.length) {
+        final targetPt = points[scrubbedDay! - 1];
+
+        // Vertical guide line
+        final crosshairPaint = Paint()
+          ..color = accentColor.withValues(alpha: 0.6)
+          ..strokeWidth = 1.2
+          ..style = PaintingStyle.stroke;
+        canvas.drawLine(Offset(targetPt.dx, 0), Offset(targetPt.dx, size.height), crosshairPaint);
+
+        // Scrub dot
+        final scrubGlow = Paint()
+          ..color = accentColor.withValues(alpha: 0.4)
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(targetPt, 8.0, scrubGlow);
+
+        final scrubDot = Paint()
+          ..color = accentColor
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(targetPt, 4.0, scrubDot);
+      }
+    }
+  }
+
+  void _drawDashedLine(Canvas canvas, Path path, Paint paint) {
+    const dashWidth = 4.0;
+    const dashSpace = 4.0;
+    for (final metric in path.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        final len = (distance + dashWidth < metric.length) ? dashWidth : metric.length - distance;
+        final extract = metric.extractPath(distance, distance + len);
+        canvas.drawPath(extract, paint);
+        distance += dashWidth + dashSpace;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpendVelocityPainter oldDelegate) {
+    return oldDelegate.cumulativeSpend != cumulativeSpend ||
+        oldDelegate.scrubbedDay != scrubbedDay ||
+        oldDelegate.maxBudget != maxBudget ||
+        oldDelegate.currentDay != currentDay;
+  }
+}
   }
 }
 
