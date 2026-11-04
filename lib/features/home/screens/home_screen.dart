@@ -27,6 +27,7 @@ import '../../expenses/widgets/quick_preset_strip.dart';
 
 import '../../ledger/providers/ledger_provider.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../../core/providers/user_provider.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -139,13 +140,82 @@ class HomeScreen extends ConsumerWidget {
       next.whenData(syncLedger);
     });
 
+    final now = DateTime.now();
+    final hour = now.hour;
+    String greeting;
+    String timeEmoji;
+    List<Color> moodColors;
+
+    if (hour >= 5 && hour < 12) {
+      greeting = 'Good morning';
+      timeEmoji = '🌅';
+      moodColors = const [Color(0xFFF59E0B), Color(0xFFFB7185)];
+    } else if (hour >= 12 && hour < 17) {
+      greeting = 'Good afternoon';
+      timeEmoji = '☀️';
+      moodColors = const [Color(0xFF06B6D4), Color(0xFF10B981)];
+    } else if (hour >= 17 && hour < 21) {
+      greeting = 'Good evening';
+      timeEmoji = '🌆';
+      moodColors = const [Color(0xFF8B5CF6), Color(0xFFEC4899)];
+    } else {
+      greeting = 'Good night';
+      timeEmoji = '🌙';
+      moodColors = const [Color(0xFF6366F1), Color(0xFF38BDF8)];
+    }
+
+    final email = ref.watch(userEmailProvider);
+    String displayName = '';
+    if (email != null && email.isNotEmpty) {
+      final localPart = email.split('@').first;
+      final cleanName = localPart.replaceAll(RegExp(r'[0-9._-]'), '');
+      if (cleanName.isNotEmpty) {
+        displayName = ', ${cleanName[0].toUpperCase()}${cleanName.substring(1).toLowerCase()}';
+      }
+    }
+
+    final expenses = expensesAsync.valueOrNull ?? [];
+    final todayExpenses = expenses.where((e) =>
+      e.date.year == now.year &&
+      e.date.month == now.month &&
+      e.date.day == now.day
+    ).toList();
+    final todayCount = todayExpenses.length;
+    final todayTotal = todayExpenses.fold(0.0, (s, e) => s + e.amount);
+    final currencyCode = ref.watch(currencyProvider);
+    final isPrivacy = ref.watch(privacyModeProvider);
+
+    final todaySubtitle = isPrivacy
+      ? (todayCount == 0 ? 'No expenses yet today' : '$todayCount ${todayCount == 1 ? 'expense' : 'expenses'} today')
+      : (todayCount == 0
+          ? 'No expenses yet today'
+          : '$todayCount ${todayCount == 1 ? 'expense' : 'expenses'} • ${NumberFormat.simpleCurrency(name: currencyCode).format(todayTotal)}');
+
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
-        title: Text(
-          'Artha',
-          style: AppTextStyles.titleMd(color: context.appColors.primary)
-              .copyWith(fontWeight: FontWeight.w800, letterSpacing: 0.5),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$greeting$displayName',
+                  style: AppTextStyles.titleMd(color: context.appColors.onSurface)
+                      .copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.2),
+                ),
+                const SizedBox(width: 4),
+                Text(timeEmoji, style: const TextStyle(fontSize: 14)),
+              ],
+            ),
+            const SizedBox(height: 1),
+            Text(
+              todaySubtitle,
+              style: AppTextStyles.bodyXs(color: context.appColors.onSurfaceVariant),
+            ),
+          ],
         ),
         actions: [
           IconButton(
@@ -178,6 +248,26 @@ class HomeScreen extends ConsumerWidget {
       ),
       body: Column(
         children: [
+          // Ambient Mood Bar: 2.5px glowing gradient line that subtly reflects the time of day
+          Container(
+            height: 2.5,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  moodColors[0].withValues(alpha: 0.85),
+                  moodColors[1].withValues(alpha: 0.85),
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: moodColors[0].withValues(alpha: 0.3),
+                  blurRadius: 6,
+                  offset: const Offset(0, 1),
+                ),
+              ],
+            ),
+          ),
           const OfflineSyncBadge(),
           const _MonthPill(),
           Expanded(

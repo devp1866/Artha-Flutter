@@ -192,7 +192,7 @@ class SettingsScreen extends ConsumerWidget {
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(Icons.contrast_rounded, color: context.appColors.primary),
                     title: Text('OLED Pitch Black', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                    subtitle: Text('Pure #000000 blacks for Super Retina & AMOLED displays', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                    subtitle: Text('True deep blacks to save battery on Super Retina & AMOLED displays', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
                     trailing: Switch(
                       value: ref.watch(oledModeProvider),
                       onChanged: (val) {
@@ -206,6 +206,7 @@ class SettingsScreen extends ConsumerWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.fingerprint_rounded, color: context.appColors.primary),
                   title: Text('App Lock', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                  subtitle: Text('Require biometrics or device PIN to access Artha', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
                   trailing: Switch(
                     value: ref.watch(biometricEnabledProvider),
                     onChanged: (val) {
@@ -215,6 +216,26 @@ class SettingsScreen extends ConsumerWidget {
                     activeTrackColor: context.appColors.primary,
                   ),
                 ),
+                if (ref.watch(biometricEnabledProvider))
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Require Lock', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                    subtitle: Text('How quickly Artha locks when leaving the app', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                    trailing: DropdownButton<int>(
+                      value: ref.watch(biometricTimeoutProvider),
+                      items: const [
+                        DropdownMenuItem(value: 0, child: Text('Immediately')),
+                        DropdownMenuItem(value: 60, child: Text('1 minute')),
+                        DropdownMenuItem(value: 300, child: Text('5 minutes')),
+                      ],
+                      onChanged: (seconds) {
+                        if (seconds != null) {
+                          AppHaptics.selectionClick();
+                          ref.read(biometricTimeoutProvider.notifier).setTimeout(seconds);
+                        }
+                      },
+                    ),
+                  ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.timer_outlined, color: context.appColors.primary),

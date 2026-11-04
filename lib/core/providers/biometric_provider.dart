@@ -21,3 +21,27 @@ class BiometricNotifier extends Notifier<bool> {
     state = value;
   }
 }
+
+final biometricTimeoutProvider = StateNotifierProvider<BiometricTimeoutNotifier, int>((ref) {
+  return BiometricTimeoutNotifier(ref);
+});
+
+class BiometricTimeoutNotifier extends StateNotifier<int> {
+  final Ref ref;
+  static const _timeoutKey = 'biometric_lock_timeout_seconds';
+
+  BiometricTimeoutNotifier(this.ref) : super(0) {
+    _load();
+  }
+
+  void _load() {
+    final prefs = ref.read(sharedPreferencesProvider);
+    state = prefs.getInt(_timeoutKey) ?? 0;
+  }
+
+  Future<void> setTimeout(int seconds) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setInt(_timeoutKey, seconds);
+    state = seconds;
+  }
+}

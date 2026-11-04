@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/app_haptics.dart';
@@ -21,11 +21,25 @@ class MainShell extends ConsumerStatefulWidget {
   ConsumerState<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserver {
+class _MainShellState extends ConsumerState<MainShell>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final AnimationController _speedDialController;
+  late final Animation<double> _speedDialAnimation;
+  bool _isSpeedDialOpen = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _speedDialController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    );
+    _speedDialAnimation = CurvedAnimation(
+      parent: _speedDialController,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations();
     });
@@ -33,6 +47,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
 
   @override
   void dispose() {
+    _speedDialController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -42,6 +57,19 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) {
       ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations();
     }
+  }
+
+  void _openSpeedDial() {
+    AppHaptics.mediumImpact();
+    setState(() => _isSpeedDialOpen = true);
+    _speedDialController.forward();
+  }
+
+  void _closeSpeedDial() {
+    AppHaptics.lightImpact();
+    _speedDialController.reverse().then((_) {
+      if (mounted) setState(() => _isSpeedDialOpen = false);
+    });
   }
 
   static const _tabs = [
@@ -80,6 +108,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   }
 
   void _onTabTapped(int index) {
+    if (_isSpeedDialOpen) _closeSpeedDial();
     AppHaptics.lightImpact();
     context.go(_tabs[index].route);
   }
@@ -99,27 +128,280 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
       }
     });
 
-    return Scaffold(
-      body: widget.child,
-      extendBody: true, // content flows behind the bottom nav
-      bottomNavigationBar: _LuminousBottomNav(
-        currentIndex: currentIndex,
-        tabs: _tabs,
-        onTap: _onTabTapped,
+    return PopScope(
+      canPop: !_isSpeedDialOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isSpeedDialOpen) {
+          _closeSpeedDial();
+        }
+      },
+      child: Stack(
+        children: [
+          Scaffold(
+            body: widget.child,
+            extendBody: true, // content flows behind the bottom nav
+            bottomNavigationBar: _LuminousBottomNav(
+              currentIndex: currentIndex,
+              tabs: _tabs,
+              onTap: _onTabTapped,
+            ),
+            floatingActionButton: SizedBox(
+              width: 56,
+              height: 56,
+              child: Material(
+                color: context.appColors.primaryContainer,
+                shape: const CircleBorder(),
+                elevation: 6,
+                shadowColor:
+                    context.appColors.primaryContainer.withValues(alpha: 0.45),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    if (_isSpeedDialOpen) {
+                      _closeSpeedDial();
+                    } else {
+                      AppHaptics.lightImpact();
+                      context.push(AppRoutes.addExpense);
+                    }
+                  },
+                  onLongPress: () {
+                    if (!_isSpeedDialOpen) {
+                      _openSpeedDial();
+                    } else {
+                      _closeSpeedDial();
+                    }
+                  },
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: _speedDialAnimation,
+                      builder: (context, child) {
+                        return Transform.rotate(
+                          angle: _speedDialAnimation.value * (math.pi / 4),
+                          child: Icon(
+                            Icons.add_rounded,
+                            size: 32,
+                            color: context.appColors.onPrimaryContainer,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+          ),
+          if (_isSpeedDialOpen) ...[
+            // Dismiss scrim overlay
+            Positioned.fill(
+              child: FadeTransition(
+                opacity: _speedDialAnimation,
+                child: GestureDetector(
+                  onTap: _closeSpeedDial,
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.45),
+                  ),
+                ),
+              ),
+            ),
+            // Speed dial actions list positioned directly above the FAB
+            Positioned(
+              right: 16,
+              bottom: 92,
+              child: _SpeedDialMenu(
+                animation: _speedDialAnimation,
+                onSelect: (route) {
+                  _closeSpeedDial();
+                  context.push(route);
+                },
+              ),
+            ),
+          ],
+        ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          AppHaptics.mediumImpact();
-          context.push(AppRoutes.addExpense);
-        },
-        backgroundColor: context.appColors.primaryContainer,
-        foregroundColor: context.appColors.onPrimaryContainer,
-        elevation: 4,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add_rounded, size: 32),
+    );
+  }
+}
+
+// =============================================================================
+// Speed Dial Actions Menu
+// =============================================================================
+
+class _SpeedDialItem {
+  final String label;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final String route;
+
+  const _SpeedDialItem({
+    required this.label,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.route,
+  });
+}
+
+class _SpeedDialMenu extends StatelessWidget {
+  final Animation<double> animation;
+  final ValueChanged<String> onSelect;
+
+  const _SpeedDialMenu({
+    required this.animation,
+    required this.onSelect,
+  });
+
+  static const List<_SpeedDialItem> _items = [
+    _SpeedDialItem(
+      label: 'Log Expense',
+      subtitle: 'Open instant numpad',
+      icon: Icons.receipt_long_rounded,
+      color: Color(0xFF6366F1), // Primary Indigo
+      route: AppRoutes.addExpense,
+    ),
+    _SpeedDialItem(
+      label: 'Personal Ledger',
+      subtitle: 'Track money owed / lent',
+      icon: Icons.people_alt_rounded,
+      color: Color(0xFF10B981), // Emerald
+      route: AppRoutes.ledgerAddEntry,
+    ),
+    _SpeedDialItem(
+      label: 'Recurring Bill',
+      subtitle: 'Add periodic subscription',
+      icon: Icons.autorenew_rounded,
+      color: Color(0xFF06B6D4), // Cyan
+      route: AppRoutes.addRecurringExpense,
+    ),
+    _SpeedDialItem(
+      label: 'Catch-Up Days',
+      subtitle: 'Fill unlogged past dates',
+      icon: Icons.history_toggle_off_rounded,
+      color: Color(0xFFF59E0B), // Amber
+      route: AppRoutes.catchUp,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Helper chip
+            Opacity(
+              opacity: animation.value,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 10, right: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: context.appColors.surfaceContainerHigh
+                      .withValues(alpha: 0.95),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: context.appColors.cardBorder),
+                ),
+                child: Text(
+                  'Quick Actions',
+                  style: AppTextStyles.bodyXs(
+                          color: context.appColors.onSurfaceVariant)
+                      .copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.5),
+                ),
+              ),
+            ),
+            for (int i = 0; i < _items.length; i++) ...[
+              _buildItemRow(context, _items[i], i),
+              if (i < _items.length - 1) const SizedBox(height: 10),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildItemRow(BuildContext context, _SpeedDialItem item, int index) {
+    final staggerDelay = (index * 0.12).clamp(0.0, 0.5);
+    final itemProgress =
+        ((animation.value - staggerDelay) / (1.0 - staggerDelay)).clamp(0.0, 1.0);
+    final curvedProgress = Curves.easeOutCubic.transform(itemProgress);
+
+    return Transform.translate(
+      offset: Offset((1.0 - curvedProgress) * 28, (1.0 - curvedProgress) * 14),
+      child: Opacity(
+        opacity: itemProgress,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              AppHaptics.selectionClick();
+              onSelect(item.route);
+            },
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: context.appColors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: context.appColors.cardBorder,
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        item.label,
+                        style: AppTextStyles.bodyMd(
+                                color: context.appColors.onSurface)
+                            .copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        item.subtitle,
+                        style: AppTextStyles.bodyXs(
+                            color: context.appColors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: item.color.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: item.color.withValues(alpha: 0.35),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Icon(
+                      item.icon,
+                      size: 20,
+                      color: item.color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
-      // Use endFloat with a bit of padding to avoid overlapping the navbar
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
   }
 }
@@ -206,7 +488,9 @@ class _NavItem extends StatelessWidget {
           vertical: AppSpacing.xs + 2,
         ),
         decoration: BoxDecoration(
-          color: isSelected ? context.appColors.primaryContainer : Colors.transparent,
+          color: isSelected
+              ? context.appColors.primaryContainer
+              : Colors.transparent,
           borderRadius: AppRadius.pill,
         ),
         child: Row(
@@ -214,7 +498,9 @@ class _NavItem extends StatelessWidget {
           children: [
             Icon(
               isSelected ? tab.activeIcon : tab.icon,
-              color: isSelected ? context.appColors.onPrimaryContainer : context.appColors.outline,
+              color: isSelected
+                  ? context.appColors.onPrimaryContainer
+                  : context.appColors.outline,
               size: 22,
             ),
             if (isSelected) ...[
