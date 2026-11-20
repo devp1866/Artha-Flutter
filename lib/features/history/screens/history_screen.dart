@@ -573,7 +573,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 }
                 if (state.allFetched && state.expenses.isNotEmpty) {
                   return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                    padding: const EdgeInsets.fromLTRB(0, AppSpacing.lg, 0, 100),
                     child: Center(
                       child: Text(
                         '${state.expenses.length} transactions loaded',

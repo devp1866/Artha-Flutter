@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/app_haptics.dart';
@@ -10,8 +9,13 @@ import '../../core/services/offline_sync_service.dart';
 import '../categories/providers/category_provider.dart';
 import '../expenses/providers/expense_provider.dart';
 import '../history/providers/history_paginated_provider.dart';
+import '../history/screens/history_screen.dart';
+import '../home/screens/home_screen.dart';
+import '../insights/screens/insights_screen.dart';
 import '../ledger/providers/ledger_provider.dart';
+import '../settings/screens/settings_screen.dart';
 import '../tags/providers/tag_provider.dart';
+import 'widgets/floating_glass_nav_bar.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -26,6 +30,7 @@ class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final AnimationController _speedDialController;
   late final Animation<double> _speedDialAnimation;
+  late final PageController _pageController;
   bool _isSpeedDialOpen = false;
 
   @override
@@ -41,6 +46,8 @@ class _MainShellState extends ConsumerState<MainShell>
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     );
+    _pageController = PageController();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations();
     });
@@ -48,6 +55,7 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   void dispose() {
+    _pageController.dispose();
     _speedDialController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -73,26 +81,26 @@ class _MainShellState extends ConsumerState<MainShell>
     });
   }
 
-  static const _tabs = [
-    _TabItem(
+  static const List<FloatingNavTab> _tabs = [
+    FloatingNavTab(
       route: AppRoutes.home,
       label: 'Home',
       icon: Icons.home_outlined,
       activeIcon: Icons.home_rounded,
     ),
-    _TabItem(
+    FloatingNavTab(
       route: AppRoutes.analytics,
       label: 'Insights',
       icon: Icons.query_stats_outlined,
       activeIcon: Icons.query_stats_rounded,
     ),
-    _TabItem(
+    FloatingNavTab(
       route: AppRoutes.history,
       label: 'History',
       icon: Icons.account_balance_wallet_outlined,
       activeIcon: Icons.account_balance_wallet_rounded,
     ),
-    _TabItem(
+    FloatingNavTab(
       route: AppRoutes.settings,
       label: 'Settings',
       icon: Icons.settings_outlined,
@@ -110,7 +118,13 @@ class _MainShellState extends ConsumerState<MainShell>
 
   void _onTabTapped(int index) {
     if (_isSpeedDialOpen) _closeSpeedDial();
-    AppHaptics.lightImpact();
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
     context.go(_tabs[index].route);
   }
 
@@ -118,8 +132,20 @@ class _MainShellState extends ConsumerState<MainShell>
   Widget build(BuildContext context) {
     final currentIndex = _calculateSelectedIndex(context);
 
+    // Keep page controller synchronized if route changed externally
+    if (_pageController.hasClients &&
+        _pageController.page?.round() != currentIndex) {
+      _pageController.animateToPage(
+        currentIndex,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+
     ref.listen<SyncState>(offlineSyncServiceProvider, (prev, next) {
-      if (prev?.isSyncing == true && !next.isSyncing && next.pendingCount == 0) {
+      if (prev?.isSyncing == true &&
+          !next.isSyncing &&
+          next.pendingCount == 0) {
         ref.invalidate(monthlyExpensesProvider);
         ref.invalidate(allExpensesProvider);
         ref.invalidate(historyPaginatedProvider);
@@ -128,6 +154,11 @@ class _MainShellState extends ConsumerState<MainShell>
         ref.invalidate(tagsProvider);
       }
     });
+
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final navDockBottom = bottomPadding > 0 ? bottomPadding + 4 : 14.0;
+    final fabBottom = navDockBottom + 66.0 + 12.0;
+    final speedDialBottom = fabBottom + 56.0 + 12.0;
 
     return PopScope(
       canPop: !_isSpeedDialOpen,
@@ -138,15 +169,33 @@ class _MainShellState extends ConsumerState<MainShell>
       },
       child: Stack(
         children: [
+          // ── Main Page Content with Fluid Horizontal Swiping ─────────────
           Scaffold(
-            body: widget.child,
-            extendBody: true, // content flows behind the bottom nav
-            bottomNavigationBar: _LuminousBottomNav(
-              currentIndex: currentIndex,
-              tabs: _tabs,
-              onTap: _onTabTapped,
+            extendBody: true,
+            body: PageView(
+              controller: _pageController,
+              physics: const BouncingScrollPhysics(),
+              onPageChanged: (index) {
+                if (_isSpeedDialOpen) _closeSpeedDial();
+                if (index != currentIndex) {
+                  AppHaptics.selectionClick();
+                  context.go(_tabs[index].route);
+                }
+              },
+              children: const [
+                HomeScreen(),
+                InsightsScreen(),
+                HistoryScreen(),
+                SettingsScreen(),
+              ],
             ),
-            floatingActionButton: SizedBox(
+          ),
+
+          // ── Floating Action Button (Right Edge, Above Nav Dock) ───────────
+          Positioned(
+            right: 18,
+            bottom: fabBottom,
+            child: SizedBox(
               width: 56,
               height: 56,
               child: Material(
@@ -190,10 +239,22 @@ class _MainShellState extends ConsumerState<MainShell>
                 ),
               ),
             ),
-            floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           ),
-          if (_isSpeedDialOpen) ...[
-            // Dismiss scrim overlay
+
+          // ── Floating Glass Nav Dock (Exact Telegram Android Style) ───────
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: navDockBottom,
+            child: FloatingGlassNavBar(
+              currentIndex: currentIndex,
+              tabs: _tabs,
+              onTap: _onTabTapped,
+            ),
+          ),
+
+          // ── Speed Dial Backdrop Scrim Overlay ───────────────────────────
+          if (_isSpeedDialOpen)
             Positioned.fill(
               child: FadeTransition(
                 opacity: _speedDialAnimation,
@@ -206,10 +267,12 @@ class _MainShellState extends ConsumerState<MainShell>
                 ),
               ),
             ),
-            // Speed dial actions list positioned directly above the FAB
+
+          // ── Speed Dial Actions Stack (Directly Above FAB) ────────────────
+          if (_isSpeedDialOpen)
             Positioned(
-              right: 16,
-              bottom: 92,
+              right: 18,
+              bottom: speedDialBottom,
               child: _SpeedDialMenu(
                 animation: _speedDialAnimation,
                 onSelect: (route) {
@@ -218,7 +281,6 @@ class _MainShellState extends ConsumerState<MainShell>
                 },
               ),
             ),
-          ],
         ],
       ),
     );
@@ -226,7 +288,7 @@ class _MainShellState extends ConsumerState<MainShell>
 }
 
 // =============================================================================
-// Speed Dial Actions Menu
+// Speed Dial Secondary Actions Menu (Pops upward above the FAB)
 // =============================================================================
 
 class _SpeedDialItem {
@@ -255,13 +317,6 @@ class _SpeedDialMenu extends StatelessWidget {
   });
 
   static const List<_SpeedDialItem> _items = [
-    _SpeedDialItem(
-      label: 'Log Expense',
-      subtitle: 'Open instant numpad',
-      icon: Icons.receipt_long_rounded,
-      color: Color(0xFF6366F1), // Primary Indigo
-      route: AppRoutes.addExpense,
-    ),
     _SpeedDialItem(
       label: 'Personal Ledger',
       subtitle: 'Track money owed / lent',
@@ -299,7 +354,8 @@ class _SpeedDialMenu extends StatelessWidget {
               opacity: animation.value,
               child: Container(
                 margin: const EdgeInsets.only(bottom: 10, right: 4),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: context.appColors.surfaceContainerHigh
                       .withValues(alpha: 0.95),
@@ -343,7 +399,8 @@ class _SpeedDialMenu extends StatelessWidget {
             },
             borderRadius: BorderRadius.circular(16),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: context.appColors.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(16),
@@ -405,131 +462,4 @@ class _SpeedDialMenu extends StatelessWidget {
       ),
     );
   }
-}
-
-// =============================================================================
-// Luminous Bottom Navigation Bar
-// Glassmorphism: surfaceContainerLow/80 + blur(12) + indigo top shadow.
-// Active tab: primary-container stadium indicator.
-// Inactive: outline-colored icon.
-// =============================================================================
-class _LuminousBottomNav extends StatelessWidget {
-  final int currentIndex;
-  final List<_TabItem> tabs;
-  final ValueChanged<int> onTap;
-
-  const _LuminousBottomNav({
-    required this.currentIndex,
-    required this.tabs,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          decoration: BoxDecoration(
-            color: context.appColors.surfaceContainerLow.withValues(alpha: 0.80),
-            borderRadius: BorderRadius.only(
-              topLeft: AppRadius.lg,
-              topRight: AppRadius.lg,
-            ),
-            boxShadow: AppTheme.bottomNavShadow,
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.sm,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: List.generate(tabs.length, (index) {
-                  final tab = tabs[index];
-                  final isSelected = index == currentIndex;
-                  return _NavItem(
-                    tab: tab,
-                    isSelected: isSelected,
-                    onTap: () => onTap(index),
-                  );
-                }),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavItem extends StatelessWidget {
-  final _TabItem tab;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _NavItem({
-    required this.tab,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeInOut,
-        padding: EdgeInsets.symmetric(
-          horizontal: isSelected ? AppSpacing.md : AppSpacing.sm,
-          vertical: AppSpacing.xs + 2,
-        ),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? context.appColors.primaryContainer
-              : Colors.transparent,
-          borderRadius: AppRadius.pill,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isSelected ? tab.activeIcon : tab.icon,
-              color: isSelected
-                  ? context.appColors.onPrimaryContainer
-                  : context.appColors.outline,
-              size: 22,
-            ),
-            if (isSelected) ...[
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                tab.label.toUpperCase(),
-                style: AppTextStyles.labelCaps(
-                  color: context.appColors.onPrimaryContainer,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TabItem {
-  final String route;
-  final String label;
-  final IconData icon;
-  final IconData activeIcon;
-
-  const _TabItem({
-    required this.route,
-    required this.label,
-    required this.icon,
-    required this.activeIcon,
-  });
 }

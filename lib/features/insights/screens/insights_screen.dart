@@ -255,6 +255,7 @@ class InsightsScreen extends ConsumerWidget {
                                     patterns: insightData.spendingPatterns),
                                 const SizedBox(height: AppSpacing.md),
                                 TagBreakdownSection(expenses: periodExpenses),
+                                const SizedBox(height: 100),
                               ],
                             ),
                           ),
