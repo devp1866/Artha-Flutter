@@ -61,46 +61,57 @@ class _AppSwitcherPrivacyVeilState extends State<AppSwitcherPrivacyVeil>
           widget.child,
           if (_isVeiled)
             Positioned.fill(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: Container(
-                  color: veilColor,
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 68,
-                          height: 68,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: context.appColors.primaryContainer.withValues(alpha: 0.15),
-                            border: Border.all(
-                              color: context.appColors.primaryContainer.withValues(alpha: 0.4),
-                              width: 1.5,
+              child: Material(
+                type: MaterialType.transparency,
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: Container(
+                    color: veilColor,
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 68,
+                            height: 68,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: context.appColors.primaryContainer
+                                  .withValues(alpha: 0.15),
+                              border: Border.all(
+                                color: context.appColors.primaryContainer
+                                    .withValues(alpha: 0.4),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.shield_rounded,
+                              size: 34,
+                              color: context.appColors.primaryContainer,
                             ),
                           ),
-                          child: Icon(
-                            Icons.shield_rounded,
-                            size: 34,
-                            color: context.appColors.primaryContainer,
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            'Artha',
+                            style: AppTextStyles.titleLg(
+                              color: context.appColors.onSurface,
+                            ).copyWith(
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.bold,
+                              decoration: TextDecoration.none,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          'Artha',
-                          style: AppTextStyles.titleLg(
-                            color: context.appColors.onSurface,
-                          ).copyWith(letterSpacing: 1.2, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          'Financial Privacy Shield Active',
-                          style: AppTextStyles.labelCaps(
-                            color: context.appColors.onSurfaceVariant,
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'Financial Privacy Shield Active',
+                            style: AppTextStyles.labelCaps(
+                              color: context.appColors.onSurfaceVariant,
+                            ).copyWith(
+                              decoration: TextDecoration.none,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

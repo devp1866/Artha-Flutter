@@ -82,89 +82,92 @@ class _FloatingGlassNavBarState extends State<FloatingGlassNavBar> {
             ? colors.cardBorder.withValues(alpha: 0.70)
             : Colors.white.withValues(alpha: 0.65);
 
-    return Container(
-      height: 66,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(33),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.40)
-                : const Color(0x18000000),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(33),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            decoration: BoxDecoration(
-              color: glassColor,
-              borderRadius: BorderRadius.circular(33),
-              border: Border.all(color: borderColor, width: 1.2),
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
+        height: 66,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(33),
+          boxShadow: [
+            BoxShadow(
+              color: isDark
+                  ? Colors.black.withValues(alpha: 0.40)
+                  : const Color(0x18000000),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
             ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final totalWidth = constraints.maxWidth;
-                final tabWidth = totalWidth / widget.tabs.length;
-                final indicatorLeft = (widget.currentIndex * tabWidth) +
-                    (tabWidth - _indicatorWidth) / 2;
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(33),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              decoration: BoxDecoration(
+                color: glassColor,
+                borderRadius: BorderRadius.circular(33),
+                border: Border.all(color: borderColor, width: 1.2),
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final totalWidth = constraints.maxWidth;
+                  final tabWidth = totalWidth / widget.tabs.length;
+                  final indicatorLeft = (widget.currentIndex * tabWidth) +
+                      (tabWidth - _indicatorWidth) / 2;
 
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragUpdate: (d) => _handleDrag(d, totalWidth),
-                  onHorizontalDragEnd: _handleDragEnd,
-                  child: Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      // Telegram-style sliding liquid active capsule around icon
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOutCubic,
-                        left: indicatorLeft,
-                        top: 8.0,
-                        width: _indicatorWidth,
-                        height: _indicatorHeight,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: colors.primary
-                                .withValues(alpha: isDark ? 0.22 : 0.16),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragUpdate: (d) => _handleDrag(d, totalWidth),
+                    onHorizontalDragEnd: _handleDragEnd,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        // Telegram-style sliding liquid active capsule around icon
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          left: indicatorLeft,
+                          top: 8.0,
+                          width: _indicatorWidth,
+                          height: _indicatorHeight,
+                          child: Container(
+                            decoration: BoxDecoration(
                               color: colors.primary
-                                  .withValues(alpha: isDark ? 0.35 : 0.25),
-                              width: 1.0,
+                                  .withValues(alpha: isDark ? 0.22 : 0.16),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: colors.primary
+                                    .withValues(alpha: isDark ? 0.35 : 0.25),
+                                width: 1.0,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      // Tab items
-                      Row(
-                        children: List.generate(widget.tabs.length, (index) {
-                          final tab = widget.tabs[index];
-                          final isSelected = index == widget.currentIndex;
+                        // Tab items
+                        Row(
+                          children: List.generate(widget.tabs.length, (index) {
+                            final tab = widget.tabs[index];
+                            final isSelected = index == widget.currentIndex;
 
-                          return Expanded(
-                            child: _NavBarItem(
-                              tab: tab,
-                              isSelected: isSelected,
-                              onTap: () {
-                                if (!isSelected) {
-                                  AppHaptics.selectionClick();
-                                  widget.onTap(index);
-                                }
-                              },
-                            ),
-                          );
-                        }),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                            return Expanded(
+                              child: _NavBarItem(
+                                tab: tab,
+                                isSelected: isSelected,
+                                onTap: () {
+                                  if (!isSelected) {
+                                    AppHaptics.selectionClick();
+                                    widget.onTap(index);
+                                  }
+                                },
+                              ),
+                            );
+                          }),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -253,6 +256,7 @@ class _NavBarItem extends StatelessWidget {
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               height: 1.1,
+                              decoration: TextDecoration.none,
                             ),
                           ),
                         ),
@@ -269,6 +273,7 @@ class _NavBarItem extends StatelessWidget {
                 fontSize: 11.5,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                 letterSpacing: 0.1,
+                decoration: TextDecoration.none,
               ),
               child: Text(
                 tab.label,

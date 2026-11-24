@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -142,33 +141,37 @@ class _MainShellState extends ConsumerState<MainShell>
 
   Widget _buildProfileAvatar(
       AppColorsExtension colors, String initial, bool isSelected) {
-    return Container(
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: isSelected
-              ? [colors.primary, colors.primary.withValues(alpha: 0.80)]
-              : [
-                  colors.surfaceContainerHighest,
-                  colors.surfaceContainerHigh,
-                ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            colors: isSelected
+                ? [colors.primary, colors.primary.withValues(alpha: 0.80)]
+                : [
+                    colors.surfaceContainerHighest,
+                    colors.surfaceContainerHigh,
+                  ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          border: Border.all(
+            color: isSelected ? colors.primary : colors.cardBorder,
+            width: 1.5,
+          ),
         ),
-        border: Border.all(
-          color: isSelected ? colors.primary : colors.cardBorder,
-          width: 1.5,
-        ),
-      ),
-      child: Center(
-        child: Text(
-          initial,
-          style: TextStyle(
-            color: isSelected ? Colors.white : colors.onSurfaceVariant,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
+        child: Center(
+          child: Text(
+            initial,
+            style: TextStyle(
+              color: isSelected ? Colors.white : colors.onSurfaceVariant,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              decoration: TextDecoration.none,
+            ),
           ),
         ),
       ),
@@ -228,7 +231,6 @@ class _MainShellState extends ConsumerState<MainShell>
     final bottomPadding = MediaQuery.of(context).padding.bottom;
     final navDockBottom = bottomPadding > 0 ? bottomPadding + 4 : 14.0;
     final fabBottom = navDockBottom + 66.0 + 12.0;
-    final miniFabBottom = fabBottom + 56.0 + 10.0;
     final speedDialBottom = fabBottom + 56.0 + 12.0;
 
     return PopScope(
@@ -290,73 +292,6 @@ class _MainShellState extends ConsumerState<MainShell>
                 ],
               ),
             ),
-          ),
-
-          // ── Auxiliary Mini Action Button (Above Main FAB, Exact Telegram Style) ─
-          AnimatedBuilder(
-            animation:
-                Listenable.merge([_navBarHideAnimation, _speedDialAnimation]),
-            builder: (context, _) {
-              final hideProgress = _navBarHideAnimation.value;
-              final translateY = hideProgress * (miniFabBottom + 65);
-              final scrollOpacity = (1.0 - hideProgress).clamp(0.0, 1.0);
-              final speedDialFade =
-                  (1.0 - _speedDialAnimation.value).clamp(0.0, 1.0);
-              final totalOpacity = scrollOpacity * speedDialFade;
-
-              final isDark = Theme.of(context).brightness == Brightness.dark;
-              final colors = context.appColors;
-
-              return Positioned(
-                right: 25,
-                bottom: miniFabBottom,
-                child: Transform.translate(
-                  offset: Offset(0, translateY),
-                  child: Opacity(
-                    opacity: totalOpacity,
-                    child: IgnorePointer(
-                      ignoring: totalOpacity < 0.5,
-                      child: Tooltip(
-                        message: 'Personal Ledger',
-                        child: SizedBox(
-                          width: 42,
-                          height: 42,
-                          child: ClipOval(
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                              child: Material(
-                                color: isDark
-                                    ? colors.surfaceContainerHigh
-                                        .withValues(alpha: 0.85)
-                                    : Colors.white.withValues(alpha: 0.85),
-                                shape: const CircleBorder(),
-                                elevation: 3,
-                                shadowColor:
-                                    Colors.black.withValues(alpha: 0.18),
-                                child: InkWell(
-                                  customBorder: const CircleBorder(),
-                                  onTap: () {
-                                    AppHaptics.lightImpact();
-                                    context.push(AppRoutes.ledgerAddEntry);
-                                  },
-                                  child: Center(
-                                    child: Icon(
-                                      Icons.people_alt_rounded,
-                                      size: 20,
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
           ),
 
           // ── Floating Action Button (Right Edge, Above Nav Dock) ───────────
@@ -545,41 +480,48 @@ class _SpeedDialMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Helper chip
-            Opacity(
-              opacity: animation.value,
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 10, right: 4),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: context.appColors.surfaceContainerHigh
-                      .withValues(alpha: 0.95),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: context.appColors.cardBorder),
-                ),
-                child: Text(
-                  'Quick Actions',
-                  style: AppTextStyles.bodyXs(
-                          color: context.appColors.onSurfaceVariant)
-                      .copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.5),
+    return Material(
+      type: MaterialType.transparency,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Helper chip
+              Opacity(
+                opacity: animation.value,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 10, right: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: context.appColors.surfaceContainerHigh
+                        .withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: context.appColors.cardBorder),
+                  ),
+                  child: Text(
+                    'Quick Actions',
+                    style: AppTextStyles.bodyXs(
+                            color: context.appColors.onSurfaceVariant)
+                        .copyWith(
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.5,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
                 ),
               ),
-            ),
-            for (int i = 0; i < _items.length; i++) ...[
-              _buildItemRow(context, _items[i], i),
-              if (i < _items.length - 1) const SizedBox(height: 10),
+              for (int i = 0; i < _items.length; i++) ...[
+                _buildItemRow(context, _items[i], i),
+                if (i < _items.length - 1) const SizedBox(height: 10),
+              ],
             ],
-          ],
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -630,12 +572,17 @@ class _SpeedDialMenu extends StatelessWidget {
                         item.label,
                         style: AppTextStyles.bodyMd(
                                 color: context.appColors.onSurface)
-                            .copyWith(fontWeight: FontWeight.w700),
+                            .copyWith(
+                          fontWeight: FontWeight.w700,
+                          decoration: TextDecoration.none,
+                        ),
                       ),
                       Text(
                         item.subtitle,
                         style: AppTextStyles.bodyXs(
-                            color: context.appColors.onSurfaceVariant),
+                            color: context.appColors.onSurfaceVariant).copyWith(
+                          decoration: TextDecoration.none,
+                        ),
                       ),
                     ],
                   ),
