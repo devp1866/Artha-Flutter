@@ -10,6 +10,7 @@ import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../models/ledger_person.dart';
+import '../widgets/monogram_avatar.dart';
 import '../providers/ledger_provider.dart';
 import '../../../core/services/widget_service.dart';
 
@@ -1000,30 +1001,11 @@ class _PersonTile extends StatelessWidget {
             horizontal: AppSpacing.md, vertical: AppSpacing.sm + 4),
         child: Row(
           children: [
-            // Avatar with Status Ring
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: balanceColor.withValues(alpha: 0.12),
-                borderRadius: AppRadius.mdAll,
-                border: Border.all(
-                  color: net != 0
-                      ? balanceColor.withValues(alpha: 0.5)
-                      : colors.outlineVariant.withValues(alpha: 0.3),
-                  width: 1.8,
-                ),
-              ),
-              child: Center(
-                child: Text(
-                  person.avatarInitials,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: balanceColor,
-                  ),
-                ),
-              ),
+            // Samsung / Apple Style Monogram Avatar
+            MonogramAvatar(
+              name: person.name,
+              radius: 23,
+              fontSize: 15,
             ),
             const SizedBox(width: AppSpacing.md),
 

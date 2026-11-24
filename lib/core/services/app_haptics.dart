@@ -61,4 +61,14 @@ class AppHaptics {
     }
     await HapticFeedback.heavyImpact();
   }
+
+  /// Success haptic feedback pulse
+  static Future<void> success() async {
+    await mediumImpact();
+  }
+
+  /// Warning / attention haptic feedback pulse
+  static Future<void> warning() async {
+    await heavyImpact();
+  }
 }

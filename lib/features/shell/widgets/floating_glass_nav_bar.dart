@@ -9,6 +9,8 @@ class FloatingNavTab {
   final IconData icon;
   final IconData activeIcon;
   final int? badgeCount;
+  final Widget? customIcon;
+  final Widget? activeCustomIcon;
 
   const FloatingNavTab({
     required this.route,
@@ -16,6 +18,8 @@ class FloatingNavTab {
     required this.icon,
     required this.activeIcon,
     this.badgeCount,
+    this.customIcon,
+    this.activeCustomIcon,
   });
 }
 
@@ -37,6 +41,9 @@ class FloatingGlassNavBar extends StatefulWidget {
 
 class _FloatingGlassNavBarState extends State<FloatingGlassNavBar> {
   int? _draggedIndex;
+
+  static const double _indicatorWidth = 56.0;
+  static const double _indicatorHeight = 32.0;
 
   void _handleDrag(DragUpdateDetails details, double totalWidth) {
     if (totalWidth <= 0 || widget.tabs.isEmpty) return;
@@ -103,6 +110,8 @@ class _FloatingGlassNavBarState extends State<FloatingGlassNavBar> {
               builder: (context, constraints) {
                 final totalWidth = constraints.maxWidth;
                 final tabWidth = totalWidth / widget.tabs.length;
+                final indicatorLeft = (widget.currentIndex * tabWidth) +
+                    (tabWidth - _indicatorWidth) / 2;
 
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -111,20 +120,22 @@ class _FloatingGlassNavBarState extends State<FloatingGlassNavBar> {
                   child: Stack(
                     alignment: Alignment.centerLeft,
                     children: [
-                      // Telegram-style sliding liquid active capsule
+                      // Telegram-style sliding liquid active capsule around icon
                       AnimatedPositioned(
                         duration: const Duration(milliseconds: 260),
                         curve: Curves.easeOutCubic,
-                        left: (widget.currentIndex * tabWidth) + 6,
-                        top: 7,
-                        width: tabWidth - 12,
-                        height: 52,
+                        left: indicatorLeft,
+                        top: 8.0,
+                        width: _indicatorWidth,
+                        height: _indicatorHeight,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: colors.primary.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(26),
+                            color: colors.primary
+                                .withValues(alpha: isDark ? 0.22 : 0.16),
+                            borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: colors.primary.withValues(alpha: 0.30),
+                              color: colors.primary
+                                  .withValues(alpha: isDark ? 0.35 : 0.25),
                               width: 1.0,
                             ),
                           ),
@@ -176,6 +187,7 @@ class _NavBarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final iconColor = isSelected
         ? colors.primary
@@ -195,41 +207,59 @@ class _NavBarItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                AnimatedScale(
-                  scale: isSelected ? 1.10 : 1.0,
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  child: Icon(
-                    isSelected ? tab.activeIcon : tab.icon,
-                    color: iconColor,
-                    size: 24,
-                  ),
-                ),
-                if (tab.badgeCount != null && tab.badgeCount! > 0)
-                  Positioned(
-                    top: -4,
-                    right: -10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        tab.badgeCount! > 99 ? '99+' : '${tab.badgeCount}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+            // Icon container with height 32, exactly centered within the active indicator
+            SizedBox(
+              height: 32,
+              child: Center(
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    AnimatedScale(
+                      scale: isSelected ? 1.08 : 1.0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      child: tab.customIcon != null
+                          ? (isSelected && tab.activeCustomIcon != null
+                              ? tab.activeCustomIcon!
+                              : tab.customIcon!)
+                          : Icon(
+                              isSelected ? tab.activeIcon : tab.icon,
+                              color: iconColor,
+                              size: 24,
+                            ),
+                    ),
+                    if (tab.badgeCount != null && tab.badgeCount! > 0)
+                      Positioned(
+                        top: -3,
+                        right: -12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.black.withValues(alpha: 0.60)
+                                  : Colors.white,
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Text(
+                            tab.badgeCount! > 99 ? '99+' : '${tab.badgeCount}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              height: 1.1,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 3),
             AnimatedDefaultTextStyle(

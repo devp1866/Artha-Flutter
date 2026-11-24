@@ -43,6 +43,8 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
   final List<Color> chartPalettes;
   final List<Color> categoryPalettes;
 
+  Color get warning => const Color(0xFFF59E0B);
+
   const AppColorsExtension({
     required this.background,
     required this.surface,
@@ -428,6 +430,9 @@ abstract final class AppSpacing {
 abstract final class AppRadius {
   /// Tooltips, tags — 4px.
   static const double xsValue = 4.0;
+  static const double smValue = 8.0;
+  static const double mdValue = 12.0;
+  static const double lgValue = 16.0;
 
   /// Input fields, standard buttons, nav items — 8px.
   static Radius sm = const Radius.circular(8.0);
@@ -497,10 +502,31 @@ abstract final class AppTextStyles {
 
   /// 20/28, weight 600.
   /// Used for: section headers, category card amounts, month card titles.
+  static TextStyle titleLg({Color? color}) => GoogleFonts.inter(
+        fontSize: 22,
+        fontWeight: FontWeight.w600,
+        height: 28 / 22,
+        color: color,
+      );
+
   static TextStyle titleMd({Color? color}) => GoogleFonts.inter(
         fontSize: 20,
         fontWeight: FontWeight.w600,
         height: 28 / 20,
+        color: color,
+      );
+
+  static TextStyle titleSm({Color? color}) => GoogleFonts.inter(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        height: 24 / 16,
+        color: color,
+      );
+
+  static TextStyle labelLg({Color? color}) => GoogleFonts.inter(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        height: 20 / 15,
         color: color,
       );
 
@@ -562,6 +588,14 @@ abstract final class AppTextStyles {
         fontSize: 14,
         fontWeight: FontWeight.w500,
         height: 20 / 14,
+        color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+
+  static TextStyle dataMonoHeadline({Color? color}) => GoogleFonts.jetBrainsMono(
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        height: 24 / 18,
         color: color,
         fontFeatures: const [FontFeature.tabularFigures()],
       );

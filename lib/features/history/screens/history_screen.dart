@@ -16,6 +16,7 @@ import '../../../core/providers/currency_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
+import 'widgets/transaction_action_sheet.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -496,7 +497,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         SliverFillRemaining(
           hasScrollBody: false,
           child: filters.hasAnyFilter
-              ? const _EmptyFilterResults()
+              ? _EmptyFilterResults(
+                  filters: filters,
+                  onReset: () {
+                    _searchCtrl.clear();
+                    ref.read(historyFiltersProvider.notifier).state =
+                        const HistoryFilters();
+                  },
+                )
               : const _EmptyHistory(),
         ),
       ];
@@ -873,6 +881,9 @@ class _SwipeableTransactionRow extends ConsumerWidget {
             AppHaptics.lightImpact();
             _edit(context);
           },
+          onLongPress: () {
+            TransactionActionSheet.show(context, expense);
+          },
           borderRadius: isLast 
               ? BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
               : BorderRadius.zero,
@@ -1030,19 +1041,77 @@ class _EmptyHistory extends StatelessWidget {
 }
 
 class _EmptyFilterResults extends StatelessWidget {
-  const _EmptyFilterResults();
+  final HistoryFilters filters;
+  final VoidCallback onReset;
+
+  const _EmptyFilterResults({
+    required this.filters,
+    required this.onReset,
+  });
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    String title = 'No matches found';
+    String subtitle = 'Try adjusting your search or filters.';
+    String ctaLabel = 'Reset All Filters';
+    IconData ctaIcon = Icons.refresh_rounded;
+
+    if (filters.searchText.isNotEmpty) {
+      title = 'No matches for "${filters.searchText}"';
+      subtitle = 'Check the spelling or clear the search query.';
+      ctaLabel = 'Clear Search';
+      ctaIcon = Icons.clear_rounded;
+    } else if (filters.categoryIds.isNotEmpty) {
+      title = 'No category matches';
+      subtitle = 'No transactions recorded under the selected category.';
+      ctaLabel = 'Clear Category Filter';
+      ctaIcon = Icons.filter_alt_off_rounded;
+    } else if (filters.dateFilter != DateRangeFilterType.all) {
+      title = 'No transactions in date range';
+      subtitle = 'Try widening the selected date window.';
+      ctaLabel = 'Reset Date Range';
+      ctaIcon = Icons.date_range_outlined;
+    }
+
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.search_off_rounded, size: 56, color: context.appColors.outline),
-          const SizedBox(height: AppSpacing.md),
-          Text('No matches found', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
-          const SizedBox(height: AppSpacing.xs),
-          Text('Try adjusting your search or filters.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.surfaceContainerHighest,
+              ),
+              child: Icon(Icons.search_off_rounded, size: 36, color: colors.outline),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              title,
+              style: AppTextStyles.titleMd(color: colors.onSurface),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              subtitle,
+              style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            FilledButton.tonalIcon(
+              onPressed: () {
+                AppHaptics.selectionClick();
+                onReset();
+              },
+              icon: Icon(ctaIcon, size: 18),
+              label: Text(ctaLabel),
+            ),
+          ],
+        ),
       ),
     );
   }

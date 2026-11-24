@@ -23,6 +23,7 @@ import '../../../core/utils/math_evaluator.dart';
 import '../widgets/fintech_keypad.dart';
 import '../models/expense_split.dart';
 import '../widgets/split_expense_section.dart';
+import '../widgets/merchant_autocomplete_bar.dart';
 import '../../ledger/models/ledger_entry.dart';
 import '../../ledger/providers/ledger_provider.dart';
 
@@ -182,7 +183,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   // Save
   // ---------------------------------------------------------------------------
 
-  Future<void> _save() async {
+  Future<void> _save({bool addAnother = false}) async {
     AppHaptics.mediumImpact();
     final amountError = _validateAmount();
     if (amountError != null) {
@@ -369,6 +370,18 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             : (isSplitting ? 'Expense & Ledger split saved!' : 'Expense saved!'),
         isError: false,
       );
+      if (addAnother) {
+        setState(() {
+          _amountCtrl.clear();
+          _noteCtrl.clear();
+          _splitData = ExpenseSplitData.initial(0.0);
+          _isSaving = false;
+        });
+        AppHaptics.success();
+        _showSnack('Expense saved! Ready for next entry.', isError: false);
+        return;
+      }
+
       await Future.delayed(const Duration(milliseconds: 600));
       // Trigger Weekly Digest recalculation since expenses changed
       NotificationService().calculateAndScheduleWeeklyDigest(ref);
@@ -531,6 +544,23 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   ),
                   const SizedBox(height: AppSpacing.stackGap),
 
+                  // ── Smart Merchant Auto-Complete Strip ─────────────
+                  if (!isEditing)
+                    MerchantAutocompleteBar(
+                      query: _noteCtrl.text,
+                      onSelected: (merchant) {
+                        setState(() {
+                          _noteCtrl.text = merchant.name;
+                          _selectedCategoryId = merchant.categoryId;
+                          for (final t in merchant.tags) {
+                            if (!_selectedTags.any((existing) => existing.id == t.id)) {
+                              _selectedTags.add(t);
+                            }
+                          }
+                        });
+                      },
+                    ),
+
                   // ── Note ─────────────────────────────────────────────
                   Container(
                     decoration: BoxDecoration(
@@ -605,27 +635,58 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: AppRadius.buttonLarge,
-              boxShadow: AppTheme.indigoGlowShadow,
-            ),
-            child: FilledButton(
-              onPressed: _isSaving ? null : _save,
-              child: _isSaving
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: context.appColors.onPrimaryContainer,
+          child: Row(
+            children: [
+              if (!isEditing) ...[
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton(
+                    onPressed: _isSaving ? null : () => _save(addAnother: true),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
+                      side: BorderSide(
+                        color: context.appColors.primaryContainer.withValues(alpha: 0.6),
                       ),
-                    )
-                  : Text(
-                      isEditing ? 'Update Expense' : 'Save Expense',
-                      style: AppTextStyles.titleMd(color: context.appColors.onPrimaryContainer),
                     ),
-            ),
+                    child: Text(
+                      'Save & Next',
+                      style: AppTextStyles.labelLg(
+                        color: context.appColors.primaryContainer,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Expanded(
+                flex: 3,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.buttonLarge,
+                    boxShadow: AppTheme.indigoGlowShadow,
+                  ),
+                  child: FilledButton(
+                    onPressed: _isSaving ? null : () => _save(addAnother: false),
+                    child: _isSaving
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: context.appColors.onPrimaryContainer,
+                            ),
+                          )
+                        : Text(
+                            isEditing ? 'Update Expense' : 'Save Expense',
+                            style: AppTextStyles.titleMd(
+                              color: context.appColors.onPrimaryContainer,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

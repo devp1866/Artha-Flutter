@@ -1,6 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/services/app_haptics.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
@@ -27,9 +30,11 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 class _MainShellState extends ConsumerState<MainShell>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   late final AnimationController _speedDialController;
   late final Animation<double> _speedDialAnimation;
+  late final AnimationController _navBarHideController;
+  late final Animation<double> _navBarHideAnimation;
   late final PageController _pageController;
   bool _isSpeedDialOpen = false;
 
@@ -46,6 +51,15 @@ class _MainShellState extends ConsumerState<MainShell>
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     );
+    _navBarHideController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      value: 0.0,
+    );
+    _navBarHideAnimation = CurvedAnimation(
+      parent: _navBarHideController,
+      curve: Curves.easeInOutCubic,
+    );
     _pageController = PageController();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -57,6 +71,7 @@ class _MainShellState extends ConsumerState<MainShell>
   void dispose() {
     _pageController.dispose();
     _speedDialController.dispose();
+    _navBarHideController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -81,32 +96,84 @@ class _MainShellState extends ConsumerState<MainShell>
     });
   }
 
-  static const List<FloatingNavTab> _tabs = [
-    FloatingNavTab(
-      route: AppRoutes.home,
-      label: 'Home',
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home_rounded,
-    ),
-    FloatingNavTab(
-      route: AppRoutes.analytics,
-      label: 'Insights',
-      icon: Icons.query_stats_outlined,
-      activeIcon: Icons.query_stats_rounded,
-    ),
-    FloatingNavTab(
-      route: AppRoutes.history,
-      label: 'History',
-      icon: Icons.account_balance_wallet_outlined,
-      activeIcon: Icons.account_balance_wallet_rounded,
-    ),
-    FloatingNavTab(
-      route: AppRoutes.settings,
-      label: 'Settings',
-      icon: Icons.settings_outlined,
-      activeIcon: Icons.settings_rounded,
-    ),
+  static const List<String> _tabRoutes = [
+    AppRoutes.home,
+    AppRoutes.analytics,
+    AppRoutes.history,
+    AppRoutes.settings,
   ];
+
+  List<FloatingNavTab> _buildTabs(BuildContext context, int currentIndex) {
+    final colors = context.appColors;
+    final user = Supabase.instance.client.auth.currentUser;
+    final email = user?.email;
+    final initial =
+        (email != null && email.isNotEmpty) ? email[0].toUpperCase() : 'A';
+
+    return [
+      const FloatingNavTab(
+        route: AppRoutes.home,
+        label: 'Home',
+        icon: Icons.home_outlined,
+        activeIcon: Icons.home_rounded,
+      ),
+      const FloatingNavTab(
+        route: AppRoutes.analytics,
+        label: 'Insights',
+        icon: Icons.query_stats_outlined,
+        activeIcon: Icons.query_stats_rounded,
+      ),
+      const FloatingNavTab(
+        route: AppRoutes.history,
+        label: 'History',
+        icon: Icons.account_balance_wallet_outlined,
+        activeIcon: Icons.account_balance_wallet_rounded,
+      ),
+      FloatingNavTab(
+        route: AppRoutes.settings,
+        label: 'Profile',
+        icon: Icons.settings_outlined,
+        activeIcon: Icons.settings_rounded,
+        customIcon: _buildProfileAvatar(colors, initial, false),
+        activeCustomIcon: _buildProfileAvatar(colors, initial, true),
+      ),
+    ];
+  }
+
+  Widget _buildProfileAvatar(
+      AppColorsExtension colors, String initial, bool isSelected) {
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: isSelected
+              ? [colors.primary, colors.primary.withValues(alpha: 0.80)]
+              : [
+                  colors.surfaceContainerHighest,
+                  colors.surfaceContainerHigh,
+                ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: isSelected ? colors.primary : colors.cardBorder,
+          width: 1.5,
+        ),
+      ),
+      child: Center(
+        child: Text(
+          initial,
+          style: TextStyle(
+            color: isSelected ? Colors.white : colors.onSurfaceVariant,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
 
   int _calculateSelectedIndex(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
@@ -118,6 +185,9 @@ class _MainShellState extends ConsumerState<MainShell>
 
   void _onTabTapped(int index) {
     if (_isSpeedDialOpen) _closeSpeedDial();
+    if (_navBarHideController.value > 0.0) {
+      _navBarHideController.reverse();
+    }
     if (_pageController.hasClients) {
       _pageController.animateToPage(
         index,
@@ -125,7 +195,7 @@ class _MainShellState extends ConsumerState<MainShell>
         curve: Curves.easeOutCubic,
       );
     }
-    context.go(_tabs[index].route);
+    context.go(_tabRoutes[index]);
   }
 
   @override
@@ -158,6 +228,7 @@ class _MainShellState extends ConsumerState<MainShell>
     final bottomPadding = MediaQuery.of(context).padding.bottom;
     final navDockBottom = bottomPadding > 0 ? bottomPadding + 4 : 14.0;
     final fabBottom = navDockBottom + 66.0 + 12.0;
+    final miniFabBottom = fabBottom + 56.0 + 10.0;
     final speedDialBottom = fabBottom + 56.0 + 12.0;
 
     return PopScope(
@@ -172,85 +243,217 @@ class _MainShellState extends ConsumerState<MainShell>
           // ── Main Page Content with Fluid Horizontal Swiping ─────────────
           Scaffold(
             extendBody: true,
-            body: PageView(
-              controller: _pageController,
-              physics: const BouncingScrollPhysics(),
-              onPageChanged: (index) {
-                if (_isSpeedDialOpen) _closeSpeedDial();
-                if (index != currentIndex) {
-                  AppHaptics.selectionClick();
-                  context.go(_tabs[index].route);
+            body: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (_isSpeedDialOpen) return false;
+                if (notification is UserScrollNotification &&
+                    notification.metrics.axis == Axis.vertical) {
+                  if (notification.direction == ScrollDirection.reverse) {
+                    if (_navBarHideController.value == 0.0 &&
+                        !_navBarHideController.isAnimating) {
+                      _navBarHideController.forward();
+                    }
+                  } else if (notification.direction == ScrollDirection.forward) {
+                    if (_navBarHideController.value == 1.0 &&
+                        !_navBarHideController.isAnimating) {
+                      _navBarHideController.reverse();
+                    }
+                  }
+                } else if (notification is ScrollUpdateNotification &&
+                    notification.metrics.axis == Axis.vertical) {
+                  if (notification.metrics.pixels <= 10 &&
+                       _navBarHideController.value > 0.0 &&
+                      !_navBarHideController.isAnimating) {
+                    _navBarHideController.reverse();
+                  }
                 }
+                return false;
               },
-              children: const [
-                HomeScreen(),
-                InsightsScreen(),
-                HistoryScreen(),
-                SettingsScreen(),
-              ],
-            ),
-          ),
-
-          // ── Floating Action Button (Right Edge, Above Nav Dock) ───────────
-          Positioned(
-            right: 18,
-            bottom: fabBottom,
-            child: SizedBox(
-              width: 56,
-              height: 56,
-              child: Material(
-                color: context.appColors.primaryContainer,
-                shape: const CircleBorder(),
-                elevation: 6,
-                shadowColor:
-                    context.appColors.primaryContainer.withValues(alpha: 0.45),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () {
-                    if (_isSpeedDialOpen) {
-                      _closeSpeedDial();
-                    } else {
-                      AppHaptics.lightImpact();
-                      context.push(AppRoutes.addExpense);
-                    }
-                  },
-                  onLongPress: () {
-                    if (!_isSpeedDialOpen) {
-                      _openSpeedDial();
-                    } else {
-                      _closeSpeedDial();
-                    }
-                  },
-                  child: Center(
-                    child: AnimatedBuilder(
-                      animation: _speedDialAnimation,
-                      builder: (context, child) {
-                        return Transform.rotate(
-                          angle: _speedDialAnimation.value * (math.pi / 4),
-                          child: Icon(
-                            Icons.add_rounded,
-                            size: 32,
-                            color: context.appColors.onPrimaryContainer,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
+              child: PageView(
+                controller: _pageController,
+                physics: const BouncingScrollPhysics(),
+                onPageChanged: (index) {
+                  if (_isSpeedDialOpen) _closeSpeedDial();
+                  if (_navBarHideController.value > 0.0) {
+                    _navBarHideController.reverse();
+                  }
+                  if (index != currentIndex) {
+                    AppHaptics.selectionClick();
+                    context.go(_tabRoutes[index]);
+                  }
+                },
+                children: const [
+                  HomeScreen(),
+                  InsightsScreen(),
+                  HistoryScreen(),
+                  SettingsScreen(),
+                ],
               ),
             ),
           ),
 
+          // ── Auxiliary Mini Action Button (Above Main FAB, Exact Telegram Style) ─
+          AnimatedBuilder(
+            animation:
+                Listenable.merge([_navBarHideAnimation, _speedDialAnimation]),
+            builder: (context, _) {
+              final hideProgress = _navBarHideAnimation.value;
+              final translateY = hideProgress * (miniFabBottom + 65);
+              final scrollOpacity = (1.0 - hideProgress).clamp(0.0, 1.0);
+              final speedDialFade =
+                  (1.0 - _speedDialAnimation.value).clamp(0.0, 1.0);
+              final totalOpacity = scrollOpacity * speedDialFade;
+
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final colors = context.appColors;
+
+              return Positioned(
+                right: 25,
+                bottom: miniFabBottom,
+                child: Transform.translate(
+                  offset: Offset(0, translateY),
+                  child: Opacity(
+                    opacity: totalOpacity,
+                    child: IgnorePointer(
+                      ignoring: totalOpacity < 0.5,
+                      child: Tooltip(
+                        message: 'Personal Ledger',
+                        child: SizedBox(
+                          width: 42,
+                          height: 42,
+                          child: ClipOval(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                              child: Material(
+                                color: isDark
+                                    ? colors.surfaceContainerHigh
+                                        .withValues(alpha: 0.85)
+                                    : Colors.white.withValues(alpha: 0.85),
+                                shape: const CircleBorder(),
+                                elevation: 3,
+                                shadowColor:
+                                    Colors.black.withValues(alpha: 0.18),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () {
+                                    AppHaptics.lightImpact();
+                                    context.push(AppRoutes.ledgerAddEntry);
+                                  },
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.people_alt_rounded,
+                                      size: 20,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
+          // ── Floating Action Button (Right Edge, Above Nav Dock) ───────────
+          AnimatedBuilder(
+            animation: _navBarHideAnimation,
+            builder: (context, _) {
+              final hideProgress = _navBarHideAnimation.value;
+              final translateY = hideProgress * (fabBottom + 85);
+              final opacity = (1.0 - hideProgress).clamp(0.0, 1.0);
+              return Positioned(
+                right: 18,
+                bottom: fabBottom,
+                child: Transform.translate(
+                  offset: Offset(0, translateY),
+                  child: Opacity(
+                    opacity: opacity,
+                    child: IgnorePointer(
+                      ignoring: hideProgress > 0.5,
+                      child: SizedBox(
+                        width: 56,
+                        height: 56,
+                        child: Material(
+                          color: context.appColors.primary,
+                          shape: const CircleBorder(),
+                          elevation: 6,
+                          shadowColor: context.appColors.primary
+                              .withValues(alpha: 0.45),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () {
+                              if (_isSpeedDialOpen) {
+                                _closeSpeedDial();
+                              } else {
+                                AppHaptics.lightImpact();
+                                context.push(AppRoutes.addExpense);
+                              }
+                            },
+                            onLongPress: () {
+                              if (!_isSpeedDialOpen) {
+                                _openSpeedDial();
+                              } else {
+                                _closeSpeedDial();
+                              }
+                            },
+                            child: Center(
+                              child: AnimatedBuilder(
+                                animation: _speedDialAnimation,
+                                builder: (context, child) {
+                                  return Transform.rotate(
+                                    angle:
+                                        _speedDialAnimation.value * (math.pi / 4),
+                                    child: const Icon(
+                                      Icons.add_rounded,
+                                      size: 32,
+                                      color: Colors.white,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
           // ── Floating Glass Nav Dock (Exact Telegram Android Style) ───────
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: navDockBottom,
-            child: FloatingGlassNavBar(
-              currentIndex: currentIndex,
-              tabs: _tabs,
-              onTap: _onTabTapped,
-            ),
+          AnimatedBuilder(
+            animation: _navBarHideAnimation,
+            builder: (context, _) {
+              final hideProgress = _navBarHideAnimation.value;
+              final translateY = hideProgress * (navDockBottom + 85);
+              final opacity = (1.0 - hideProgress).clamp(0.0, 1.0);
+              return Positioned(
+                left: 16,
+                right: 16,
+                bottom: navDockBottom,
+                child: Transform.translate(
+                  offset: Offset(0, translateY),
+                  child: Opacity(
+                    opacity: opacity,
+                    child: IgnorePointer(
+                      ignoring: hideProgress > 0.5,
+                      child: FloatingGlassNavBar(
+                        currentIndex: currentIndex,
+                        tabs: _buildTabs(context, currentIndex),
+                        onTap: _onTabTapped,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
 
           // ── Speed Dial Backdrop Scrim Overlay ───────────────────────────

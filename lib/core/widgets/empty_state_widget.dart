@@ -7,6 +7,7 @@ class EmptyStateWidget extends StatelessWidget {
   final String subtitle;
   final String? ctaLabel;
   final VoidCallback? onCta;
+  final IconData? ctaIcon;
 
   const EmptyStateWidget({
     super.key,
@@ -15,6 +16,7 @@ class EmptyStateWidget extends StatelessWidget {
     required this.subtitle,
     this.ctaLabel,
     this.onCta,
+    this.ctaIcon,
   });
 
   @override
@@ -46,7 +48,7 @@ class EmptyStateWidget extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               ElevatedButton.icon(
                 onPressed: onCta,
-                icon: const Icon(Icons.add_rounded),
+                icon: Icon(ctaIcon ?? Icons.add_rounded),
                 label: Text(ctaLabel!),
               ),
             ],

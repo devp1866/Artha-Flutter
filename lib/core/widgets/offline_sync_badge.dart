@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../services/app_haptics.dart';
 import '../services/offline_sync_service.dart';
 import '../theme/app_theme.dart';
+import 'sync_integrity_sheet.dart';
 
 /// A sleek, non-intrusive status pill that appears only when offline mutations
 /// are queued or currently replaying against Supabase.
@@ -63,25 +63,9 @@ class _OfflineSyncBadgeState extends ConsumerState<OfflineSyncBadge>
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: isSyncing
-              ? null
-              : () async {
-                  AppHaptics.lightImpact();
-                  final synced = await ref
-                      .read(offlineSyncServiceProvider.notifier)
-                      .syncPendingMutations();
-                  if (context.mounted && synced > 0) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Synced $synced pending ${synced == 1 ? 'item' : 'items'} successfully.',
-                        ),
-                        behavior: SnackBarBehavior.floating,
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  }
-                },
+          onTap: () {
+            SyncIntegritySheet.show(context);
+          },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeOutCubic,

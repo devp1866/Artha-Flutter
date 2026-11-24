@@ -14,6 +14,7 @@ import '../../../expenses/models/expense.dart';
 import '../../../analytics/models/budget.dart';
 import '../../../analytics/providers/budget_provider.dart';
 import '../../providers/insight_provider.dart';
+import 'category_drilldown_sheet.dart';
 
 // =============================================================================
 // Month Selector
@@ -456,7 +457,22 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
                   centerSpaceRadius: 60,
                   pieTouchData: PieTouchData(
                     touchCallback: (event, response) {
-                      if (event is FlTapUpEvent || event is FlPanDownEvent) {
+                      if (event is FlTapUpEvent) {
+                        AppHaptics.selectionClick();
+                        if (response?.touchedSection != null) {
+                          final idx = response!.touchedSection!.touchedSectionIndex;
+                          if (idx >= 0 && idx < entries.length) {
+                            final categoryId = entries[idx].key;
+                            final selectedMonth = ref.read(analyticsMonthProvider);
+                            CategoryDrilldownSheet.show(
+                              context: context,
+                              categoryId: categoryId,
+                              allMonthExpenses: widget.expenses,
+                              selectedMonth: selectedMonth,
+                            );
+                          }
+                        }
+                      } else if (event is FlPanDownEvent) {
                         AppHaptics.selectionClick();
                       }
                       setState(() {
@@ -530,64 +546,88 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
 
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.smValue),
+                onTap: () {
+                  final selectedMonth = ref.read(analyticsMonthProvider);
+                  CategoryDrilldownSheet.show(
+                    context: context,
+                    categoryId: e.key,
+                    allMonthExpenses: widget.expenses,
+                    selectedMonth: selectedMonth,
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              cat.name,
+                              style: AppTextStyles.bodySm(
+                                  color: context.appColors.onSurface),
+                            ),
+                          ),
+                          if (hasBudget) ...[
+                            Text(
+                              '${fmt.format(e.value)} / ${fmt.format(budgetAmount)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: isOver
+                                    ? context.appColors.error
+                                    : context.appColors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                          ],
+                          Text(
+                            '${pct.toStringAsFixed(0)}%',
+                            style: AppTextStyles.dataMono(
+                                color: context.appColors.onSurfaceVariant),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 14,
+                            color: context.appColors.outline.withValues(alpha: 0.5),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        cat.name,
-                        style: AppTextStyles.bodySm(
-                            color: context.appColors.onSurface),
-                      ),
-                    ),
-                    if (hasBudget) ...[
-                      Text(
-                        '${fmt.format(e.value)} / ${fmt.format(budgetAmount)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: isOver
-                              ? context.appColors.error
-                              : context.appColors.onSurfaceVariant,
+                      if (hasBudget) ...[
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: budgetRatio,
+                            minHeight: 3,
+                            color: isOver
+                                ? context.appColors.error
+                                : budgetRatio >= 0.85
+                                    ? const Color(0xFFF59E0B)
+                                    : color,
+                            backgroundColor: context.appColors.surfaceVariant,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
+                      ],
                     ],
-                    Text(
-                      '${pct.toStringAsFixed(0)}%',
-                      style: AppTextStyles.dataMono(
-                          color: context.appColors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-                if (hasBudget) ...[
-                  const SizedBox(height: 4),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: budgetRatio,
-                      minHeight: 3,
-                      color: isOver
-                          ? context.appColors.error
-                          : budgetRatio >= 0.85
-                              ? const Color(0xFFF59E0B)
-                              : color,
-                      backgroundColor: context.appColors.surfaceVariant,
-                    ),
                   ),
-                ],
-              ],
+                ),
+              ),
             ),
           );
         }),

@@ -25,6 +25,8 @@ import '../widgets/due_bills_banner.dart';
 import '../widgets/missed_days_banner.dart';
 import '../../expenses/widgets/quick_preset_strip.dart';
 
+import '../../history/screens/widgets/transaction_action_sheet.dart';
+import '../../insights/screens/widgets/category_drilldown_sheet.dart';
 import '../../ledger/providers/ledger_provider.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/providers/user_provider.dart';
@@ -560,6 +562,9 @@ class _HomeContent extends ConsumerWidget {
                         AppHaptics.lightImpact();
                         context.push(AppRoutes.addExpense, extra: expense);
                       },
+                      onLongPress: () {
+                        TransactionActionSheet.show(context, expense);
+                      },
                     ),
                   );
                 },
@@ -902,6 +907,32 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: Column(
                   children: [
+                    if (_scrubbedDay != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: context.appColors.secondary.withValues(alpha: 0.15),
+                            borderRadius: AppRadius.pill,
+                            border: Border.all(
+                              color: context.appColors.secondary.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.touch_app_rounded, size: 13, color: context.appColors.secondary),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Day $_scrubbedDay: ${formatCurrency(dailyMap[_scrubbedDay!] ?? 0.0, widget.currencyCode, isMasked: isMasked)} on date • ${formatCurrency(displayTotal, widget.currencyCode, isMasked: isMasked)} cumulative',
+                                style: AppTextStyles.labelCaps(color: context.appColors.secondary).copyWith(fontSize: 9.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     _SpendVelocitySparkline(
                       cumulativeSpend: cumulativeData,
                       maxBudget: widget.budget,
@@ -1256,97 +1287,113 @@ class _CategoryChip extends ConsumerWidget {
             ? const Color(0xFFF59E0B)
             : cat.color;
 
-    return Container(
-      width: 152,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: context.appColors.surfaceContainer,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: AppRadius.card,
-        border: Border.all(
-          color: isOver
-              ? context.appColors.error.withValues(alpha: 0.4)
-              : context.appColors.cardBorder,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        onTap: () {
+          final expenses = ref.read(monthlyExpensesProvider).valueOrNull ?? [];
+          final selectedMonth = ref.read(currentMonthProvider);
+          CategoryDrilldownSheet.show(
+            context: context,
+            categoryId: categoryId,
+            allMonthExpenses: expenses,
+            selectedMonth: selectedMonth,
+          );
+        },
+        child: Container(
+          width: 152,
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: context.appColors.surfaceContainer,
+            borderRadius: AppRadius.card,
+            border: Border.all(
+              color: isOver
+                  ? context.appColors.error.withValues(alpha: 0.4)
+                  : context.appColors.cardBorder,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: cat.color.withValues(alpha: 0.12),
-                  borderRadius: AppRadius.smAll,
-                ),
-                child: Icon(cat.icon, color: cat.color, size: 20),
-              ),
-              if (hasBudget)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: progressColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    isOver ? 'OVER' : '$percent%',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: progressColor,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: cat.color.withValues(alpha: 0.12),
+                      borderRadius: AppRadius.smAll,
                     ),
+                    child: Icon(cat.icon, color: cat.color, size: 20),
+                  ),
+                  if (hasBudget)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: progressColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        isOver ? 'OVER' : '$percent%',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: progressColor,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const Spacer(),
+              Text(
+                cat.name,
+                style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  formatCurrency(amount, currencyCode, isMasked: isMasked),
+                  style: AppTextStyles.titleMd(color: context.appColors.onSurface),
+                ),
+              ),
+              if (hasBudget) ...[
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    minHeight: 4,
+                    color: progressColor,
+                    backgroundColor: context.appColors.surfaceVariant,
                   ),
                 ),
+                const SizedBox(height: 2),
+                Text(
+                  '/ ${formatCurrency(budgetAmount, currencyCode, isMasked: isMasked)}',
+                  style: AppTextStyles.labelCaps(
+                    color: isOver ? context.appColors.error : context.appColors.outline,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ] else ...[
+                const SizedBox(height: 4),
+                Text(
+                  'No cap set',
+                  style: AppTextStyles.labelCaps(
+                    color: context.appColors.onSurfaceVariant.withValues(alpha: 0.5),
+                  ),
+                ),
+              ],
             ],
           ),
-          const Spacer(),
-          Text(
-            cat.name,
-            style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              formatCurrency(amount, currencyCode, isMasked: isMasked),
-              style: AppTextStyles.titleMd(color: context.appColors.onSurface),
-            ),
-          ),
-          if (hasBudget) ...[
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 4,
-                color: progressColor,
-                backgroundColor: context.appColors.surfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '/ ${formatCurrency(budgetAmount, currencyCode, isMasked: isMasked)}',
-              style: AppTextStyles.labelCaps(
-                color: isOver ? context.appColors.error : context.appColors.outline,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ] else ...[
-            const SizedBox(height: 4),
-            Text(
-              'No cap set',
-              style: AppTextStyles.labelCaps(
-                color: context.appColors.onSurfaceVariant.withValues(alpha: 0.5),
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -1383,8 +1430,9 @@ class _DateHeader extends StatelessWidget {
 class _TransactionTile extends ConsumerWidget {
   final Expense expense;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
-  const _TransactionTile({required this.expense, this.onTap});
+  const _TransactionTile({required this.expense, this.onTap, this.onLongPress});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1394,6 +1442,7 @@ class _TransactionTile extends ConsumerWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,

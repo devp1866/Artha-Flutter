@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/theme/theme_provider.dart';
+import '../widgets/monogram_avatar.dart';
+import 'widgets/whatsapp_reminder_sheet.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
@@ -35,6 +39,118 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   bool _isSettlingAll = false;
   bool _isProcessing = false;
   String _entryFilter = 'All';
+  String? _storedPhone;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPhone();
+  }
+
+  void _loadPhone() {
+    final prefs = ref.read(sharedPreferencesProvider);
+    _storedPhone = prefs.getString('ledger_phone_${widget.personId}');
+  }
+
+  Future<void> _savePhone(String phone) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setString('ledger_phone_${widget.personId}', phone);
+    if (mounted) setState(() => _storedPhone = phone);
+  }
+
+  Future<String?> _promptPhoneDialog() async {
+    final ctrl = TextEditingController(text: _storedPhone ?? '');
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.appColors.surfaceContainerHigh,
+        title: Text('Phone for ${widget.personName}'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.phone,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Phone Number',
+            hintText: '+91 98765 43210',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _makeCall() async {
+    AppHaptics.mediumImpact();
+    final phone = _storedPhone;
+    if (phone == null || phone.isEmpty) {
+      final entered = await _promptPhoneDialog();
+      if (entered == null || entered.isEmpty) return;
+      await _savePhone(entered);
+      _callNumber(entered);
+    } else {
+      _callNumber(phone);
+    }
+  }
+
+  Future<void> _callNumber(String phone) async {
+    final uri = Uri.parse('tel:${phone.replaceAll(RegExp(r'[^0-9+]'), '')}');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open phone dialer.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _sendSms() async {
+    AppHaptics.mediumImpact();
+    final phone = _storedPhone;
+    if (phone == null || phone.isEmpty) {
+      final entered = await _promptPhoneDialog();
+      if (entered == null || entered.isEmpty) return;
+      await _savePhone(entered);
+      _smsNumber(entered);
+    } else {
+      _smsNumber(phone);
+    }
+  }
+
+  Future<void> _smsNumber(String phone) async {
+    final uri = Uri.parse('sms:${phone.replaceAll(RegExp(r'[^0-9+]'), '')}');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open messaging app.')),
+        );
+      }
+    }
+  }
+
+  void _openWhatsAppReminder(List<LedgerEntry> activeEntries, double netBalance) {
+    WhatsAppReminderSheet.show(
+      context: context,
+      personName: widget.personName,
+      phone: _storedPhone,
+      netBalance: netBalance,
+      unsettledEntries: activeEntries,
+      currencyCode: 'INR',
+      onPhoneSaved: _savePhone,
+    );
+  }
 
   void _showPersonOptions(BuildContext context, WidgetRef ref, double netBalance) {
     showModalBottomSheet(
@@ -335,29 +451,11 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           AppSpacing.xl),
                       child: Column(
                         children: [
-                          // Avatar with luminous border
-                          Container(
-                            width: 76,
-                            height: 76,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: (net > 0 ? positiveColor : negativeColor)
-                                  .withValues(alpha: 0.12),
-                              border: Border.all(
-                                color: net > 0
-                                    ? positiveColor
-                                    : net < 0
-                                        ? negativeColor
-                                        : colors.outlineVariant,
-                                width: 2.2,
-                              ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                widget.personEmoji,
-                                style: const TextStyle(fontSize: 34),
-                              ),
-                            ),
+                          // Samsung / iOS Style Monogram Avatar
+                          MonogramAvatar(
+                            name: widget.personName,
+                            radius: 38,
+                            fontSize: 24,
                           ),
                           const SizedBox(height: AppSpacing.md),
 
@@ -432,33 +530,34 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           ),
                           const SizedBox(height: AppSpacing.sm),
 
-                          // Quick Share Button Pill
-                          InkWell(
-                            onTap: () => _shareSummary(activeEntries, net),
-                            borderRadius: AppRadius.pill,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: colors.surfaceContainerHigh,
-                                borderRadius: AppRadius.pill,
-                                border: Border.all(color: colors.cardBorder),
+                          // Multi-channel Communication & Statement Strip
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _QuickActionPill(
+                                icon: Icons.phone_rounded,
+                                label: 'Call',
+                                onTap: _makeCall,
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.share_outlined,
-                                      size: 14,
-                                      color: colors.onSurfaceVariant),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Share Statement',
-                                    style: AppTextStyles.bodySm(
-                                        color: colors.onSurfaceVariant),
-                                  ),
-                                ],
+                              _QuickActionPill(
+                                icon: Icons.message_rounded,
+                                label: 'SMS',
+                                onTap: _sendSms,
                               ),
-                            ),
+                              _QuickActionPill(
+                                icon: Icons.chat_bubble_rounded,
+                                label: 'WhatsApp',
+                                color: const Color(0xFF25D366),
+                                onTap: () => _openWhatsAppReminder(activeEntries, net),
+                              ),
+                              _QuickActionPill(
+                                icon: Icons.share_outlined,
+                                label: 'Statement',
+                                onTap: () => _shareSummary(activeEntries, net),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -1241,6 +1340,60 @@ class _EmptyHistory extends StatelessWidget {
             Text('Tap "+ Add Entry" to record a new transaction.',
                 style: AppTextStyles.bodySm(color: colors.onSurfaceVariant)),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? color;
+
+  const _QuickActionPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final itemColor = color ?? colors.onSurface;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: AppRadius.pill,
+        onTap: () {
+          AppHaptics.selectionClick();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHigh,
+            borderRadius: AppRadius.pill,
+            border: Border.all(
+              color: color != null
+                  ? color!.withValues(alpha: 0.35)
+                  : colors.cardBorder,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: itemColor),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: AppTextStyles.bodySm(color: itemColor)
+                    .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
       ),
     );

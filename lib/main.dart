@@ -9,6 +9,7 @@ import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'features/auth/widgets/biometric_lock_overlay.dart';
+import 'features/auth/widgets/app_switcher_privacy_veil.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/recurring_processor_service.dart';
 import 'core/widgets/auto_logout_overlay.dart';
@@ -150,9 +151,11 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
       themeMode: ref.watch(themeProvider),
       routerConfig: router,
       builder: (context, child) {
-        return AutoLogoutOverlay(
-          child: BiometricLockOverlay(
-            child: child ?? const SizedBox.shrink(),
+        return AppSwitcherPrivacyVeil(
+          child: AutoLogoutOverlay(
+            child: BiometricLockOverlay(
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         );
       },
