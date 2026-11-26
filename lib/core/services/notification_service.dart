@@ -25,6 +25,7 @@ class NotificationService {
 
   Future<void> init() async {
     tz.initializeTimeZones();
+    _configureLocalTimezone();
     const androidInit = AndroidInitializationSettings('@drawable/ic_notification');
     const iosInit = DarwinInitializationSettings(
       requestAlertPermission: false,
@@ -35,6 +36,111 @@ class NotificationService {
     await _notificationsPlugin.initialize(
       initSettings,
       onDidReceiveNotificationResponse: _onNotificationTapped,
+    );
+
+    final androidImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl != null) {
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _remindersChannelId,
+          'Reminders & Bills',
+          description: 'Daily logging reminders, subscriptions, and ledger settlements',
+          importance: Importance.high,
+        ),
+      );
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _budgetChannelId,
+          'Budget Alerts',
+          description: 'Threshold and pace alerts for monthly budgets',
+          importance: Importance.high,
+        ),
+      );
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _digestChannelId,
+          'Digests & Milestones',
+          description: 'Weekly spending digest and monthly savings reviews',
+          importance: Importance.defaultImportance,
+        ),
+      );
+    }
+  }
+
+  /// Aligns `tz.local` with the device's active UTC offset so recurring calendar
+  /// schedules (`time`, `dayOfWeekAndTime`, `dayOfMonthAndTime`) trigger on local time.
+  void _configureLocalTimezone() {
+    try {
+      final offsetMs = DateTime.now().timeZoneOffset.inMilliseconds;
+      if (tz.local.currentTimeZone.offset == offsetMs) return;
+
+      for (final loc in tz.timeZoneDatabase.locations.values) {
+        if (loc.currentTimeZone.offset == offsetMs) {
+          tz.setLocalLocation(loc);
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _zonedScheduleSafe(
+    int id,
+    String? title,
+    String? body,
+    tz.TZDateTime scheduledDate,
+    NotificationDetails notificationDetails, {
+    DateTimeComponents? matchDateTimeComponents,
+    String? payload,
+  }) async {
+    try {
+      await _notificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduledDate,
+        notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: matchDateTimeComponents,
+        payload: payload,
+      );
+    } catch (_) {
+      await _notificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduledDate,
+        notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: matchDateTimeComponents,
+        payload: payload,
+      );
+    }
+  }
+
+  Future<void> sendTestNotification() async {
+    const androidDetails = AndroidNotificationDetails(
+      _remindersChannelId,
+      'Reminders & Bills',
+      channelDescription: 'Daily logging reminders, subscriptions, and ledger settlements',
+      importance: Importance.high,
+      priority: Priority.high,
+      color: Color(0xFF00C853),
+    );
+    const details = NotificationDetails(
+      android: androidDetails,
+      iOS: DarwinNotificationDetails(),
+    );
+    await _notificationsPlugin.show(
+      9991,
+      'Artha Notifications Active',
+      'Budget threshold alerts, bill reminders, and digests are ready.',
+      details,
+      payload: AppRoutes.home,
     );
   }
 
@@ -178,14 +284,12 @@ class NotificationService {
 
     final message = _getDynamicDailyMessage(targetDate);
 
-    await _notificationsPlugin.zonedSchedule(
+    await _zonedScheduleSafe(
       9996,
       message.title,
       message.body,
       scheduledDate,
       details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.time, // Repeats daily
       payload: '/',
     );
@@ -253,14 +357,12 @@ class NotificationService {
     );
     const details = NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails());
 
-    await _notificationsPlugin.zonedSchedule(
+    await _zonedScheduleSafe(
       9997,
       'Mid-Month Check-in',
       _midMonthBody(),
       scheduledDate,
       details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.dayOfMonthAndTime, // Repeats monthly
       payload: '/insights',
     );
@@ -287,14 +389,12 @@ class NotificationService {
     );
     const details = NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails());
 
-    await _notificationsPlugin.zonedSchedule(
+    await _zonedScheduleSafe(
       9998,
       'Monthly Review',
       _monthlyReviewBody(targetDate),
       scheduledDate,
       details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.dayOfMonthAndTime, // Repeats monthly
       payload: '/insights',
     );
@@ -428,7 +528,9 @@ class NotificationService {
 
     // We schedule 4 reminders: 30, 90, 180, 365 days after entryDate
     final offsets = [30, 90, 180, 365];
-    final amountStr = '₹${amount.toStringAsFixed(0)}';
+    final prefs = await SharedPreferences.getInstance();
+    final curCode = prefs.getString('app_currency_code') ?? 'INR';
+    final amountStr = formatCurrency(amount, curCode);
     final payload = '/ledger/person?personId=$personId';
 
     for (final days in offsets) {
@@ -466,15 +568,12 @@ class NotificationService {
       const iosDetails = DarwinNotificationDetails();
       const details = NotificationDetails(android: androidDetails, iOS: iosDetails);
 
-      await _notificationsPlugin.zonedSchedule(
+      await _zonedScheduleSafe(
         id,
         title,
         body,
         scheduledDate,
         details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         payload: payload,
       );
     }
@@ -536,14 +635,12 @@ class NotificationService {
       // We need a unique ID for each of the 4 notifications so they don't overwrite
       final uniqueId = id + daysBefore; 
 
-      await _notificationsPlugin.zonedSchedule(
+      await _zonedScheduleSafe(
         uniqueId,
         title,
         body,
         scheduledDate,
         details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
         payload: payload ?? '/subscriptions',
       );
     }
@@ -597,6 +694,7 @@ class NotificationService {
       title,
       body,
       details,
+      payload: AppRoutes.analytics,
     );
   }
 
@@ -642,7 +740,9 @@ class NotificationService {
     final budgetsRows = await client
         .from('budgets')
         .select('amount, category_id')
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .eq('year', date.year)
+        .eq('month', date.month);
         
     double? overallBudgetAmt;
     double? categoryBudgetAmt;
@@ -658,6 +758,7 @@ class NotificationService {
     }
 
     final prefs = await SharedPreferences.getInstance();
+    final curCode = prefs.getString('app_currency_code') ?? 'INR';
     // Use manually formatted string instead of DateFormat to avoid importing intl in this file.
     final monthKey = '${date.year}-${date.month.toString().padLeft(2, '0')}';
     
@@ -674,13 +775,13 @@ class NotificationService {
         if (!(prefs.getBool(key100) ?? false)) {
           shouldHaptic = true;
           await prefs.setBool(key100, true);
-          alerts.add('🚨 $catName budget exceeded — ₹${(next - limit).toStringAsFixed(0)} over.');
+          alerts.add('🚨 $catName budget exceeded — ${formatCurrency(next - limit, curCode)} over.');
         }
       } else if (next >= limit * 0.8) {
         if (!(prefs.getBool(key80) ?? false)) {
           shouldHaptic = true;
           await prefs.setBool(key80, true);
-          alerts.add('⚠️ $catName budget is ${(next / limit * 100).toStringAsFixed(0)}% used. ₹${(limit - next).toStringAsFixed(0)} remaining for $daysLeft days.');
+          alerts.add('⚠️ $catName budget is ${(next / limit * 100).toStringAsFixed(0)}% used. ${formatCurrency(limit - next, curCode)} remaining for $daysLeft days.');
         }
       }
     }
@@ -775,8 +876,15 @@ class NotificationService {
     }
 
     // Calculate pace
-    // Need overall monthly budget
-    final budgetRows = await client.from('budgets').select('amount').eq('user_id', userId).isFilter('category_id', null).maybeSingle();
+    // Need overall monthly budget for current month
+    final budgetRows = await client
+        .from('budgets')
+        .select('amount')
+        .eq('user_id', userId)
+        .eq('year', now.year)
+        .eq('month', now.month)
+        .isFilter('category_id', null)
+        .maybeSingle();
     double monthlyBudget = 0;
     if (budgetRows != null) {
       monthlyBudget = double.parse(budgetRows['amount'].toString());
@@ -800,6 +908,8 @@ class NotificationService {
 
   /// Instant notification shown when a recurring expense is auto-logged today.
   Future<void> showAutoLogged({required String name, required double amount}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final curCode = prefs.getString('app_currency_code') ?? 'INR';
     const androidDetails = AndroidNotificationDetails(
       _remindersChannelId,
       'Reminders',
@@ -811,7 +921,7 @@ class NotificationService {
     await _notificationsPlugin.show(
       DateTime.now().microsecondsSinceEpoch & 0x7FFFFFFF,
       'Expense auto-logged',
-      '₹${amount.toStringAsFixed(0)} $name was auto-logged today',
+      '${formatCurrency(amount, curCode)} $name was auto-logged today',
       const NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails()),
       payload: '/history',
     );
@@ -927,14 +1037,12 @@ class NotificationService {
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
     );
-    await _notificationsPlugin.zonedSchedule(
+    await _zonedScheduleSafe(
       9995,
       "You're on track! 🎉",
       "3 days left in ${_monthNames[now.month - 1]} and you're still under budget! Keep it up 🎉",
       tz.TZDateTime.from(target, tz.local),
       const NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails()),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
       payload: '/insights',
     );
   }
@@ -968,14 +1076,12 @@ class NotificationService {
       priority: Priority.high,
       color: Color(0xFF00C853),
     );
-    await _notificationsPlugin.zonedSchedule(
+    await _zonedScheduleSafe(
       9994,
       '🤝 Pending Settlements',
       'You have $count pending settlement${count == 1 ? '' : 's'} totaling $_currencySymbol${total.toStringAsFixed(0)}.',
       tz.TZDateTime.from(target, tz.local),
       const NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails()),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.time,
       payload: AppRoutes.ledger,
     );
@@ -1013,13 +1119,15 @@ class NotificationService {
     targetDate = _adjustForQuietHours(targetDate, settings);
     final tz.TZDateTime scheduledDate = tz.TZDateTime.from(targetDate, tz.local);
 
-    final paceStr = pace >= 0 
-        ? 'Under pace by ₹${pace.toStringAsFixed(0)}' 
-        : 'Over pace by ₹${(-pace).toStringAsFixed(0)}';
-        
+    final prefs = await SharedPreferences.getInstance();
+    final curCode = prefs.getString('app_currency_code') ?? 'INR';
+    final paceStr = pace >= 0
+        ? 'Under pace by ${formatCurrency(pace, curCode)}'
+        : 'Over pace by ${formatCurrency(-pace, curCode)}';
+
     final topCatStr = topCategory != null ? 'Top spend: $topCategory' : 'No spending';
 
-    final bodyStr = 'Total spent: ₹${totalSpent.toStringAsFixed(0)}\n$paceStr\n$topCatStr';
+    final bodyStr = 'Total spent: ${formatCurrency(totalSpent, curCode)}\n$paceStr\n$topCatStr';
 
     final androidDetails = AndroidNotificationDetails(
       _digestChannelId,
@@ -1037,15 +1145,14 @@ class NotificationService {
     const iosDetails = DarwinNotificationDetails();
     final details = NotificationDetails(android: androidDetails, iOS: iosDetails);
 
-    await _notificationsPlugin.zonedSchedule(
+    await _zonedScheduleSafe(
       9999, // Constant ID for weekly digest so it overwrites itself
       'Your Weekly Digest',
-      bodyStr, // This is the collapsed text (might be truncated on some devices, but BigTextStyle shows full)
+      bodyStr,
       scheduledDate,
       details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
-      payload: '/insights', // Tap opens insights
+      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+      payload: '/insights',
     );
   }
 }

@@ -13,13 +13,19 @@ import '../utils/currency_formatter.dart';
 
 class WidgetService {
   static const String _primaryAppGroupId = 'group.com.artha.artha';
-  static const MethodChannel _nativeChannel = MethodChannel('com.artha.app/widget_native_sync');
+  static const MethodChannel _nativeChannel =
+      MethodChannel('com.artha.app/widget_native_sync');
 
   static const String _keyMonthTotal = 'month_total';
   static const String _keyMonthTotalFormatted = 'month_total_formatted';
   static const String _keyMonthLabel = 'month_label';
   static const String _keyBudgetRemaining = 'budget_remaining';
-  static const String _keyBudgetRemainingFormatted = 'budget_remaining_formatted';
+  static const String _keyBudgetRemainingFormatted =
+      'budget_remaining_formatted';
+  static const String _keyBudgetTotal = 'budget_total';
+  static const String _keyBudgetPercent = 'budget_percent';
+  static const String _keyBudgetStatusLabel = 'budget_status_label';
+  static const String _keyBudgetHasBudget = 'budget_has_budget';
 
   // Personal Ledger widget keys
   static const String _keyLedgerNet = 'ledger_net';
@@ -35,62 +41,48 @@ class WidgetService {
   static const String _keyCatTopColor = 'cat_top_color';
   static const String _keyCatItemsJson = 'cat_items_json';
 
-  // Central state cache so every update flushes a complete, coherent dataset
-  static final Map<String, String> _cachedData = {
-    _keyMonthTotal: '0.00',
-    _keyMonthTotalFormatted: '₹0',
-    _keyMonthLabel: 'Current Month',
-    _keyBudgetRemaining: '0.00',
-    _keyBudgetRemainingFormatted: 'No Budget',
-    _keyLedgerNet: '0.00',
-    _keyLedgerNetFormatted: '₹0',
-    _keyLedgerStatus: 'All settled up',
-    _keyLedgerReceiveFormatted: '₹0',
-    _keyLedgerPayFormatted: '₹0',
-    _keyCatTopName: 'No Expenses',
-    _keyCatTopAmount: '₹0',
-    _keyCatTopPercent: '0%',
-    _keyCatTopColor: '8B5CF6',
-    _keyCatItemsJson: '[]',
-  };
+  // Incremental in-memory mirror: starts empty so partial updates NEVER overwrite
+  // persisted widget storage keys from other sub-features with static zeros.
+  static final Map<String, String> _cachedData = {};
 
-  /// Flushes current state across native storage containers and triggers widget reloads.
-  static Future<void> _flush() async {
+  /// Flushes [delta] keys across native storage containers and reloads widgets.
+  static Future<void> _flush(Map<String, String> delta) async {
+    if (delta.isEmpty) return;
+    _cachedData.addAll(delta);
+
     try {
-      // 1. iOS Native Channel: writes atomic JSON file to App Group container,
-      // updates UserDefaults with explicit synchronize(), and reloads all WidgetKit timelines.
+      // 1. iOS Native Channel: writes merged map to App Group container & reloads WidgetKit.
       if (!kIsWeb && Platform.isIOS) {
         try {
           await _nativeChannel.invokeMethod('syncAll', {'data': _cachedData});
         } catch (_) {}
       }
 
-      // 2. Standard HomeWidget plugin persistence
+      // 2. Persist ONLY updated keys so existing SharedPreferences keys stay intact
       await HomeWidget.setAppGroupId(_primaryAppGroupId);
-      for (final entry in _cachedData.entries) {
+      for (final entry in delta.entries) {
         try {
           await HomeWidget.saveWidgetData<String>(entry.key, entry.value);
         } catch (_) {}
       }
 
-      // 3. Android widget reloads
+      // 3. Reload all Android Home Screen Widgets
       if (!kIsWeb && Platform.isAndroid) {
-        await HomeWidget.updateWidget(
-          androidName: 'ArthaWidget',
-          qualifiedAndroidName: 'com.artha.app.ArthaWidget',
-        );
-        await HomeWidget.updateWidget(
-          androidName: 'ArthaQuickAddWidget',
-          qualifiedAndroidName: 'com.artha.app.ArthaQuickAddWidget',
-        );
-        await HomeWidget.updateWidget(
-          androidName: 'ArthaBudgetWidget',
-          qualifiedAndroidName: 'com.artha.app.ArthaBudgetWidget',
-        );
-        await HomeWidget.updateWidget(
-          androidName: 'ArthaLedgerWidget',
-          qualifiedAndroidName: 'com.artha.app.ArthaLedgerWidget',
-        );
+        const receivers = [
+          ('ArthaWidget', 'com.artha.app.ArthaWidget'),
+          ('ArthaQuickAddWidget', 'com.artha.app.ArthaQuickAddWidget'),
+          ('ArthaBudgetWidget', 'com.artha.app.ArthaBudgetWidget'),
+          ('ArthaLedgerWidget', 'com.artha.app.ArthaLedgerWidget'),
+          ('ArthaCategoryWidget', 'com.artha.app.ArthaCategoryWidget'),
+        ];
+        for (final (shortName, fqName) in receivers) {
+          try {
+            await HomeWidget.updateWidget(
+              androidName: shortName,
+              qualifiedAndroidName: fqName,
+            );
+          } catch (_) {}
+        }
       }
     } catch (_) {
       // Non-critical background failure
@@ -114,13 +106,13 @@ class WidgetService {
           ? 'People owe you'
           : (netBalance < 0 ? 'You owe' : 'All settled up');
 
-      _cachedData[_keyLedgerNetFormatted] = formattedNet;
-      _cachedData[_keyLedgerStatus] = status;
-      _cachedData[_keyLedgerReceiveFormatted] = formattedReceive;
-      _cachedData[_keyLedgerPayFormatted] = formattedPay;
-      _cachedData[_keyLedgerNet] = netBalance.toStringAsFixed(2);
-
-      await _flush();
+      await _flush({
+        _keyLedgerNetFormatted: formattedNet,
+        _keyLedgerStatus: status,
+        _keyLedgerReceiveFormatted: formattedReceive,
+        _keyLedgerPayFormatted: formattedPay,
+        _keyLedgerNet: netBalance.toStringAsFixed(2),
+      });
     } catch (_) {}
   }
 
@@ -129,23 +121,58 @@ class WidgetService {
     required double total,
     required String monthLabel,
     double? budgetRemaining,
+    double? budgetTotal,
     String currencyCode = 'INR',
   }) async {
     try {
       final formattedTotal = formatCurrency(total, currencyCode);
-      final formattedRemaining = budgetRemaining != null
-          ? '${formatCurrency(budgetRemaining, currencyCode)} left'
-          : 'No Budget';
+      final effectiveBudget = budgetTotal ??
+          (budgetRemaining != null ? (total + budgetRemaining) : 0.0);
+      final hasBudget = effectiveBudget > 0;
 
-      _cachedData[_keyMonthTotalFormatted] = formattedTotal;
-      _cachedData[_keyMonthLabel] = monthLabel;
-      _cachedData[_keyBudgetRemainingFormatted] = formattedRemaining;
-      _cachedData[_keyMonthTotal] = total.toStringAsFixed(2);
-      if (budgetRemaining != null) {
-        _cachedData[_keyBudgetRemaining] = budgetRemaining.toStringAsFixed(2);
+      final String formattedRemaining;
+      final int usedPct;
+      final String statusLabel;
+
+      if (!hasBudget) {
+        formattedRemaining = 'No Budget';
+        usedPct = 0;
+        statusLabel = 'Set a Budget';
+      } else {
+        final rawRemaining = effectiveBudget - total;
+        formattedRemaining = rawRemaining >= 0
+            ? '${formatCurrency(rawRemaining, currencyCode)} left'
+            : '${formatCurrency(rawRemaining.abs(), currencyCode)} over';
+        usedPct = ((total / effectiveBudget) * 100).round().clamp(0, 100);
+        if (usedPct > 90) {
+          statusLabel = 'Approaching Limit';
+        } else if (usedPct > 75) {
+          statusLabel = 'Moderate Pace';
+        } else {
+          statusLabel = 'Optimal Pace';
+        }
       }
 
-      await _flush();
+      final delta = <String, String>{
+        _keyMonthTotalFormatted: formattedTotal,
+        _keyMonthLabel: monthLabel,
+        _keyBudgetRemainingFormatted: formattedRemaining,
+        _keyMonthTotal: total.toStringAsFixed(2),
+        _keyBudgetTotal: effectiveBudget.toStringAsFixed(2),
+        _keyBudgetPercent: usedPct.toString(),
+        _keyBudgetStatusLabel: statusLabel,
+        _keyBudgetHasBudget: hasBudget ? 'true' : 'false',
+      };
+      if (budgetRemaining != null) {
+        delta[_keyBudgetRemaining] = budgetRemaining.toStringAsFixed(2);
+      } else if (hasBudget) {
+        delta[_keyBudgetRemaining] =
+            (effectiveBudget - total).clamp(0.0, double.infinity).toStringAsFixed(2);
+      } else {
+        delta[_keyBudgetRemaining] = '0.00';
+      }
+
+      await _flush(delta);
     } catch (_) {}
   }
 
@@ -156,23 +183,24 @@ class WidgetService {
     String currencyCode = 'INR',
   }) async {
     try {
+      final delta = <String, String>{};
       if (topCategories.isNotEmpty) {
         final top = topCategories.first;
-        _cachedData[_keyCatTopName] = top['name'] as String;
-        _cachedData[_keyCatTopAmount] = top['amount'] as String;
+        delta[_keyCatTopName] = top['name'] as String;
+        delta[_keyCatTopAmount] = top['amount'] as String;
         final percentNum = (top['percent'] as num).toDouble();
-        _cachedData[_keyCatTopPercent] = '${(percentNum * 100).toInt()}%';
-        _cachedData[_keyCatTopColor] = top['color'] as String;
+        delta[_keyCatTopPercent] = '${(percentNum * 100).round()}%';
+        delta[_keyCatTopColor] = top['color'] as String;
       } else {
-        _cachedData[_keyCatTopName] = 'No Expenses';
-        _cachedData[_keyCatTopAmount] = formatCurrency(0, currencyCode);
-        _cachedData[_keyCatTopPercent] = '0%';
-        _cachedData[_keyCatTopColor] = '8B5CF6';
+        delta[_keyCatTopName] = 'No Expenses';
+        delta[_keyCatTopAmount] = formatCurrency(0, currencyCode);
+        delta[_keyCatTopPercent] = '0%';
+        delta[_keyCatTopColor] = '8B5CF6';
       }
 
-      _cachedData[_keyCatItemsJson] = jsonEncode(topCategories.take(4).toList());
+      delta[_keyCatItemsJson] = jsonEncode(topCategories.take(4).toList());
 
-      await _flush();
+      await _flush(delta);
     } catch (_) {}
   }
 

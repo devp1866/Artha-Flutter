@@ -1,72 +1,145 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Artha Quick Shortcuts Widget (iOS-aligned 1-tap actions + live spend chip) -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_quick_add_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
+    android:orientation="vertical"
     android:background="@drawable/artha_widget_background"
-    android:paddingStart="14dp"
-    android:paddingEnd="14dp"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
     android:paddingTop="10dp"
     android:paddingBottom="10dp">
 
-    <!-- Left info: Month label & Total -->
+    <!-- Header Row -->
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="QUICK ACTIONS"
+            android:textColor="#8B5CF6"
+            android:textSize="9.5sp"
+            android:letterSpacing="0.10"
+            android:fontFamily="sans-serif-black" />
 
         <TextView
             android:id="@+id/widget_quick_month_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="This Month"
-            android:textColor="#C7C4D8"
-            android:textSize="10sp"
-            android:letterSpacing="0.06"
+            android:text="THIS MONTH"
+            android:textColor="#88FFFFFF"
+            android:textSize="9sp"
             android:fontFamily="sans-serif-medium"
-            android:textAllCaps="true" />
+            android:layout_marginEnd="6dp" />
 
         <TextView
             android:id="@+id/widget_quick_month_total"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/artha_widget_badge_bg"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
             android:text="₹0"
-            android:textColor="#C3C0FF"
-            android:textSize="20sp"
-            android:fontFamily="sans-serif-medium"
-            android:layout_marginTop="2dp" />
+            android:textColor="#FFFFFF"
+            android:textSize="10.5sp"
+            android:fontFamily="sans-serif-bold" />
     </LinearLayout>
 
-    <!-- Right button: + Add Expense -->
+    <!-- Action Pills -->
     <LinearLayout
-        android:id="@+id/widget_quick_add_btn"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/artha_widget_btn_bg"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
 
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:src="@drawable/ic_shortcut_add_expense" />
+        <LinearLayout
+            android:id="@+id/widget_quick_add_btn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:background="@drawable/artha_widget_card_inner"
+            android:layout_marginEnd="4dp"
+            android:padding="6dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Add"
-            android:textColor="#E4E1EE"
-            android:textSize="13sp"
-            android:fontFamily="sans-serif-medium"
-            android:layout_marginStart="6dp" />
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@drawable/ic_shortcut_add_expense" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Expense"
+                android:textColor="#FFFFFF"
+                android:textSize="11.5sp"
+                android:fontFamily="sans-serif-medium"
+                android:layout_marginStart="5dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_quick_ledger_btn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:background="@drawable/artha_widget_card_inner"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:padding="6dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@drawable/ic_shortcut_ledger" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Split"
+                android:textColor="#FFFFFF"
+                android:textSize="11.5sp"
+                android:fontFamily="sans-serif-medium"
+                android:layout_marginStart="5dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_quick_insights_btn"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:background="@drawable/artha_widget_card_inner"
+            android:layout_marginStart="4dp"
+            android:padding="6dp">
+
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:src="@drawable/ic_widget_insights" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Insights"
+                android:textColor="#FFFFFF"
+                android:textSize="11.5sp"
+                android:fontFamily="sans-serif-medium"
+                android:layout_marginStart="5dp" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

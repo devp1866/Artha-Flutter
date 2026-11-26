@@ -17,6 +17,7 @@ import 'core/services/shortcuts_service.dart';
 import 'core/services/entitlement_service.dart';
 import 'core/services/sentry_service.dart';
 import 'core/services/widget_service.dart';
+import 'core/services/widget_sync_helper.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,6 +100,7 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
       } else if (data.event == AuthChangeEvent.signedIn || data.event == AuthChangeEvent.initialSession) {
         if (data.session != null) {
           ref.read(recurringProcessorProvider).processAll();
+          unawaited(refreshWidgetsFromRepo(ref));
         }
       }
     });

@@ -102,6 +102,18 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/artha_ledger_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".ArthaCategoryWidget"
+            android:exported="true"
+            android:label="Artha Top Categories (4x2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/artha_category_widget_info" />
+        </receiver>
         
         <!-- flutter_local_notifications receivers -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />

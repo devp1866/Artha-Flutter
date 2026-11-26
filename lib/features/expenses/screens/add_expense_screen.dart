@@ -8,7 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/supabase/supabase_provider.dart';
-import '../../../core/services/widget_service.dart';
+import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../expenses/models/expense.dart';
@@ -404,20 +404,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         unawaited(NotificationService().markLoggedToday());
       }
 
-      // Update home screen widget with new month total
+      // Update all home screen widgets using authoritative current-month data
       if (mounted) {
-        final now = DateTime.now();
-        final monthLabel = DateFormat('MMMM yyyy').format(now);
-        // Get updated monthly expenses total
-        final monthlyTotal = (ref.read(monthlyExpensesProvider).valueOrNull ?? [])
-            .fold(0.0, (s, e) => s + e.amount);
-        final currency = ref.read(currencyProvider);
-        final loggedAmount = isSplitting ? _splitData.myShare : amount;
-        unawaited(WidgetService.updateMonthlyTotal(
-          total: monthlyTotal + (widget.existing == null ? loggedAmount : 0),
-          monthLabel: monthLabel,
-          currencyCode: currency,
-        ));
+        unawaited(refreshWidgetsFromRepo(ref));
       }
 
       if (!mounted) return;

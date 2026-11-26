@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Artha Home Screen Widget Layout (Medium 3x2)
--->
+<!-- Artha Monthly Spend Widget (iOS-aligned obsidian glass layout) -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -9,70 +7,122 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/artha_widget_background"
-    android:padding="16dp">
+    android:padding="15dp">
 
-    <!-- Month label -->
-    <TextView
-        android:id="@+id/widget_month_label"
+    <!-- Top Brand + Month Chip -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="This Month"
-        android:textColor="#C7C4D8"
-        android:textSize="11sp"
-        android:letterSpacing="0.08"
-        android:fontFamily="sans-serif-medium"
-        android:textAllCaps="true" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
 
-    <!-- Spend amount -->
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="ARTHA"
+            android:textColor="#8B5CF6"
+            android:textSize="10sp"
+            android:letterSpacing="0.12"
+            android:fontFamily="sans-serif-black" />
+
+        <TextView
+            android:id="@+id/widget_month_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/artha_widget_badge_bg"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="THIS MONTH"
+            android:textColor="#D6D3E8"
+            android:textSize="9sp"
+            android:letterSpacing="0.06"
+            android:fontFamily="sans-serif-bold"
+            android:textAllCaps="true" />
+    </LinearLayout>
+
+    <!-- Primary Total -->
     <TextView
         android:id="@+id/widget_month_total"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:text="₹0"
-        android:textColor="#C3C0FF"
-        android:textSize="28sp"
-        android:fontFamily="sans-serif-medium"
-        android:layout_marginTop="4dp" />
+        android:textColor="#FFFFFF"
+        android:textSize="26sp"
+        android:fontFamily="sans-serif-black"
+        android:maxLines="1"
+        android:ellipsize="end" />
 
-    <!-- Spacer -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Monthly Spend"
+        android:textColor="#99FFFFFF"
+        android:textSize="11sp"
+        android:fontFamily="sans-serif-medium" />
+
+    <!-- Budget Status Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="6dp">
+
+        <ImageView
+            android:id="@+id/widget_budget_dot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:src="@drawable/artha_widget_dot" />
+
+        <TextView
+            android:id="@+id/widget_budget_remaining"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:text="No Budget"
+            android:textColor="#D9FFFFFF"
+            android:textSize="11sp"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <!-- Divider -->
-    <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:src="@drawable/artha_widget_divider"
-        android:layout_marginBottom="10dp" />
-
-    <!-- Add Expense button -->
+    <!-- Bottom Quick Action Pill -->
     <LinearLayout
         android:id="@+id/widget_add_expense_btn"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:gravity="center"
         android:background="@drawable/artha_widget_btn_bg"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp">
 
         <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
             android:src="@drawable/ic_shortcut_add_expense" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Add Expense"
-            android:textColor="#E4E1EE"
-            android:textSize="13sp"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
             android:fontFamily="sans-serif-medium"
-            android:layout_marginStart="8dp" />
+            android:layout_marginStart="6dp" />
     </LinearLayout>
 
 </LinearLayout>

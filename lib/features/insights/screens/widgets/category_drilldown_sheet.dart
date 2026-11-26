@@ -159,9 +159,17 @@ class CategoryDrilldownSheet extends ConsumerWidget {
                         'Total Spent',
                         style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
                       ),
-                      Text(
-                        formatCurrency(totalCategorySpend, currency),
-                        style: AppTextStyles.dataMonoHero(color: colors.primaryContainer),
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            formatCurrency(totalCategorySpend, currency),
+                            style: AppTextStyles.dataMonoHero(color: colors.primaryContainer),
+                            maxLines: 1,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -182,17 +190,27 @@ class CategoryDrilldownSheet extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          isOverBudget
-                              ? 'Over budget by ${formatCurrency(totalCategorySpend - budgetAmount, currency)}'
-                              : '${formatCurrency(budgetAmount - totalCategorySpend, currency)} remaining',
-                          style: AppTextStyles.bodyXs(
-                            color: isOverBudget ? colors.error : colors.primaryContainer,
-                          ).copyWith(fontWeight: FontWeight.w600),
+                        Expanded(
+                          child: Text(
+                            isOverBudget
+                                ? 'Over budget by ${formatCurrency(totalCategorySpend - budgetAmount, currency)}'
+                                : '${formatCurrency(budgetAmount - totalCategorySpend, currency)} remaining',
+                            style: AppTextStyles.bodyXs(
+                              color: isOverBudget ? colors.error : colors.primaryContainer,
+                            ).copyWith(fontWeight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        Text(
-                          'Budget: ${formatCurrency(budgetAmount, currency)}',
-                          style: AppTextStyles.bodyXs(color: colors.onSurfaceVariant),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            'Budget: ${formatCurrency(budgetAmount, currency)}',
+                            style: AppTextStyles.bodyXs(color: colors.onSurfaceVariant),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                          ),
                         ),
                       ],
                     ),
@@ -358,9 +376,18 @@ class CategoryDrilldownSheet extends ConsumerWidget {
                                 ],
                               ),
                             ),
-                            Text(
-                              formatCurrency(expense.amount, currency),
-                              style: AppTextStyles.dataMonoHeadline(color: colors.onSurface),
+                            const SizedBox(width: AppSpacing.sm),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 120),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  formatCurrency(expense.amount, currency),
+                                  style: AppTextStyles.dataMonoHeadline(color: colors.onSurface),
+                                  maxLines: 1,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -417,13 +444,23 @@ class _KpiBox extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: AppTextStyles.bodyMd(color: colors.onSurface)
-                .copyWith(fontWeight: FontWeight.bold, fontSize: 13),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: AppTextStyles.bodyMd(color: colors.onSurface).copyWith(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13.5,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                maxLines: 1,
+                softWrap: false,
+              ),
+            ),
           ),
         ],
       ),

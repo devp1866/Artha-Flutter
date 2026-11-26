@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Artha Personal Ledger Widget Layout (3x2 / 4x2)
--->
+<!-- Artha Personal Ledger Widget (iOS-aligned cards & dynamic net color) -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_ledger_root"
@@ -9,9 +7,9 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/artha_widget_background"
-    android:padding="16dp">
+    android:padding="15dp">
 
-    <!-- Top header row -->
+    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -24,122 +22,124 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="PERSONAL LEDGER"
-            android:textColor="#C7C4D8"
-            android:textSize="11sp"
-            android:letterSpacing="0.08"
-            android:fontFamily="sans-serif-medium"
-            android:textAllCaps="true" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="ARTHA"
-            android:textColor="#6BD8CB"
+            android:textColor="#3B82F6"
             android:textSize="10sp"
-            android:letterSpacing="0.12"
-            android:fontFamily="sans-serif-medium" />
-    </LinearLayout>
-
-    <!-- Net Position row -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="bottom"
-        android:layout_marginTop="8dp">
-
-        <TextView
-            android:id="@+id/widget_ledger_net_total"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="₹0.00"
-            android:textColor="#C3C0FF"
-            android:textSize="22sp"
-            android:fontFamily="sans-serif-medium" />
+            android:letterSpacing="0.10"
+            android:fontFamily="sans-serif-black" />
 
         <TextView
             android:id="@+id/widget_ledger_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/artha_widget_badge_bg"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
             android:text="All settled up"
-            android:textColor="#C7C4D8"
-            android:textSize="11sp"
+            android:textColor="#D6D3E8"
+            android:textSize="9.5sp"
             android:fontFamily="sans-serif-medium" />
     </LinearLayout>
 
-    <!-- Two-column breakdown: You'll Get vs You Owe -->
+    <!-- Net Hero Figure -->
+    <TextView
+        android:id="@+id/widget_ledger_net_total"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="₹0"
+        android:textColor="#FFFFFF"
+        android:textSize="23sp"
+        android:fontFamily="sans-serif-black"
+        android:maxLines="1"
+        android:ellipsize="end" />
+
+    <!-- Two inner glass breakdown cards -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_marginTop="6dp">
+        android:layout_marginTop="8dp">
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:background="@drawable/artha_widget_card_inner"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:layout_marginEnd="5dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="You'll Get"
-                android:textColor="#C7C4D8"
-                android:textSize="10sp" />
+                android:text="YOU'LL RECEIVE"
+                android:textColor="#10B981"
+                android:textSize="8.5sp"
+                android:letterSpacing="0.06"
+                android:fontFamily="sans-serif-bold" />
 
             <TextView
                 android:id="@+id/widget_ledger_receive_total"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="₹0.00"
-                android:textColor="#6BD8CB"
-                android:textSize="15sp"
-                android:fontFamily="sans-serif-medium" />
+                android:text="₹0"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-bold"
+                android:maxLines="1"
+                android:ellipsize="end" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:background="@drawable/artha_widget_card_inner"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:layout_marginStart="5dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="You Owe"
-                android:textColor="#C7C4D8"
-                android:textSize="10sp" />
+                android:text="YOU OWE"
+                android:textColor="#F43F5E"
+                android:textSize="8.5sp"
+                android:letterSpacing="0.06"
+                android:fontFamily="sans-serif-bold" />
 
             <TextView
                 android:id="@+id/widget_ledger_pay_total"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="₹0.00"
-                android:textColor="#FFB4AB"
-                android:textSize="15sp"
-                android:fontFamily="sans-serif-medium" />
+                android:text="₹0"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-bold"
+                android:maxLines="1"
+                android:ellipsize="end" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Spacer -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
 
-    <!-- Divider -->
-    <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:src="@drawable/artha_widget_divider"
-        android:layout_marginBottom="8dp"/>
-
-    <!-- Bottom Actions: Open Ledger and + Entry -->
+    <!-- Actions -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp">
 
         <LinearLayout
             android:id="@+id/widget_ledger_open_btn"
@@ -154,18 +154,18 @@
             android:layout_marginEnd="6dp">
 
             <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
                 android:src="@drawable/ic_shortcut_ledger" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Open Ledger"
-                android:textColor="#E4E1EE"
-                android:textSize="12sp"
+                android:text="Ledger"
+                android:textColor="#FFFFFF"
+                android:textSize="11.5sp"
                 android:fontFamily="sans-serif-medium"
-                android:layout_marginStart="6dp" />
+                android:layout_marginStart="5dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -185,8 +185,8 @@
                 android:layout_height="wrap_content"
                 android:text="+ Add Entry"
                 android:textColor="#6BD8CB"
-                android:textSize="12sp"
-                android:fontFamily="sans-serif-medium" />
+                android:textSize="11.5sp"
+                android:fontFamily="sans-serif-bold" />
         </LinearLayout>
     </LinearLayout>
 

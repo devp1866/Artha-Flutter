@@ -1,459 +1,515 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:local_auth/local_auth.dart';
-import '../../../core/services/app_haptics.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/router/app_router.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/theme_provider.dart';
-import '../../../core/providers/biometric_provider.dart';
-import '../../../core/services/entitlement_service.dart';
-import '../../auth/providers/auth_provider.dart';
-import '../../../core/supabase/supabase_provider.dart';
-
-import 'delete_account_dialog.dart';
-import 'totp_enroll_screen.dart';
-import 'password_confirm_dialog.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/providers/auto_logout_provider.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../core/providers/biometric_provider.dart';
 import '../../../core/providers/currency_provider.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-
 import '../../../core/providers/user_provider.dart';
+import '../../../core/router/app_router.dart';
+import '../../../core/services/app_haptics.dart';
+import '../../../core/services/entitlement_service.dart';
+import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_provider.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../insights/providers/gemini_service.dart';
+import '../../ledger/widgets/monogram_avatar.dart';
+import 'delete_account_dialog.dart';
+import 'password_confirm_dialog.dart';
+import 'totp_enroll_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
+  String _themeLabel(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.system:
+        return 'System';
+      case ThemeMode.light:
+        return 'Light';
+      case ThemeMode.dark:
+        return 'Dark';
+    }
+  }
+
+  String _lockDelayLabel(int seconds) {
+    switch (seconds) {
+      case 0:
+        return 'Immediately';
+      case 60:
+        return '1 min';
+      case 300:
+        return '5 min';
+      default:
+        return '${seconds}s';
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
     final autoLogoutState = ref.watch(autoLogoutProvider);
     final mfaAsync = ref.watch(mfaStatusProvider);
     final userNameAsync = ref.watch(userNameProvider);
     final isAiOptedIn = ref.watch(aiInsightsOptInProvider);
+    final currencyCode = ref.watch(currencyProvider);
+    final currencySymbol =
+        NumberFormat.simpleCurrency(name: currencyCode).currencySymbol;
+    final themeMode = ref.watch(themeProvider);
+    final biometricEnabled = ref.watch(biometricEnabledProvider);
+    final biometricTimeout = ref.watch(biometricTimeoutProvider);
+
+    final email = Supabase.instance.client.auth.currentUser?.email ?? '';
+    final rawName = userNameAsync.value?.trim();
+    final displayName =
+        (rawName != null && rawName.isNotEmpty) ? rawName : 'Artha User';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
-        padding: const EdgeInsets.only(
-          left: AppSpacing.lg,
-          right: AppSpacing.lg,
-          top: AppSpacing.lg,
-          bottom: 120, // Fix for bottom navigation overlap
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          120,
         ),
         children: [
-          _SectionCard(
-            title: 'Account',
-            child: Column(
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.person_outline, color: context.appColors.primary),
-                  title: Text(
-                    userNameAsync.value ?? 'Unknown User',
-                    style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
-                  ),
-                  subtitle: Text(
-                    Supabase.instance.client.auth.currentUser?.email ?? '',
-                    style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
-                  ),
-                  trailing: Icon(Icons.edit_outlined, size: 18, color: context.appColors.onSurfaceVariant),
-                  onTap: () {
-                    AppHaptics.lightImpact();
-                    _showEditNameDialog(context, ref, userNameAsync.value ?? '');
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.security_rounded, color: context.appColors.primary),
-                  title: Text('Two-Factor Auth (2FA)', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: mfaAsync.when(
-                    data: (isMfaEnabled) => Switch(
-                      value: isMfaEnabled,
-                      activeTrackColor: context.appColors.primary,
-                      onChanged: (val) async {
-                        if (val) {
-                          // Enable MFA
-                          final result = await Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const TotpEnrollScreen()),
-                          );
-                          if (result == true) {
-                            ref.invalidate(mfaStatusProvider);
-                          }
-                        } else {
-                          // Disable MFA
-                          final confirmed = await showDialog<bool>(
-                            context: context,
-                            barrierDismissible: false,
-                            builder: (_) => const PasswordConfirmDialog(),
-                          );
-                          
-                          if (confirmed == true) {
-                            final client = ref.read(supabaseClientProvider);
-                            final factors = await client.auth.mfa.listFactors();
-                            for (final factor in factors.totp) {
-                              if (factor.status == FactorStatus.verified) {
-                                await client.auth.mfa.unenroll(factor.id);
-                              }
-                            }
-                            ref.invalidate(mfaStatusProvider);
-                          } else {
-                            // Reset switch if not confirmed by just invalidating
-                            ref.invalidate(mfaStatusProvider);
-                          }
-                        }
-                      },
-                    ),
-                    loading: () => const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                    error: (_, __) => const Icon(Icons.error, color: Colors.red),
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.logout, color: context.appColors.onSurfaceVariant),
-                  title: Text('Sign Out', style: AppTextStyles.bodyLg(color: context.appColors.onSurfaceVariant)),
-                  onTap: () {
-                    AppHaptics.mediumImpact();
-                    ref.read(authProvider.notifier).signOut();
-                    context.go(AppRoutes.login);
-                  },
-                ),
-                const Divider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.delete_forever_rounded, color: context.appColors.error),
-                  title: Text('Delete Account', style: AppTextStyles.bodyLg(color: context.appColors.error)),
-                  onTap: () {
-                    AppHaptics.heavyImpact();
-                    showDialog(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (context) => const DeleteAccountDialog(),
-                    );
-                  },
-                ),
-              ],
+          // ── 1. Compact Profile Header Card ────────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainer,
+              borderRadius: AppRadius.lgAll,
+              border: Border.all(color: colors.cardBorder),
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _SectionCard(
-            title: 'Preferences',
-            child: Column(
+            child: Row(
               children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: context.appColors.primary.withValues(alpha: 0.12),
-                    child: Text(
-                      NumberFormat.simpleCurrency(name: ref.watch(currencyProvider)).currencySymbol,
-                      style: AppTextStyles.bodyLg(color: context.appColors.primary),
-                    ),
-                  ),
-                  title: Text('Currency', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  subtitle: Text(
-                    'Currently: ${ref.watch(currencyProvider)} (${NumberFormat.simpleCurrency(name: ref.watch(currencyProvider)).currencySymbol})',
-                    style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
-                  ),
-                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () {
-                    AppHaptics.lightImpact();
-                    showModalBottomSheet(
-                      context: context,
-                      builder: (ctx) => _CurrencyPickerSheet(
-                        current: ref.watch(currencyProvider),
-                        onSelect: (code) {
-                          ref.read(currencyProvider.notifier).setCurrency(code);
-                          Navigator.pop(ctx);
-                        },
+                MonogramAvatar(name: displayName, radius: 24, fontSize: 16),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        style: AppTextStyles.titleMd(color: colors.onSurface)
+                            .copyWith(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    );
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.dark_mode_outlined, color: context.appColors.primary),
-                  title: Text('Theme', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: DropdownButton<ThemeMode>(
-                    value: ref.watch(themeProvider),
-                    items: const [
-                      DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
-                      DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
-                      DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+                      if (email.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          email,
+                          style: AppTextStyles.bodySm(
+                              color: colors.onSurfaceVariant),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ],
-                    onChanged: (mode) {
-                      if (mode != null) {
-                        AppHaptics.selectionClick();
-                        ref.read(themeProvider.notifier).setThemeMode(mode);
-                      }
-                    },
                   ),
                 ),
-                if (ref.watch(themeProvider) != ThemeMode.light)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.contrast_rounded, color: context.appColors.primary),
-                    title: Text('OLED Pitch Black', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                    subtitle: Text('True deep blacks to save battery on Super Retina & AMOLED displays', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                    trailing: Switch(
-                      value: ref.watch(oledModeProvider),
-                      onChanged: (val) {
-                        AppHaptics.selectionClick();
-                        ref.read(oledModeProvider.notifier).setOled(val);
-                      },
-                      activeTrackColor: context.appColors.primary,
-                    ),
-                  ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.fingerprint_rounded, color: context.appColors.primary),
-                  title: Text('App Lock', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  subtitle: Text('Require biometrics or device PIN to access Artha', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                  trailing: Switch(
-                    value: ref.watch(biometricEnabledProvider),
-                    onChanged: (val) async {
-                      AppHaptics.selectionClick();
-                      if (val) {
-                        try {
-                          final auth = LocalAuthentication();
-                          final supported = await auth.isDeviceSupported();
-                          final canCheck = await auth.canCheckBiometrics;
-                          if (!supported && !canCheck && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'No device PIN or biometrics found. App Lock will use your Artha password as fallback.',
-                                ),
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          }
-                        } catch (_) {}
-                      }
-                      await ref.read(biometricEnabledProvider.notifier).toggle(val);
-                    },
-                    activeTrackColor: context.appColors.primary,
-                  ),
-                ),
-                if (ref.watch(biometricEnabledProvider))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('Require Lock', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                    subtitle: Text('How quickly Artha locks when leaving the app', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                    trailing: DropdownButton<int>(
-                      value: ref.watch(biometricTimeoutProvider),
-                      items: const [
-                        DropdownMenuItem(value: 0, child: Text('Immediately')),
-                        DropdownMenuItem(value: 60, child: Text('1 minute')),
-                        DropdownMenuItem(value: 300, child: Text('5 minutes')),
-                      ],
-                      onChanged: (seconds) {
-                        if (seconds != null) {
-                          AppHaptics.selectionClick();
-                          ref.read(biometricTimeoutProvider.notifier).setTimeout(seconds);
-                        }
-                      },
-                    ),
-                  ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.timer_outlined, color: context.appColors.primary),
-                  title: Text('Auto-Logout', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  subtitle: Text('Require password after inactivity', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                  trailing: Switch(
-                    value: autoLogoutState.isEnabled,
-                    onChanged: (val) {
-                      AppHaptics.selectionClick();
-                      ref.read(autoLogoutProvider.notifier).setEnabled(val);
-                    },
-                    activeTrackColor: context.appColors.primary,
-                  ),
-                ),
-                if (autoLogoutState.isEnabled)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('Timeout Duration', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                    trailing: DropdownButton<int>(
-                      value: autoLogoutState.durationMinutes,
-                      items: const [
-                        DropdownMenuItem(value: 5, child: Text('5 minutes')),
-                        DropdownMenuItem(value: 15, child: Text('15 minutes')),
-                        DropdownMenuItem(value: 30, child: Text('30 minutes')),
-                        DropdownMenuItem(value: 60, child: Text('1 hour')),
-                      ],
-                      onChanged: (minutes) {
-                        if (minutes != null) {
-                          ref.read(autoLogoutProvider.notifier).setDuration(minutes);
-                        }
-                      },
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.notifications_active_outlined, color: context.appColors.primary),
-                  title: Text('Notifications', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(AppRoutes.notificationSettings),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.auto_awesome_outlined, color: context.appColors.primary),
-                  title: Text('AI Insights (Gemini)', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  subtitle: Text('Aggregated statistics only. No raw notes.', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                  trailing: Switch(
-                    value: isAiOptedIn,
-                    onChanged: (val) async {
-                      AppHaptics.selectionClick();
-                      final user = ref.read(supabaseClientProvider).auth.currentUser;
-                      await ref.read(geminiServiceProvider).setOptIn(val, userId: user?.id);
-                      ref.read(aiInsightsOptInProvider.notifier).state = val;
-                    },
-                    activeTrackColor: context.appColors.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _SectionCard(
-            title: 'Personal',
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.handshake_outlined,
-                  color: context.appColors.secondaryContainer),
-              title: Text('Personal Ledger',
-                  style: AppTextStyles.bodyLg(
-                      color: context.appColors.onSurface)),
-              subtitle: Text('Track who owes whom',
-                  style: AppTextStyles.bodySm(
-                      color: context.appColors.onSurfaceVariant)),
-              trailing: Icon(Icons.chevron_right_rounded,
-                  color: context.appColors.onSurfaceVariant),
-              onTap: () {
-                final hasAccess = ref.read(entitlementServiceProvider).hasAccess(FeatureKey.personalLedger);
-                if (hasAccess) {
-                  context.push(AppRoutes.ledger);
-                }
-              },
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _SectionCard(
-            title: 'Finance & Tools',
-            child: Column(
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.account_balance_wallet_rounded, color: context.appColors.primary),
-                  title: Text('Monthly Budgets', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () {
+                TextButton.icon(
+                  onPressed: () {
                     AppHaptics.lightImpact();
-                    context.push(AppRoutes.budgets);
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.event_repeat_rounded, color: context.appColors.primary),
-                  title: Text('Subscriptions', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () {
-                    AppHaptics.lightImpact();
-                    context.push(AppRoutes.subscriptions);
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.category_rounded, color: context.appColors.primary),
-                  title: Text('Categories', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () {
-                    AppHaptics.lightImpact();
-                    context.push(AppRoutes.categories);
-                  },
-                ),
-                const Divider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.repeat_rounded, color: context.appColors.primary),
-                  title: Text('Recurring Expenses', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () {
-                    AppHaptics.lightImpact();
-                    context.push(AppRoutes.recurringExpenses);
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.calendar_month_rounded, color: context.appColors.primary),
-                  title: Text('Year in Review', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () {
-                    AppHaptics.lightImpact();
-                    context.push(AppRoutes.yearInReview);
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.settings_backup_restore_rounded, color: context.appColors.primary),
-                  title: Text('Data, Backup & Imports', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  subtitle: Text('Full JSON backups, Excel & CSV imports', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                  trailing: Icon(Icons.chevron_right_rounded, color: context.appColors.onSurfaceVariant),
-                  onTap: () {
-                    AppHaptics.lightImpact();
-                    context.push(AppRoutes.manageImports);
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _SectionCard(
-            title: 'About',
-            child: Column(
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.support_agent_rounded, color: context.appColors.primary),
-                  title: Text('Contact / Support', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  subtitle: Text('https://artha-website-devkumar.vercel.app/support', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
-                  onTap: () => launchUrl(Uri.parse('https://artha-website-devkumar.vercel.app/support')),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.description_outlined, color: context.appColors.primary),
-                  title: Text('Terms of Service', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: Icon(Icons.open_in_new_rounded, size: 20, color: context.appColors.onSurfaceVariant),
-                  onTap: () => launchUrl(Uri.parse('https://artha-website-devkumar.vercel.app/terms')),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.privacy_tip_outlined, color: context.appColors.primary),
-                  title: Text('Privacy Policy', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                  trailing: Icon(Icons.open_in_new_rounded, size: 20, color: context.appColors.onSurfaceVariant),
-                  onTap: () => launchUrl(Uri.parse('https://artha-website-devkumar.vercel.app/privacy')),
-                ),
-                FutureBuilder<PackageInfo>(
-                  future: PackageInfo.fromPlatform(),
-                  builder: (context, snapshot) {
-                    final version = snapshot.hasData ? snapshot.data!.version : '1.0.3';
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.info_outline_rounded, color: context.appColors.primary),
-                      title: Text('App Version', style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-                      subtitle: Text(version, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                    _showEditNameDialog(
+                      context,
+                      ref,
+                      userNameAsync.value ?? '',
                     );
-                  }
+                  },
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Edit'),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 100),
+          const SizedBox(height: AppSpacing.lg),
 
+          // ── 2. App Preferences ────────────────────────────────────────────
+          const _GroupHeader(title: 'APPEARANCE & ALERTS'),
+          _SettingsGroup(
+            children: [
+              _SettingsRow(
+                icon: Icons.currency_exchange_rounded,
+                title: 'Currency',
+                trailingText: '$currencyCode ($currencySymbol)',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  showModalBottomSheet(
+                    context: context,
+                    builder: (ctx) => _CurrencyPickerSheet(
+                      current: currencyCode,
+                      onSelect: (code) {
+                        ref.read(currencyProvider.notifier).setCurrency(code);
+                        Navigator.pop(ctx);
+                      },
+                    ),
+                  );
+                },
+              ),
+              _SettingsRow(
+                icon: Icons.palette_outlined,
+                title: 'Theme',
+                trailing: DropdownButton<ThemeMode>(
+                  value: themeMode,
+                  underline: const SizedBox.shrink(),
+                  isDense: true,
+                  items: [
+                    for (final m in ThemeMode.values)
+                      DropdownMenuItem(value: m, child: Text(_themeLabel(m))),
+                  ],
+                  onChanged: (mode) {
+                    if (mode != null) {
+                      AppHaptics.selectionClick();
+                      ref.read(themeProvider.notifier).setThemeMode(mode);
+                    }
+                  },
+                ),
+              ),
+              if (themeMode != ThemeMode.light)
+                _SettingsSwitchRow(
+                  icon: Icons.contrast_rounded,
+                  title: 'OLED Pitch Black',
+                  subtitle: 'True black background for AMOLED displays',
+                  value: ref.watch(oledModeProvider),
+                  onChanged: (val) {
+                    AppHaptics.selectionClick();
+                    ref.read(oledModeProvider.notifier).setOled(val);
+                  },
+                ),
+              _SettingsRow(
+                icon: Icons.notifications_active_outlined,
+                title: 'Notifications',
+                subtitle: 'Alerts, digests & quiet hours',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.notificationSettings);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── 3. Security & Privacy ─────────────────────────────────────────
+          const _GroupHeader(title: 'SECURITY & PRIVACY'),
+          _SettingsGroup(
+            children: [
+              _SettingsSwitchRow(
+                icon: Icons.fingerprint_rounded,
+                title: 'App Lock',
+                subtitle: 'Require biometrics or device PIN on resume',
+                value: biometricEnabled,
+                onChanged: (val) async {
+                  AppHaptics.selectionClick();
+                  if (val) {
+                    try {
+                      final auth = LocalAuthentication();
+                      final supported = await auth.isDeviceSupported();
+                      final canCheck = await auth.canCheckBiometrics;
+                      if (!supported && !canCheck && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'No device PIN or biometrics found. App Lock will use your Artha password as fallback.',
+                            ),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    } catch (_) {}
+                  }
+                  await ref.read(biometricEnabledProvider.notifier).toggle(val);
+                },
+              ),
+              if (biometricEnabled)
+                _SettingsRow(
+                  icon: Icons.lock_clock_outlined,
+                  title: 'Lock Delay',
+                  trailing: DropdownButton<int>(
+                    value: biometricTimeout,
+                    underline: const SizedBox.shrink(),
+                    isDense: true,
+                    items: const [0, 60, 300]
+                        .map(
+                          (s) => DropdownMenuItem(
+                            value: s,
+                            child: Text(_lockDelayLabel(s)),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (seconds) {
+                      if (seconds != null) {
+                        AppHaptics.selectionClick();
+                        ref
+                            .read(biometricTimeoutProvider.notifier)
+                            .setTimeout(seconds);
+                      }
+                    },
+                  ),
+                ),
+              _SettingsRow(
+                icon: Icons.verified_user_outlined,
+                title: 'Two-Factor Auth (2FA)',
+                trailing: mfaAsync.when(
+                  data: (isMfaEnabled) => Switch(
+                    value: isMfaEnabled,
+                    activeTrackColor: colors.primary,
+                    onChanged: (val) async {
+                      if (val) {
+                        final result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const TotpEnrollScreen()),
+                        );
+                        if (result == true) {
+                          ref.invalidate(mfaStatusProvider);
+                        }
+                      } else {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (_) => const PasswordConfirmDialog(),
+                        );
+                        if (confirmed == true) {
+                          final client = ref.read(supabaseClientProvider);
+                          final factors = await client.auth.mfa.listFactors();
+                          for (final factor in factors.totp) {
+                            if (factor.status == FactorStatus.verified) {
+                              await client.auth.mfa.unenroll(factor.id);
+                            }
+                          }
+                        }
+                        ref.invalidate(mfaStatusProvider);
+                      }
+                    },
+                  ),
+                  loading: () => const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  error: (_, __) => Icon(Icons.error, color: colors.error),
+                ),
+              ),
+              _SettingsSwitchRow(
+                icon: Icons.timer_outlined,
+                title: 'Auto-Logout',
+                subtitle: 'Require password after inactivity',
+                value: autoLogoutState.isEnabled,
+                onChanged: (val) {
+                  AppHaptics.selectionClick();
+                  ref.read(autoLogoutProvider.notifier).setEnabled(val);
+                },
+              ),
+              if (autoLogoutState.isEnabled)
+                _SettingsRow(
+                  icon: Icons.hourglass_bottom_rounded,
+                  title: 'Inactivity Timeout',
+                  trailing: DropdownButton<int>(
+                    value: autoLogoutState.durationMinutes,
+                    underline: const SizedBox.shrink(),
+                    isDense: true,
+                    items: const [
+                      DropdownMenuItem(value: 5, child: Text('5 min')),
+                      DropdownMenuItem(value: 15, child: Text('15 min')),
+                      DropdownMenuItem(value: 30, child: Text('30 min')),
+                      DropdownMenuItem(value: 60, child: Text('1 hr')),
+                    ],
+                    onChanged: (minutes) {
+                      if (minutes != null) {
+                        ref
+                            .read(autoLogoutProvider.notifier)
+                            .setDuration(minutes);
+                      }
+                    },
+                  ),
+                ),
+              _SettingsSwitchRow(
+                icon: Icons.auto_awesome_outlined,
+                title: 'AI Insights (Gemini)',
+                subtitle: 'Uses aggregated totals only • No private notes',
+                value: isAiOptedIn,
+                onChanged: (val) async {
+                  AppHaptics.selectionClick();
+                  final user =
+                      ref.read(supabaseClientProvider).auth.currentUser;
+                  await ref
+                      .read(geminiServiceProvider)
+                      .setOptIn(val, userId: user?.id);
+                  ref.read(aiInsightsOptInProvider.notifier).state = val;
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── 4. Workspace & Planning ───────────────────────────────────────
+          const _GroupHeader(title: 'LEDGER & PLANNING'),
+          _SettingsGroup(
+            children: [
+              _SettingsRow(
+                icon: Icons.handshake_outlined,
+                iconColor: colors.secondaryContainer,
+                title: 'Personal Ledger',
+                subtitle: 'Split balances & reminders',
+                onTap: () {
+                  final hasAccess = ref
+                      .read(entitlementServiceProvider)
+                      .hasAccess(FeatureKey.personalLedger);
+                  if (hasAccess) {
+                    context.push(AppRoutes.ledger);
+                  }
+                },
+              ),
+              _SettingsRow(
+                icon: Icons.account_balance_wallet_outlined,
+                title: 'Monthly Budgets',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.budgets);
+                },
+              ),
+              _SettingsRow(
+                icon: Icons.event_repeat_rounded,
+                title: 'Subscriptions',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.subscriptions);
+                },
+              ),
+              _SettingsRow(
+                icon: Icons.repeat_rounded,
+                title: 'Recurring Expenses',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.recurringExpenses);
+                },
+              ),
+              _SettingsRow(
+                icon: Icons.category_outlined,
+                title: 'Categories',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.categories);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── 5. Data & Archive ─────────────────────────────────────────────
+          const _GroupHeader(title: 'DATA & ARCHIVE'),
+          _SettingsGroup(
+            children: [
+              _SettingsRow(
+                icon: Icons.enhanced_encryption_outlined,
+                title: 'Backup, Restore & Imports',
+                subtitle: 'Passphrase-encrypted JSON, Excel & CSV',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.manageImports);
+                },
+              ),
+              _SettingsRow(
+                icon: Icons.calendar_month_outlined,
+                title: 'Year in Review',
+                subtitle: 'Annual financial highlight reel',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.yearInReview);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── 6. Support & Legal ────────────────────────────────────────────
+          const _GroupHeader(title: 'ABOUT'),
+          _SettingsGroup(
+            children: [
+              _SettingsRow(
+                icon: Icons.support_agent_rounded,
+                title: 'Help & Support',
+                trailingIcon: Icons.open_in_new_rounded,
+                onTap: () => launchUrl(
+                  Uri.parse('https://artha-website-devkumar.vercel.app/support'),
+                ),
+              ),
+              _SettingsRow(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Privacy Policy',
+                trailingIcon: Icons.open_in_new_rounded,
+                onTap: () => launchUrl(
+                  Uri.parse('https://artha-website-devkumar.vercel.app/privacy'),
+                ),
+              ),
+              _SettingsRow(
+                icon: Icons.description_outlined,
+                title: 'Terms of Service',
+                trailingIcon: Icons.open_in_new_rounded,
+                onTap: () => launchUrl(
+                  Uri.parse('https://artha-website-devkumar.vercel.app/terms'),
+                ),
+              ),
+              FutureBuilder<PackageInfo>(
+                future: PackageInfo.fromPlatform(),
+                builder: (context, snapshot) {
+                  final version =
+                      snapshot.hasData ? snapshot.data!.version : '1.0.3';
+                  return _SettingsRow(
+                    icon: Icons.info_outline_rounded,
+                    title: 'App Version',
+                    trailingText: 'v$version',
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xl),
+
+          // ── 7. Account Session Footer ─────────────────────────────────────
+          OutlinedButton.icon(
+            onPressed: () {
+              AppHaptics.mediumImpact();
+              ref.read(authProvider.notifier).signOut();
+              context.go(AppRoutes.login);
+            },
+            icon: const Icon(Icons.logout_rounded, size: 18),
+            label: const Text('Sign Out'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              side: BorderSide(color: colors.outlineVariant),
+              shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: TextButton.icon(
+              onPressed: () {
+                AppHaptics.heavyImpact();
+                showDialog(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (context) => const DeleteAccountDialog(),
+                );
+              },
+              icon: Icon(Icons.delete_outline_rounded,
+                  size: 16, color: colors.error),
+              label: Text(
+                'Delete Account',
+                style: AppTextStyles.bodySm(color: colors.error)
+                    .copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -501,45 +557,171 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-class _SectionCard extends StatelessWidget {
+class _GroupHeader extends StatelessWidget {
   final String title;
-  final Widget child;
+  const _GroupHeader({required this.title});
 
-  const _SectionCard({
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title,
+        style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)
+            .copyWith(letterSpacing: 1.0),
+      ),
+    );
+  }
+}
+
+class _SettingsGroup extends StatelessWidget {
+  final List<Widget> children;
+  const _SettingsGroup({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Material(
+      color: colors.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.lgAll,
+        side: BorderSide(color: colors.cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < children.length; i++) ...[
+            children[i],
+            if (i < children.length - 1)
+              Divider(
+                height: 1,
+                indent: 52,
+                color: colors.outlineVariant.withValues(alpha: 0.35),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final String title;
+  final String? subtitle;
+  final String? trailingText;
+  final Widget? trailing;
+  final IconData trailingIcon;
+  final VoidCallback? onTap;
+
+  const _SettingsRow({
+    required this.icon,
+    this.iconColor,
     required this.title,
-    required this.child,
+    this.subtitle,
+    this.trailingText,
+    this.trailing,
+    this.trailingIcon = Icons.chevron_right_rounded,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: context.appColors.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.lgAll,
-        side: BorderSide(color: context.appColors.cardBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            child,
-          ],
+    final colors = context.appColors;
+    final resolvedIconColor = iconColor ?? colors.primary;
+
+    return ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      leading: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: resolvedIconColor.withValues(alpha: 0.12),
+          borderRadius: AppRadius.smAll,
         ),
+        child: Icon(icon, size: 18, color: resolvedIconColor),
+      ),
+      title: Text(
+        title,
+        style: AppTextStyles.bodyMd(color: colors.onSurface)
+            .copyWith(fontWeight: FontWeight.w500),
+      ),
+      subtitle: subtitle != null
+          ? Text(
+              subtitle!,
+              style: AppTextStyles.bodyXs(color: colors.onSurfaceVariant),
+            )
+          : null,
+      trailing: trailing ??
+          (trailingText != null
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      trailingText!,
+                      style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                    ),
+                    if (onTap != null) ...[
+                      const SizedBox(width: 4),
+                      Icon(trailingIcon,
+                          size: 18, color: colors.onSurfaceVariant),
+                    ],
+                  ],
+                )
+              : (onTap != null
+                  ? Icon(trailingIcon, size: 18, color: colors.onSurfaceVariant)
+                  : null)),
+    );
+  }
+}
+
+class _SettingsSwitchRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SettingsSwitchRow({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      leading: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: 0.12),
+          borderRadius: AppRadius.smAll,
+        ),
+        child: Icon(icon, size: 18, color: colors.primary),
+      ),
+      title: Text(
+        title,
+        style: AppTextStyles.bodyMd(color: colors.onSurface)
+            .copyWith(fontWeight: FontWeight.w500),
+      ),
+      subtitle: subtitle != null
+          ? Text(
+              subtitle!,
+              style: AppTextStyles.bodyXs(color: colors.onSurfaceVariant),
+            )
+          : null,
+      trailing: Switch(
+        value: value,
+        activeTrackColor: colors.primary,
+        onChanged: onChanged,
       ),
     );
   }
@@ -575,8 +757,12 @@ class _CurrencyPickerSheet extends StatelessWidget {
           final code = currencies.keys.elementAt(index);
           final name = currencies.values.elementAt(index);
           return ListTile(
-            title: Text(name, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-            trailing: current == code ? Icon(Icons.check, color: context.appColors.primary) : null,
+            title: Text(name,
+                style: AppTextStyles.bodyLg(
+                    color: context.appColors.onSurface)),
+            trailing: current == code
+                ? Icon(Icons.check, color: context.appColors.primary)
+                : null,
             onTap: () {
               AppHaptics.lightImpact();
               onSelect(code);

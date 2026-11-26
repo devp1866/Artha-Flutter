@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/app_haptics.dart';
+import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
@@ -59,6 +61,7 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
 
       ref.invalidate(monthlyBudgetsProvider);
       ref.invalidate(homeBudgetsProvider);
+      unawaited(refreshWidgetsFromRepo(ref));
       
       if (mounted) {
         if (context.canPop()) {

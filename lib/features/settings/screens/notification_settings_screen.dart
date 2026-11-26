@@ -1,21 +1,34 @@
+import 'dart:async';
+import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/app_theme.dart';
+
 import '../../../core/services/app_haptics.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/theme/app_theme.dart';
 import '../providers/notification_settings_provider.dart';
-
-import 'package:app_settings/app_settings.dart';
 
 class NotificationSettingsScreen extends ConsumerStatefulWidget {
   const NotificationSettingsScreen({super.key});
 
   @override
-  ConsumerState<NotificationSettingsScreen> createState() => _NotificationSettingsScreenState();
+  ConsumerState<NotificationSettingsScreen> createState() =>
+      _NotificationSettingsScreenState();
 }
 
-class _NotificationSettingsScreenState extends ConsumerState<NotificationSettingsScreen> {
+class _NotificationSettingsScreenState
+    extends ConsumerState<NotificationSettingsScreen> {
   bool _osEnabled = true;
+
+  static const Map<int, String> _weekdayNames = {
+    1: 'Monday',
+    2: 'Tuesday',
+    3: 'Wednesday',
+    4: 'Thursday',
+    5: 'Friday',
+    6: 'Saturday',
+    7: 'Sunday',
+  };
 
   @override
   void initState() {
@@ -31,23 +44,31 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
     }
   }
 
+  Future<void> _updateAndReschedule(NotificationSettings updated) async {
+    await ref.read(notificationSettingsProvider.notifier).updateSettings(updated);
+    unawaited(NotificationService().rescheduleAll(ref));
+    unawaited(NotificationService().calculateAndScheduleWeeklyDigest(ref));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final settings = ref.watch(notificationSettingsProvider);
-    final notifier = ref.read(notificationSettingsProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Notifications')),
       body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md, AppSpacing.md, AppSpacing.md, 100,
+        ),
         children: [
           if (!_osEnabled)
             Container(
               margin: const EdgeInsets.only(bottom: AppSpacing.lg),
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: context.appColors.errorContainer.withValues(alpha: 0.1),
-                border: Border.all(color: context.appColors.error.withValues(alpha: 0.5)),
+                color: colors.errorContainer.withValues(alpha: 0.12),
+                border: Border.all(color: colors.error.withValues(alpha: 0.5)),
                 borderRadius: AppRadius.lgAll,
               ),
               child: Column(
@@ -55,12 +76,12 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.warning_amber_rounded, color: context.appColors.error),
+                      Icon(Icons.warning_amber_rounded, color: colors.error),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                         child: Text(
-                          'Notifications are disabled in your system settings. Turn them on to receive updates and alerts.',
-                          style: AppTextStyles.bodySm(color: context.appColors.onSurface),
+                          'System notifications are turned off. Enable them to receive budget alerts and bill reminders.',
+                          style: AppTextStyles.bodySm(color: colors.onSurface),
                         ),
                       ),
                     ],
@@ -68,8 +89,13 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
                   const SizedBox(height: AppSpacing.sm),
                   FilledButton.tonalIcon(
                     onPressed: () async {
-                      await AppSettings.openAppSettings(type: AppSettingsType.notification);
-                      Future.delayed(const Duration(seconds: 1), _checkOsPermissions);
+                      await AppSettings.openAppSettings(
+                        type: AppSettingsType.notification,
+                      );
+                      Future.delayed(
+                        const Duration(seconds: 1),
+                        _checkOsPermissions,
+                      );
                     },
                     icon: const Icon(Icons.settings_outlined, size: 16),
                     label: const Text('Open System Notification Settings'),
@@ -77,101 +103,245 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
                 ],
               ),
             ),
-          
-          Text('Alert Types', style: AppTextStyles.titleMd(color: context.appColors.primary)),
-          const SizedBox(height: AppSpacing.sm),
-          _buildToggle(
-            title: 'Budget Alerts',
-            subtitle: 'Immediate alerts when you cross 80% or 100% of a budget',
-            value: settings.budgetAlertsEnabled,
-            onChanged: (val) => notifier.updateSettings(settings.copyWith(budgetAlertsEnabled: val)),
-            context: context,
-          ),
-          _buildToggle(
-            title: 'Subscription Reminders',
-            subtitle: 'Reminders 2 days before a subscription renews',
-            value: settings.subscriptionRemindersEnabled,
-            onChanged: (val) => notifier.updateSettings(settings.copyWith(subscriptionRemindersEnabled: val)),
-            context: context,
-          ),
-          _buildToggle(
-            title: 'Ledger Reminders',
-            subtitle: 'Scheduled reminders for unsettled debts',
-            value: settings.ledgerRemindersEnabled,
-            onChanged: (val) => notifier.updateSettings(settings.copyWith(ledgerRemindersEnabled: val)),
-            context: context,
-          ),
-          _buildToggle(
-            title: 'Weekly Digest',
-            subtitle: 'A weekly summary of your spending and pace',
-            value: settings.weeklyDigestEnabled,
-            onChanged: (val) => notifier.updateSettings(settings.copyWith(weeklyDigestEnabled: val)),
-            context: context,
-          ),
-          _buildToggle(
-            title: 'Daily Logging Reminder',
-            subtitle: 'Don\'t forget to log your daily expenses',
-            value: settings.dailyLoggingReminderEnabled,
-            onChanged: (val) => notifier.updateSettings(settings.copyWith(dailyLoggingReminderEnabled: val)),
-            context: context,
-          ),
-          if (settings.dailyLoggingReminderEnabled)
-            ListTile(
-              title: const Text('Reminder Time'),
-              trailing: Text(settings.dailyLoggingTime.format(context), style: AppTextStyles.bodyLg(color: context.appColors.primary)),
-              onTap: () async {
-                final time = await showTimePicker(context: context, initialTime: settings.dailyLoggingTime);
-                if (time != null) notifier.updateSettings(settings.copyWith(dailyLoggingTime: time));
-              },
-            ),
-          _buildToggle(
-            title: 'Mid-Month Budget Check',
-            subtitle: 'Get notified if spending pace exceeds 60% mid-month',
-            value: settings.midMonthBudgetCheckEnabled,
-            onChanged: (val) => notifier.updateSettings(settings.copyWith(midMonthBudgetCheckEnabled: val)),
-            context: context,
-          ),
-          _buildToggle(
-            title: 'Savings Milestone',
-            subtitle: 'Celebrate when you spend less than last month',
-            value: settings.savingsMilestoneEnabled,
-            onChanged: (val) => notifier.updateSettings(settings.copyWith(savingsMilestoneEnabled: val)),
-            context: context,
-          ),
-          
-          const SizedBox(height: AppSpacing.xxl),
-          Text('Quiet Hours', style: AppTextStyles.titleMd(color: context.appColors.primary)),
-          const SizedBox(height: AppSpacing.sm),
+
           Text(
-            'Defers non-urgent notifications (subscriptions, ledger, digest) until quiet hours are over.',
-            style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
+            'REAL-TIME ALERTS',
+            style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
           ),
-          const SizedBox(height: AppSpacing.md),
-          _buildToggle(
-            title: 'Enable Quiet Hours',
-            subtitle: null,
-            value: settings.quietHoursEnabled,
-            onChanged: (val) => notifier.updateSettings(settings.copyWith(quietHoursEnabled: val)),
-            context: context,
+          const SizedBox(height: AppSpacing.xs),
+          _NotificationCard(
+            children: [
+              _buildToggle(
+                title: 'Budget Alerts',
+                subtitle: 'Warn when a monthly budget hits 80% or 100%',
+                value: settings.budgetAlertsEnabled,
+                onChanged: (val) => _updateAndReschedule(
+                  settings.copyWith(budgetAlertsEnabled: val),
+                ),
+                context: context,
+              ),
+              _buildToggle(
+                title: 'Subscription Renewals',
+                subtitle: 'Notify 3 days ahead and on renewal morning',
+                value: settings.subscriptionRemindersEnabled,
+                onChanged: (val) => _updateAndReschedule(
+                  settings.copyWith(subscriptionRemindersEnabled: val),
+                ),
+                context: context,
+              ),
+              _buildToggle(
+                title: 'Ledger Settlements',
+                subtitle: 'Daily summary when friends owe you or you owe',
+                value: settings.ledgerRemindersEnabled,
+                onChanged: (val) => _updateAndReschedule(
+                  settings.copyWith(ledgerRemindersEnabled: val),
+                ),
+                context: context,
+              ),
+            ],
           ),
-          if (settings.quietHoursEnabled) ...[
-            ListTile(
-              title: const Text('Start Time'),
-              trailing: Text(settings.quietHoursStart.format(context), style: AppTextStyles.bodyLg(color: context.appColors.primary)),
-              onTap: () async {
-                final time = await showTimePicker(context: context, initialTime: settings.quietHoursStart);
-                if (time != null) notifier.updateSettings(settings.copyWith(quietHoursStart: time));
-              },
+
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'CHECK-INS & DIGESTS',
+            style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _NotificationCard(
+            children: [
+              _buildToggle(
+                title: 'Daily Logging Reminder',
+                subtitle: 'Skipped automatically if you already logged today',
+                value: settings.dailyLoggingReminderEnabled,
+                onChanged: (val) => _updateAndReschedule(
+                  settings.copyWith(dailyLoggingReminderEnabled: val),
+                ),
+                context: context,
+              ),
+              if (settings.dailyLoggingReminderEnabled)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: const Text('Daily Reminder Time'),
+                  trailing: Text(
+                    settings.dailyLoggingTime.format(context),
+                    style: AppTextStyles.bodyMd(color: colors.primary)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  onTap: () async {
+                    final time = await showTimePicker(
+                      context: context,
+                      initialTime: settings.dailyLoggingTime,
+                    );
+                    if (time != null) {
+                      await _updateAndReschedule(
+                        settings.copyWith(dailyLoggingTime: time),
+                      );
+                    }
+                  },
+                ),
+              _buildToggle(
+                title: 'Weekly Digest',
+                subtitle: 'Weekly spending total, budget pace & top category',
+                value: settings.weeklyDigestEnabled,
+                onChanged: (val) => _updateAndReschedule(
+                  settings.copyWith(weeklyDigestEnabled: val),
+                ),
+                context: context,
+              ),
+              if (settings.weeklyDigestEnabled) ...[
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: const Text('Digest Day'),
+                  trailing: DropdownButton<int>(
+                    value: settings.digestDay,
+                    underline: const SizedBox.shrink(),
+                    isDense: true,
+                    items: _weekdayNames.entries
+                        .map(
+                          (e) => DropdownMenuItem(
+                            value: e.key,
+                            child: Text(e.value),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (day) {
+                      if (day != null) {
+                        AppHaptics.selectionClick();
+                        _updateAndReschedule(
+                          settings.copyWith(digestDay: day),
+                        );
+                      }
+                    },
+                  ),
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: const Text('Digest Time'),
+                  trailing: Text(
+                    settings.digestTime.format(context),
+                    style: AppTextStyles.bodyMd(color: colors.primary)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  onTap: () async {
+                    final time = await showTimePicker(
+                      context: context,
+                      initialTime: settings.digestTime,
+                    );
+                    if (time != null) {
+                      await _updateAndReschedule(
+                        settings.copyWith(digestTime: time),
+                      );
+                    }
+                  },
+                ),
+              ],
+              _buildToggle(
+                title: 'Mid-Month Pace Check',
+                subtitle: '15th-of-month pace evaluation & month-end check',
+                value: settings.midMonthBudgetCheckEnabled,
+                onChanged: (val) => _updateAndReschedule(
+                  settings.copyWith(midMonthBudgetCheckEnabled: val),
+                ),
+                context: context,
+              ),
+              _buildToggle(
+                title: 'Monthly Savings Review',
+                subtitle: '1st-of-month comparison against prior month spend',
+                value: settings.savingsMilestoneEnabled,
+                onChanged: (val) => _updateAndReschedule(
+                  settings.copyWith(savingsMilestoneEnabled: val),
+                ),
+                context: context,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'QUIET HOURS',
+            style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _NotificationCard(
+            children: [
+              _buildToggle(
+                title: 'Enable Quiet Hours',
+                subtitle:
+                    'Defer scheduled reminders until quiet hours end',
+                value: settings.quietHoursEnabled,
+                onChanged: (val) => _updateAndReschedule(
+                  settings.copyWith(quietHoursEnabled: val),
+                ),
+                context: context,
+              ),
+              if (settings.quietHoursEnabled) ...[
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: const Text('Start Time'),
+                  trailing: Text(
+                    settings.quietHoursStart.format(context),
+                    style: AppTextStyles.bodyMd(color: colors.primary)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  onTap: () async {
+                    final time = await showTimePicker(
+                      context: context,
+                      initialTime: settings.quietHoursStart,
+                    );
+                    if (time != null) {
+                      await _updateAndReschedule(
+                        settings.copyWith(quietHoursStart: time),
+                      );
+                    }
+                  },
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  title: const Text('End Time'),
+                  trailing: Text(
+                    settings.quietHoursEnd.format(context),
+                    style: AppTextStyles.bodyMd(color: colors.primary)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  onTap: () async {
+                    final time = await showTimePicker(
+                      context: context,
+                      initialTime: settings.quietHoursEnd,
+                    );
+                    if (time != null) {
+                      await _updateAndReschedule(
+                        settings.copyWith(quietHoursEnd: time),
+                      );
+                    }
+                  },
+                ),
+              ],
+            ],
+          ),
+
+          const SizedBox(height: AppSpacing.lg),
+          OutlinedButton.icon(
+            onPressed: () async {
+              AppHaptics.lightImpact();
+              await NotificationService().requestNotificationPermissions();
+              await NotificationService().sendTestNotification();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Test notification sent!'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.notifications_none_rounded, size: 18),
+            label: const Text('Send Test Notification'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              side: BorderSide(color: colors.outlineVariant),
+              shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
             ),
-            ListTile(
-              title: const Text('End Time'),
-              trailing: Text(settings.quietHoursEnd.format(context), style: AppTextStyles.bodyLg(color: context.appColors.primary)),
-              onTap: () async {
-                final time = await showTimePicker(context: context, initialTime: settings.quietHoursEnd);
-                if (time != null) notifier.updateSettings(settings.copyWith(quietHoursEnd: time));
-              },
-            ),
-          ]
+          ),
         ],
       ),
     );
@@ -184,16 +354,58 @@ class _NotificationSettingsScreenState extends ConsumerState<NotificationSetting
     required ValueChanged<bool> onChanged,
     required BuildContext context,
   }) {
+    final colors = context.appColors;
     return SwitchListTile(
-      title: Text(title, style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
-      subtitle: subtitle != null ? Text(subtitle, style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)) : null,
+      title: Text(
+        title,
+        style: AppTextStyles.bodyMd(color: colors.onSurface)
+            .copyWith(fontWeight: FontWeight.w500),
+      ),
+      subtitle: subtitle != null
+          ? Text(
+              subtitle,
+              style: AppTextStyles.bodyXs(color: colors.onSurfaceVariant),
+            )
+          : null,
       value: value,
       onChanged: (newVal) {
         AppHaptics.selectionClick();
         onChanged(newVal);
       },
-      activeTrackColor: context.appColors.primary,
-      contentPadding: EdgeInsets.zero,
+      activeTrackColor: colors.primary,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+    );
+  }
+}
+
+class _NotificationCard extends StatelessWidget {
+  final List<Widget> children;
+  const _NotificationCard({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Material(
+      color: colors.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.lgAll,
+        side: BorderSide(color: colors.cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < children.length; i++) ...[
+            children[i],
+            if (i < children.length - 1)
+              Divider(
+                height: 1,
+                indent: 14,
+                color: colors.outlineVariant.withValues(alpha: 0.3),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }

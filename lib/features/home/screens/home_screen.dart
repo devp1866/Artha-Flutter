@@ -18,7 +18,7 @@ import '../../analytics/providers/budget_provider.dart';
 import '../../../core/providers/privacy_provider.dart';
 import '../../history/providers/history_paginated_provider.dart';
 import '../../../core/services/notification_service.dart';
-import '../../../core/services/widget_service.dart';
+import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/widgets/offline_sync_badge.dart';
 import '../widgets/due_bills_banner.dart';
@@ -29,7 +29,6 @@ import '../../expenses/widgets/quick_preset_strip.dart';
 import '../../history/screens/widgets/transaction_action_sheet.dart';
 import '../../insights/screens/widgets/category_drilldown_sheet.dart';
 import '../../ledger/providers/ledger_provider.dart';
-import '../../../core/categories/app_categories.dart';
 import '../../../core/providers/user_provider.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -42,105 +41,21 @@ class HomeScreen extends ConsumerWidget {
     // Request notification permission if needed (prompt new users on registration/onboarding)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService().requestPermissionIfNeeded(context);
+      unawaited(refreshWidgetsFromRepo(ref));
     });
 
-    // Central helper to keep home screen widgets synchronized with latest figures
-    void syncWidget(List<Expense> expenses) {
-      final total = expenses.fold(0.0, (s, e) => s + e.amount);
-      final monthLabel = DateFormat('MMMM yyyy').format(ref.read(currentMonthProvider));
-      final budgets = ref.read(homeBudgetsProvider).valueOrNull ?? [];
-      final totalBudget = budgets.fold(0.0, (s, b) => s + b.amount);
-      final remaining = (totalBudget > total) ? (totalBudget - total) : 0.0;
-      final currency = ref.read(currencyProvider);
-      
-      WidgetService.updateMonthlyTotal(
-        total: total,
-        monthLabel: monthLabel,
-        budgetRemaining: remaining,
-        currencyCode: currency,
-      );
-
-      // Compute and sync Category Spending widget
-      final Map<String, double> categoryTotals = {};
-      for (final e in expenses) {
-        categoryTotals[e.categoryId] = (categoryTotals[e.categoryId] ?? 0.0) + e.amount;
-      }
-      final categories = ref.read(categoryProvider);
-      final sortedEntries = categoryTotals.entries.toList()
-        ..sort((a, b) => b.value.compareTo(a.value));
-
-      final List<Map<String, dynamic>> categoryBreakdown = [];
-      for (final entry in sortedEntries) {
-        final cat = categories.firstWhere(
-          (c) => c.id == entry.key,
-          orElse: () => const AppCategory(
-            id: '',
-            name: 'General',
-            icon: Icons.tag_rounded,
-            color: Color(0xFF8B5CF6),
-            bgColor: Color(0xFF1F1F28),
-          ),
-        );
-        final percent = total > 0 ? (entry.value / total) : 0.0;
-        final colorHex = cat.color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2);
-        categoryBreakdown.add({
-          'name': cat.name,
-          'amount': formatCurrency(entry.value, currency),
-          'percent': percent,
-          'color': colorHex,
-        });
-      }
-
-      WidgetService.updateCategoryWidget(
-        topCategories: categoryBreakdown,
-        totalSpend: total,
-        currencyCode: currency,
-      );
-    }
-
-    // Sync Personal Ledger widget
-    void syncLedger(List<PersonBalance> people) {
-      double totalReceive = 0;
-      double totalPay = 0;
-      for (final pb in people) {
-        if (pb.netBalance > 0) {
-          totalReceive += pb.netBalance;
-        } else if (pb.netBalance < 0) {
-          totalPay += pb.netBalance.abs();
-        }
-      }
-      final currency = ref.read(currencyProvider);
-      WidgetService.updateLedgerWidget(
-        netBalance: totalReceive - totalPay,
-        youllGet: totalReceive,
-        youOwe: totalPay,
-        currencyCode: currency,
-      );
-    }
-
-    // Schedule post-frame synchronization
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (expensesAsync.hasValue) {
-        syncWidget(expensesAsync.value!);
-      }
-      final ledgerData = ref.read(ledgerPeopleProvider).valueOrNull;
-      if (ledgerData != null) {
-        syncLedger(ledgerData);
-      }
-    });
-
-    // Keep home screen widgets updated on subsequent provider changes
+    // Keep home screen widgets updated with current-month figures whenever underlying data changes
     ref.listen(monthlyExpensesProvider, (_, next) {
-      next.whenData(syncWidget);
+      if (next.hasValue) unawaited(refreshWidgetsFromRepo(ref));
     });
     ref.listen(homeBudgetsProvider, (_, next) {
-      final expenses = ref.read(monthlyExpensesProvider).valueOrNull;
-      if (expenses != null) {
-        syncWidget(expenses);
-      }
+      if (next.hasValue) unawaited(refreshWidgetsFromRepo(ref));
     });
     ref.listen(ledgerPeopleProvider, (_, next) {
-      next.whenData(syncLedger);
+      if (next.hasValue) unawaited(refreshWidgetsFromRepo(ref));
+    });
+    ref.listen(currencyProvider, (_, __) {
+      unawaited(refreshWidgetsFromRepo(ref));
     });
 
     final now = DateTime.now();
@@ -192,17 +107,22 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
+        titleSpacing: AppSpacing.md,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  '$greeting$displayName',
-                  style: AppTextStyles.titleMd(color: context.appColors.onSurface)
-                      .copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.2),
+                Flexible(
+                  child: Text(
+                    '$greeting$displayName',
+                    style: AppTextStyles.titleMd(color: context.appColors.onSurface)
+                        .copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.2),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                  ),
                 ),
                 const SizedBox(width: 4),
                 Text(timeEmoji, style: const TextStyle(fontSize: 14)),
@@ -212,6 +132,8 @@ class HomeScreen extends ConsumerWidget {
             Text(
               todaySubtitle,
               style: AppTextStyles.bodyXs(color: context.appColors.onSurfaceVariant),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),

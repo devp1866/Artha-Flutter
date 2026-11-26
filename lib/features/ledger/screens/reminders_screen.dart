@@ -1,16 +1,25 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:share_plus/share_plus.dart';
 
+import '../../../core/providers/currency_provider.dart';
+import '../../../core/providers/privacy_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/services/app_haptics.dart';
+import '../../../core/services/notification_service.dart';
+import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../models/ledger_entry.dart';
 import '../providers/ledger_provider.dart';
+import '../providers/split_reimbursement_provider.dart';
+import '../widgets/monogram_avatar.dart';
+import 'widgets/whatsapp_reminder_sheet.dart';
 
 enum ReminderDirectionFilter { all, toCollect, toPay }
 
@@ -28,6 +37,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   String _searchQuery = '';
   ReminderDirectionFilter _directionFilter = ReminderDirectionFilter.all;
   ReminderUrgencyFilter _urgencyFilter = ReminderUrgencyFilter.all;
+  String? _settlingEntryId;
 
   @override
   void dispose() {
@@ -35,10 +45,140 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     super.dispose();
   }
 
+  Future<void> _openWhatsAppReminderFor(
+    UnsettledEntryInfo info,
+    List<UnsettledEntryInfo> allEntries,
+    String currencyCode,
+  ) async {
+    AppHaptics.lightImpact();
+    final prefs = ref.read(sharedPreferencesProvider);
+    final key = 'ledger_phone_${info.person.id}';
+    final storedPhone = prefs.getString(key);
+
+    final personEntries = allEntries
+        .where((e) => e.person.id == info.person.id)
+        .map((e) => e.entry)
+        .toList();
+    double net = 0;
+    for (final e in personEntries) {
+      net += e.direction == LedgerDirection.owedToMe ? e.amount : -e.amount;
+    }
+
+    await WhatsAppReminderSheet.show(
+      context: context,
+      personName: info.person.name,
+      phone: storedPhone,
+      netBalance: net > 0 ? net : info.entry.amount,
+      unsettledEntries: personEntries.isNotEmpty ? personEntries : [info.entry],
+      currencyCode: currencyCode,
+      onPhoneSaved: (phone) async {
+        await prefs.setString(key, phone.trim());
+      },
+    );
+  }
+
+  Future<void> _quickSettleEntry(
+    UnsettledEntryInfo info,
+    String currencyCode,
+  ) async {
+    if (_settlingEntryId != null) return;
+    final isCollectible = info.entry.direction == LedgerDirection.owedToMe;
+    final amountText = formatCurrency(info.entry.amount, currencyCode);
+
+    bool recordReimbursement = isCollectible;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: ctx.appColors.surfaceContainerHigh,
+          title: Text(isCollectible ? 'Mark as Collected?' : 'Mark as Paid?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isCollectible
+                    ? 'Confirm receiving $amountText from ${info.person.name}?'
+                    : 'Confirm paying $amountText to ${info.person.name}?',
+                style: AppTextStyles.bodyMd(color: ctx.appColors.onSurfaceVariant),
+              ),
+              if (isCollectible) ...[
+                const SizedBox(height: AppSpacing.sm),
+                CheckboxListTile(
+                  value: recordReimbursement,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    'Count as split reimbursement in Insights',
+                    style: AppTextStyles.bodySm(color: ctx.appColors.onSurface),
+                  ),
+                  onChanged: (v) =>
+                      setDialogState(() => recordReimbursement = v ?? true),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Confirm'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    setState(() => _settlingEntryId = info.entry.id);
+    try {
+      AppHaptics.mediumImpact();
+      await ref
+          .read(ledgerRepositoryProvider)
+          .settleEntry(info.entry.id, isSettled: true);
+      await NotificationService().cancelLedgerReminders(info.entry.id);
+      if (isCollectible && recordReimbursement) {
+        await ref
+            .read(splitReimbursementProvider.notifier)
+            .recordReimbursement(
+              entryId: info.entry.id,
+              personName: info.person.name,
+              amount: info.entry.amount,
+            );
+      }
+      ref.invalidate(unsettledEntriesWithPersonProvider);
+      ref.invalidate(ledgerPeopleProvider);
+      ref.invalidate(ledgerEntriesProvider(info.person.id));
+      unawaited(refreshWidgetsFromRepo(ref));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Marked $amountText with ${info.person.name} settled'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not settle entry: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _settlingEntryId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final entriesAsync = ref.watch(unsettledEntriesWithPersonProvider);
+    final currencyCode = ref.watch(currencyProvider);
+    final isMasked = ref.watch(privacyModeProvider);
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -46,10 +186,16 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         backgroundColor: colors.surfaceContainerLow,
         elevation: 0,
         leading: IconButton(
-          tooltip: 'Back to Settings',
+          tooltip: 'Back',
           icon: Icon(Icons.arrow_back_ios_new_rounded,
               color: colors.onSurface, size: 20),
-          onPressed: () => context.go(AppRoutes.settings),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(AppRoutes.ledger);
+            }
+          },
         ),
         title: Text(
           'Payment Reminders',
@@ -57,9 +203,8 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Notification settings',
-            icon: Icon(Icons.notifications_active_outlined,
-                color: colors.onSurfaceVariant),
+            tooltip: 'Notification preferences',
+            icon: Icon(Icons.tune_rounded, color: colors.onSurfaceVariant),
             onPressed: () {
               AppHaptics.selectionClick();
               context.push(AppRoutes.notificationSettings);
@@ -79,7 +224,6 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
             return const _AllSettledEmptyView();
           }
 
-          // Calculate global metrics
           double totalToCollect = 0;
           double totalToPay = 0;
           int collectCount = 0;
@@ -97,9 +241,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
 
           final netBalance = totalToCollect - totalToPay;
 
-          // Apply search & filters
           final filtered = allEntries.where((info) {
-            // Direction filter
             if (_directionFilter == ReminderDirectionFilter.toCollect &&
                 info.entry.direction != LedgerDirection.owedToMe) {
               return false;
@@ -109,7 +251,6 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
               return false;
             }
 
-            // Urgency filter
             if (_urgencyFilter == ReminderUrgencyFilter.urgent &&
                 info.daysOverdue < 90) {
               return false;
@@ -123,11 +264,9 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
               return false;
             }
 
-            // Search query
             if (_searchQuery.isNotEmpty) {
               final q = _searchQuery.toLowerCase();
-              final matchesPerson =
-                  info.person.name.toLowerCase().contains(q);
+              final matchesPerson = info.person.name.toLowerCase().contains(q);
               final matchesNote =
                   (info.entry.note ?? '').toLowerCase().contains(q);
               if (!matchesPerson && !matchesNote) {
@@ -136,217 +275,242 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
             }
 
             return true;
-          }).toList();
+          }).toList()
+            ..sort((a, b) => b.daysOverdue.compareTo(a.daysOverdue));
 
-          // Sort most urgent (largest daysOverdue) first
-          filtered.sort((a, b) => b.daysOverdue.compareTo(a.daysOverdue));
-
-          return ListView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.md,
-            ),
-            children: [
-              // ── Summary Overview Hero Card ──────────────────────────
-              _RemindersHeroSummary(
-                totalToCollect: totalToCollect,
-                totalToPay: totalToPay,
-                collectCount: collectCount,
-                payCount: payCount,
-                netBalance: netBalance,
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              // ── Search Bar ───────────────────────────────────────────
-              TextField(
-                controller: _searchCtrl,
-                onChanged: (val) {
-                  setState(() => _searchQuery = val.trim());
-                },
-                style: AppTextStyles.bodyLg(color: colors.onSurface),
-                decoration: InputDecoration(
-                  hintText: 'Search by person name or note...',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          tooltip: 'Clear search',
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: colors.surfaceContainerLow,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.sm,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: AppRadius.pill,
-                    borderSide: BorderSide(color: colors.cardBorder),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: AppRadius.pill,
-                    borderSide: BorderSide(color: colors.cardBorder),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-
-              // ── Direction Filter Chips ──────────────────────────────
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _DirectionChip(
-                      label: 'All (${allEntries.length})',
-                      selected:
-                          _directionFilter == ReminderDirectionFilter.all,
-                      onSelected: () {
-                        AppHaptics.selectionClick();
-                        setState(() =>
-                            _directionFilter = ReminderDirectionFilter.all);
-                      },
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    _DirectionChip(
-                      label: 'To Collect ($collectCount)',
-                      selected: _directionFilter ==
-                          ReminderDirectionFilter.toCollect,
-                      accentColor: colors.secondaryContainer,
-                      onSelected: () {
-                        AppHaptics.selectionClick();
-                        setState(() => _directionFilter =
-                            ReminderDirectionFilter.toCollect);
-                      },
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    _DirectionChip(
-                      label: 'To Pay ($payCount)',
-                      selected:
-                          _directionFilter == ReminderDirectionFilter.toPay,
-                      accentColor: colors.error,
-                      onSelected: () {
-                        AppHaptics.selectionClick();
-                        setState(() =>
-                            _directionFilter = ReminderDirectionFilter.toPay);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-
-              // ── Urgency Filter Chips ────────────────────────────────
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _UrgencyChip(
-                      label: 'All Urgencies',
-                      selected: _urgencyFilter == ReminderUrgencyFilter.all,
-                      onSelected: () {
-                        AppHaptics.selectionClick();
-                        setState(() =>
-                            _urgencyFilter = ReminderUrgencyFilter.all);
-                      },
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    _UrgencyChip(
-                      label: 'Urgent (90d+)',
-                      selected: _urgencyFilter == ReminderUrgencyFilter.urgent,
-                      accentColor: colors.error,
-                      onSelected: () {
-                        AppHaptics.selectionClick();
-                        setState(() =>
-                            _urgencyFilter = ReminderUrgencyFilter.urgent);
-                      },
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    _UrgencyChip(
-                      label: 'Pending (30–90d)',
-                      selected:
-                          _urgencyFilter == ReminderUrgencyFilter.moderate,
-                      accentColor: Colors.amber,
-                      onSelected: () {
-                        AppHaptics.selectionClick();
-                        setState(() =>
-                            _urgencyFilter = ReminderUrgencyFilter.moderate);
-                      },
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    _UrgencyChip(
-                      label: 'Recent (< 30d)',
-                      selected: _urgencyFilter == ReminderUrgencyFilter.recent,
-                      accentColor: colors.secondaryContainer,
-                      onSelected: () {
-                        AppHaptics.selectionClick();
-                        setState(() =>
-                            _urgencyFilter = ReminderUrgencyFilter.recent);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              // ── Active Filters Reset Banner ──────────────────────────
-              if (_directionFilter != ReminderDirectionFilter.all ||
+          final hasActiveFilter =
+              _directionFilter != ReminderDirectionFilter.all ||
                   _urgencyFilter != ReminderUrgencyFilter.all ||
-                  _searchQuery.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  _searchQuery.isNotEmpty;
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(unsettledEntriesWithPersonProvider);
+            },
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md, AppSpacing.md, AppSpacing.md, 100,
+              ),
+              children: [
+                // ── Hero Position Summary Card ──────────────────────────────
+                _RemindersHeroSummary(
+                  totalToCollect: totalToCollect,
+                  totalToPay: totalToPay,
+                  collectCount: collectCount,
+                  payCount: payCount,
+                  netBalance: netBalance,
+                  currencyCode: currencyCode,
+                  isMasked: isMasked,
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                // ── Search Bar ─────────────────────────────────────────────
+                TextField(
+                  controller: _searchCtrl,
+                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                  style: AppTextStyles.bodyMd(color: colors.onSurface),
+                  decoration: InputDecoration(
+                    hintText: 'Search by person or note...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: colors.surfaceContainerLow,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: AppRadius.pill,
+                      borderSide: BorderSide(color: colors.cardBorder),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: AppRadius.pill,
+                      borderSide: BorderSide(color: colors.cardBorder),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+
+                // ── Segmented Direction Switcher ────────────────────────────
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: AppRadius.pill,
+                    border: Border.all(color: colors.cardBorder),
+                  ),
                   child: Row(
                     children: [
-                      Icon(Icons.filter_list_rounded,
-                          size: 14, color: colors.primary),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Showing ${filtered.length} of ${allEntries.length} reminders',
-                        style: AppTextStyles.bodySm(color: colors.primary),
-                      ),
-                      const Spacer(),
-                      GestureDetector(
+                      _SegmentTab(
+                        label: 'All (${allEntries.length})',
+                        selected:
+                            _directionFilter == ReminderDirectionFilter.all,
                         onTap: () {
                           AppHaptics.selectionClick();
-                          setState(() {
-                            _directionFilter = ReminderDirectionFilter.all;
-                            _urgencyFilter = ReminderUrgencyFilter.all;
-                            _searchQuery = '';
-                            _searchCtrl.clear();
-                          });
+                          setState(() =>
+                              _directionFilter = ReminderDirectionFilter.all);
                         },
-                        child: Text(
-                          'Reset all',
-                          style: AppTextStyles.labelCaps(
-                                  color: colors.onSurfaceVariant)
-                              .copyWith(decoration: TextDecoration.underline),
-                        ),
+                      ),
+                      _SegmentTab(
+                        label: 'Collect ($collectCount)',
+                        selected: _directionFilter ==
+                            ReminderDirectionFilter.toCollect,
+                        accentColor: colors.secondaryContainer,
+                        onTap: () {
+                          AppHaptics.selectionClick();
+                          setState(() => _directionFilter =
+                              ReminderDirectionFilter.toCollect);
+                        },
+                      ),
+                      _SegmentTab(
+                        label: 'Pay ($payCount)',
+                        selected:
+                            _directionFilter == ReminderDirectionFilter.toPay,
+                        accentColor: colors.error,
+                        onTap: () {
+                          AppHaptics.selectionClick();
+                          setState(() =>
+                              _directionFilter = ReminderDirectionFilter.toPay);
+                        },
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(height: AppSpacing.xs + 2),
 
-              // ── Reminders List ───────────────────────────────────────
-              if (filtered.isEmpty)
-                _FilteredEmptyView(
-                  onReset: () {
-                    AppHaptics.selectionClick();
-                    setState(() {
-                      _directionFilter = ReminderDirectionFilter.all;
-                      _urgencyFilter = ReminderUrgencyFilter.all;
-                      _searchQuery = '';
-                      _searchCtrl.clear();
-                    });
-                  },
-                )
-              else
-                ...filtered.map((info) => _ReminderCard(info: info)),
+                // ── Urgency Filter Strip ───────────────────────────────────
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _UrgencyChip(
+                        label: 'All Ages',
+                        selected: _urgencyFilter == ReminderUrgencyFilter.all,
+                        onSelected: () {
+                          AppHaptics.selectionClick();
+                          setState(
+                              () => _urgencyFilter = ReminderUrgencyFilter.all);
+                        },
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      _UrgencyChip(
+                        label: '90d+ Critical',
+                        selected:
+                            _urgencyFilter == ReminderUrgencyFilter.urgent,
+                        accentColor: colors.error,
+                        onSelected: () {
+                          AppHaptics.selectionClick();
+                          setState(() =>
+                              _urgencyFilter = ReminderUrgencyFilter.urgent);
+                        },
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      _UrgencyChip(
+                        label: '30–89d Pending',
+                        selected:
+                            _urgencyFilter == ReminderUrgencyFilter.moderate,
+                        accentColor: Colors.amber,
+                        onSelected: () {
+                          AppHaptics.selectionClick();
+                          setState(() =>
+                              _urgencyFilter = ReminderUrgencyFilter.moderate);
+                        },
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      _UrgencyChip(
+                        label: '<30d Recent',
+                        selected:
+                            _urgencyFilter == ReminderUrgencyFilter.recent,
+                        accentColor: colors.secondaryContainer,
+                        onSelected: () {
+                          AppHaptics.selectionClick();
+                          setState(() =>
+                              _urgencyFilter = ReminderUrgencyFilter.recent);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
 
-              const SizedBox(height: 80),
-            ],
+                if (hasActiveFilter)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: Row(
+                      children: [
+                        Icon(Icons.filter_list_rounded,
+                            size: 14, color: colors.primary),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${filtered.length} of ${allEntries.length} pending',
+                          style: AppTextStyles.bodySm(color: colors.primary),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () {
+                            AppHaptics.selectionClick();
+                            setState(() {
+                              _directionFilter = ReminderDirectionFilter.all;
+                              _urgencyFilter = ReminderUrgencyFilter.all;
+                              _searchQuery = '';
+                              _searchCtrl.clear();
+                            });
+                          },
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('Reset'),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                if (filtered.isEmpty)
+                  _FilteredEmptyView(
+                    onReset: () {
+                      AppHaptics.selectionClick();
+                      setState(() {
+                        _directionFilter = ReminderDirectionFilter.all;
+                        _urgencyFilter = ReminderUrgencyFilter.all;
+                        _searchQuery = '';
+                        _searchCtrl.clear();
+                      });
+                    },
+                  )
+                else
+                  ...filtered.map(
+                    (info) => _ReminderCard(
+                      info: info,
+                      currencyCode: currencyCode,
+                      isMasked: isMasked,
+                      isSettling: _settlingEntryId == info.entry.id,
+                      onOpenPerson: () {
+                        AppHaptics.selectionClick();
+                        context.push(AppRoutes.ledgerPersonDetail,
+                            extra: info.person);
+                      },
+                      onRemind: () => _openWhatsAppReminderFor(
+                        info,
+                        allEntries,
+                        currencyCode,
+                      ),
+                      onSettle: () => _quickSettleEntry(info, currencyCode),
+                    ),
+                  ),
+              ],
+            ),
           );
         },
       ),
@@ -364,6 +528,8 @@ class _RemindersHeroSummary extends StatelessWidget {
   final int collectCount;
   final int payCount;
   final double netBalance;
+  final String currencyCode;
+  final bool isMasked;
 
   const _RemindersHeroSummary({
     required this.totalToCollect,
@@ -371,13 +537,21 @@ class _RemindersHeroSummary extends StatelessWidget {
     required this.collectCount,
     required this.payCount,
     required this.netBalance,
+    required this.currencyCode,
+    required this.isMasked,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final fmt = NumberFormat('#,##0.00');
     final isNetPositive = netBalance >= 0;
+    final gross = totalToCollect + totalToPay;
+    final collectRatio =
+        gross > 0 ? (totalToCollect / gross).clamp(0.05, 0.95) : 0.5;
+
+    final netDisplay = netBalance == 0
+        ? formatCurrency(0, currencyCode, isMasked: isMasked)
+        : '${isNetPositive ? '+' : '-'}${formatCurrency(netBalance.abs(), currencyCode, isMasked: isMasked)}';
 
     return Container(
       decoration: BoxDecoration(
@@ -390,27 +564,25 @@ class _RemindersHeroSummary extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'OUTSTANDING POSITION',
+                'NET PENDING BALANCE',
                 style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
               ),
+              const Spacer(),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: isNetPositive
-                      ? colors.secondaryContainer.withValues(alpha: 0.15)
-                      : colors.error.withValues(alpha: 0.15),
+                  color: (isNetPositive
+                          ? colors.secondaryContainer
+                          : colors.error)
+                      .withValues(alpha: 0.14),
                   borderRadius: AppRadius.pill,
                 ),
                 child: Text(
-                  isNetPositive
-                      ? 'Net: +₹${fmt.format(netBalance)} to collect'
-                      : 'Net: -₹${fmt.format(netBalance.abs())} to pay',
+                  isNetPositive ? 'Receivable' : 'Payable',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 10,
                     fontWeight: FontWeight.w700,
                     color: isNetPositive
                         ? colors.secondaryContainer
@@ -420,105 +592,129 @@ class _RemindersHeroSummary extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              netDisplay,
+              style: AppTextStyles.displayLg(
+                color: isNetPositive ? colors.secondaryContainer : colors.error,
+              ).copyWith(fontSize: 28, fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // Proportional visual split bar
+          ClipRRect(
+            borderRadius: AppRadius.pill,
+            child: SizedBox(
+              height: 6,
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: (collectRatio * 100).round().clamp(1, 99),
+                    child: Container(color: colors.secondaryContainer),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    flex: ((1 - collectRatio) * 100).round().clamp(1, 99),
+                    child: Container(color: colors.error),
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
+
           Row(
             children: [
-              // To Collect
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLowest,
-                    borderRadius: AppRadius.mdAll,
-                    border: Border.all(
-                      color: colors.secondaryContainer.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.arrow_downward_rounded,
-                              size: 14, color: colors.secondaryContainer),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'To Collect',
-                              style: AppTextStyles.labelCaps(
-                                  color: colors.secondaryContainer),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '₹${fmt.format(totalToCollect)}',
-                        style: AppTextStyles.titleMd(
-                          color: colors.secondaryContainer,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '$collectCount pending item${collectCount == 1 ? '' : 's'}',
-                        style: AppTextStyles.bodySm(
-                            color: colors.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
+                child: _SummaryMiniTile(
+                  icon: Icons.south_west_rounded,
+                  label: 'To Collect',
+                  amount: formatCurrency(totalToCollect, currencyCode,
+                      isMasked: isMasked),
+                  countLabel: '$collectCount pending',
+                  accentColor: colors.secondaryContainer,
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              // To Pay
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLowest,
-                    borderRadius: AppRadius.mdAll,
-                    border: Border.all(
-                      color: colors.error.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.arrow_upward_rounded,
-                              size: 14, color: colors.error),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'To Pay',
-                              style:
-                                  AppTextStyles.labelCaps(color: colors.error),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '₹${fmt.format(totalToPay)}',
-                        style: AppTextStyles.titleMd(
-                          color: colors.error,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '$payCount pending item${payCount == 1 ? '' : 's'}',
-                        style: AppTextStyles.bodySm(
-                            color: colors.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
+                child: _SummaryMiniTile(
+                  icon: Icons.north_east_rounded,
+                  label: 'To Pay',
+                  amount: formatCurrency(totalToPay, currencyCode,
+                      isMasked: isMasked),
+                  countLabel: '$payCount pending',
+                  accentColor: colors.error,
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryMiniTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String amount;
+  final String countLabel;
+  final Color accentColor;
+
+  const _SummaryMiniTile({
+    required this.icon,
+    required this.label,
+    required this.amount,
+    required this.countLabel,
+    required this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm + 2),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: accentColor.withValues(alpha: 0.28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 13, color: accentColor),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  style: AppTextStyles.labelCaps(color: accentColor),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                amount,
+                style: AppTextStyles.titleMd(color: colors.onSurface)
+                    .copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          Text(
+            countLabel,
+            style: AppTextStyles.bodyXs(color: colors.onSurfaceVariant),
           ),
         ],
       ),
@@ -532,262 +728,287 @@ class _RemindersHeroSummary extends StatelessWidget {
 
 class _ReminderCard extends StatelessWidget {
   final UnsettledEntryInfo info;
+  final String currencyCode;
+  final bool isMasked;
+  final bool isSettling;
+  final VoidCallback onOpenPerson;
+  final VoidCallback onRemind;
+  final VoidCallback onSettle;
 
-  const _ReminderCard({required this.info});
+  const _ReminderCard({
+    required this.info,
+    required this.currencyCode,
+    required this.isMasked,
+    required this.isSettling,
+    required this.onOpenPerson,
+    required this.onRemind,
+    required this.onSettle,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final fmt = NumberFormat('#,##0.00');
     final isCollectible = info.entry.direction == LedgerDirection.owedToMe;
     final accentColor =
         isCollectible ? colors.secondaryContainer : colors.error;
 
-    // Urgency styling
-    Color urgencyColor;
-    String urgencyLabel;
-    IconData urgencyIcon;
+    final Color urgencyColor;
+    final String urgencyLabel;
+    final IconData urgencyIcon;
 
     if (info.daysOverdue >= 90) {
       urgencyColor = colors.error;
-      urgencyLabel = '${info.daysOverdue}d overdue (Critical)';
-      urgencyIcon = Icons.error_outline_rounded;
+      urgencyLabel = '${info.daysOverdue}d overdue';
+      urgencyIcon = Icons.warning_amber_rounded;
     } else if (info.daysOverdue >= 30) {
       urgencyColor = Colors.amber;
-      urgencyLabel = '${info.daysOverdue}d overdue';
-      urgencyIcon = Icons.access_time_rounded;
+      urgencyLabel = '${info.daysOverdue}d pending';
+      urgencyIcon = Icons.schedule_rounded;
     } else {
       urgencyColor = colors.secondaryContainer;
-      urgencyLabel = info.daysOverdue == 0
-          ? 'Active today'
-          : '${info.daysOverdue}d ago';
-      urgencyIcon = Icons.schedule_rounded;
+      urgencyLabel = info.daysOverdue == 0 ? 'Today' : '${info.daysOverdue}d ago';
+      urgencyIcon = Icons.fiber_manual_record_rounded;
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm + 2),
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
         borderRadius: AppRadius.lgAll,
         border: Border.all(color: colors.cardBorder),
       ),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header: Avatar, Name, Urgency Badge
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Avatar
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colors.surfaceContainerHighest,
-                  border: Border.all(color: accentColor, width: 2),
-                ),
-                child: Center(
-                  child: Text(
-                    info.person.avatarInitials,
-                    style: TextStyle(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: AppRadius.lgAll,
+        child: InkWell(
+          onTap: onOpenPerson,
+          borderRadius: AppRadius.lgAll,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    MonogramAvatar(
+                      name: info.person.name,
+                      radius: 21,
                       fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: colors.onSurface,
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              // Name & Date
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      info.person.name,
-                      style: AppTextStyles.titleMd(color: colors.onSurface),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(width: AppSpacing.sm + 2),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            info.person.name,
+                            style: AppTextStyles.titleMd(color: colors.onSurface)
+                                .copyWith(fontWeight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            DateFormat('dd MMM yyyy').format(info.entry.date),
+                            style: AppTextStyles.bodyXs(
+                                color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Logged on ${DateFormat('dd MMM yyyy').format(info.entry.date)}',
-                      style: AppTextStyles.bodySm(
-                          color: colors.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              // Amount
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${isCollectible ? '+' : '-'}₹${fmt.format(info.entry.amount)}',
-                    style: AppTextStyles.titleMd(color: accentColor),
-                  ),
-                  Text(
-                    isCollectible ? 'YOU RECEIVE' : 'YOU PAY',
-                    style: AppTextStyles.labelCaps(
-                        color: colors.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          // Urgency Badge & Note
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: urgencyColor.withValues(alpha: 0.12),
-                  borderRadius: AppRadius.pill,
-                  border: Border.all(
-                      color: urgencyColor.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(urgencyIcon, size: 12, color: urgencyColor),
-                    const SizedBox(width: 4),
-                    Text(
-                      urgencyLabel,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: urgencyColor,
+                    const SizedBox(width: AppSpacing.sm),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 130),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              '${isCollectible ? '+' : '-'}${formatCurrency(info.entry.amount, currencyCode, isMasked: isMasked)}',
+                              style: AppTextStyles.dataMonoHeadline(
+                                      color: accentColor)
+                                  .copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          Text(
+                            isCollectible ? 'RECEIVE' : 'PAY',
+                            style: AppTextStyles.labelCaps(
+                                color: colors.onSurfaceVariant),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-              if (info.entry.note != null &&
-                  info.entry.note!.trim().isNotEmpty) ...[
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    '“${info.entry.note!.trim()}”',
-                    style: AppTextStyles.bodySm(
-                            color: colors.onSurfaceVariant)
-                        .copyWith(fontStyle: FontStyle.italic),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ],
-          ),
 
-          const SizedBox(height: AppSpacing.md),
-          const Divider(height: 1),
-          const SizedBox(height: AppSpacing.sm),
-
-          // Action Dock
-          Row(
-            children: [
-              if (isCollectible) ...[
-                // Send reminder button (WhatsApp / SMS)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      AppHaptics.mediumImpact();
-                      final note = info.entry.note != null &&
-                              info.entry.note!.trim().isNotEmpty
-                          ? ' for "${info.entry.note!.trim()}"'
-                          : '';
-                      final shareText =
-                          'Hi ${info.person.name}, friendly reminder regarding the pending balance of ₹${fmt.format(info.entry.amount)}$note recorded on Artha. Please settle up via UPI when convenient. Thank you!';
-                      await Share.share(shareText);
-                    },
-                    icon: const Icon(Icons.share_rounded, size: 16),
-                    label: const Text('Send Reminder'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.secondaryContainer,
-                      side: BorderSide(
-                        color: colors.secondaryContainer
-                            .withValues(alpha: 0.4),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: urgencyColor.withValues(alpha: 0.13),
+                        borderRadius: AppRadius.pill,
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: AppRadius.pill),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(urgencyIcon, size: 11, color: urgencyColor),
+                          const SizedBox(width: 4),
+                          Text(
+                            urgencyLabel,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: urgencyColor,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    if (info.entry.note != null &&
+                        info.entry.note!.trim().isNotEmpty) ...[
+                      const SizedBox(width: AppSpacing.xs + 2),
+                      Expanded(
+                        child: Text(
+                          '“${info.entry.note!.trim()}”',
+                          style: AppTextStyles.bodySm(
+                                  color: colors.onSurfaceVariant)
+                              .copyWith(fontStyle: FontStyle.italic),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(width: AppSpacing.sm),
+
+                const SizedBox(height: AppSpacing.sm + 2),
+                Row(
+                  children: [
+                    if (isCollectible) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onRemind,
+                          icon: const Icon(Icons.chat_bubble_outline_rounded,
+                              size: 15),
+                          label: const Text('Remind'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: colors.secondaryContainer,
+                            side: BorderSide(
+                              color: colors.secondaryContainer
+                                  .withValues(alpha: 0.35),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: AppRadius.pill),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                    ],
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: isSettling ? null : onSettle,
+                        icon: isSettling
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.check_rounded, size: 16),
+                        label: Text(isCollectible ? 'Mark Paid' : 'Settle'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.surfaceContainerHighest,
+                          foregroundColor: colors.onSurface,
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: AppRadius.pill),
+                        ),
+                      ),
+                    ),
+                    if (!isCollectible) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onOpenPerson,
+                          icon: const Icon(Icons.qr_code_scanner_rounded,
+                              size: 15),
+                          label: const Text('Pay / View'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: colors.error,
+                            side: BorderSide(
+                              color: colors.error.withValues(alpha: 0.35),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: AppRadius.pill),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ],
-              Expanded(
-                child: FilledButton.tonal(
-                  onPressed: () {
-                    AppHaptics.selectionClick();
-                    context.push(AppRoutes.ledgerPersonDetail,
-                        extra: info.person);
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.surfaceContainerHighest,
-                    foregroundColor: colors.onSurface,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: AppRadius.pill),
-                  ),
-                  child: Text(isCollectible ? 'View / Settle' : 'Settle Debt'),
-                ),
-              ),
-            ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
 // =============================================================================
-// Chips & Empty States
+// Controls & Empty States
 // =============================================================================
 
-class _DirectionChip extends StatelessWidget {
+class _SegmentTab extends StatelessWidget {
   final String label;
   final bool selected;
   final Color? accentColor;
-  final VoidCallback onSelected;
+  final VoidCallback onTap;
 
-  const _DirectionChip({
+  const _SegmentTab({
     required this.label,
     required this.selected,
     this.accentColor,
-    required this.onSelected,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final activeColor = accentColor ?? colors.primaryContainer;
-
-    return GestureDetector(
-      onTap: onSelected,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? activeColor.withValues(alpha: 0.18)
-              : colors.surfaceContainerLow,
-          borderRadius: AppRadius.pill,
-          border: Border.all(
-            color: selected ? activeColor : colors.cardBorder,
+    final activeColor = accentColor ?? colors.primary;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? activeColor.withValues(alpha: 0.18)
+                : Colors.transparent,
+            borderRadius: AppRadius.pill,
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? activeColor : colors.onSurfaceVariant,
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? activeColor : colors.onSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -817,10 +1038,10 @@ class _UrgencyChip extends StatelessWidget {
       onTap: onSelected,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: selected
-              ? activeColor.withValues(alpha: 0.15)
+              ? activeColor.withValues(alpha: 0.16)
               : colors.surfaceContainerLow,
           borderRadius: AppRadius.pill,
           border: Border.all(

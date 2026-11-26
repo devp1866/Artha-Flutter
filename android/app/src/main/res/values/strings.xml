@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Artha Monthly Spend (3x2)</string>
-    <string name="quick_widget_description">Artha Quick Log and Spend (2x1)</string>
-    <string name="budget_widget_description">Artha Financial Pulse and Budget (4x2)</string>
-    <string name="ledger_widget_description">Artha Personal Ledger (3x2)</string>
+    <string name="widget_description">Artha Monthly Spend &amp; Budget Status</string>
+    <string name="quick_widget_description">Artha Quick Actions &amp; Live Total</string>
+    <string name="budget_widget_description">Artha Budget Health Gauge &amp; Pace</string>
+    <string name="ledger_widget_description">Artha Personal Ledger Split Tracker</string>
+    <string name="category_widget_description">Artha Spending by Category Analytics</string>
 </resources>
