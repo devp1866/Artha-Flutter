@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/auto_logout_provider.dart';
 import '../../features/auth/providers/auth_provider.dart';
 
@@ -31,7 +32,7 @@ class _AutoLogoutOverlayState extends ConsumerState<AutoLogoutOverlay>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+        state == AppLifecycleState.hidden) {
       _backgroundedAt ??= DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
       _checkAutoLogout();
@@ -43,15 +44,16 @@ class _AutoLogoutOverlayState extends ConsumerState<AutoLogoutOverlay>
 
     final autoLogoutState = ref.read(autoLogoutProvider);
     final authState = ref.read(authProvider);
+    final hasSession = Supabase.instance.client.auth.currentSession != null;
 
-    // Only apply if enabled, user is authenticated, and a duration is set
+    // Check real Supabase session so cold-restored sessions are also protected
     if (autoLogoutState.isEnabled &&
-        authState.status == AuthStatus.authenticated) {
+        hasSession &&
+        authState.status != AuthStatus.unauthenticated) {
       final elapsed = DateTime.now().difference(_backgroundedAt!);
       final maxDuration = Duration(minutes: autoLogoutState.durationMinutes);
 
-      if (elapsed > maxDuration) {
-        // Kick user out
+      if (elapsed >= maxDuration) {
         ref.read(authProvider.notifier).signOut();
       }
     }
@@ -61,7 +63,6 @@ class _AutoLogoutOverlayState extends ConsumerState<AutoLogoutOverlay>
 
   @override
   Widget build(BuildContext context) {
-    // Just wrap the child, logic is entirely in the observer
     return widget.child;
   }
 }

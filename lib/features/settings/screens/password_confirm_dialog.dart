@@ -5,13 +5,21 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/supabase/supabase_provider.dart';
 
 class PasswordConfirmDialog extends ConsumerStatefulWidget {
-  const PasswordConfirmDialog({super.key});
+  final String description;
+
+  const PasswordConfirmDialog({
+    super.key,
+    this.description =
+        'Please enter your password to disable Two-Factor Authentication.',
+  });
 
   @override
-  ConsumerState<PasswordConfirmDialog> createState() => _PasswordConfirmDialogState();
+  ConsumerState<PasswordConfirmDialog> createState() =>
+      _PasswordConfirmDialogState();
 }
 
-class _PasswordConfirmDialogState extends ConsumerState<PasswordConfirmDialog> {
+class _PasswordConfirmDialogState
+    extends ConsumerState<PasswordConfirmDialog> {
   final _passwordCtrl = TextEditingController();
   bool _isLoading = false;
   String? _errorMsg;
@@ -59,17 +67,18 @@ class _PasswordConfirmDialogState extends ConsumerState<PasswordConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    
+
     return AlertDialog(
       backgroundColor: colors.surfaceContainerHigh,
       shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
-      title: Text('Confirm Password', style: AppTextStyles.titleMd(color: colors.onSurface)),
+      title: Text('Confirm Password',
+          style: AppTextStyles.titleMd(color: colors.onSurface)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Please enter your password to disable Two-Factor Authentication.',
+            widget.description,
             style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -95,7 +104,8 @@ class _PasswordConfirmDialogState extends ConsumerState<PasswordConfirmDialog> {
       actions: [
         TextButton(
           onPressed: _isLoading ? null : () => context.pop(false),
-          child: Text('Cancel', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
+          child: Text('Cancel',
+              style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
         ),
         ElevatedButton(
           onPressed: _isLoading || _passwordCtrl.text.isEmpty ? null : _verify,
@@ -103,9 +113,13 @@ class _PasswordConfirmDialogState extends ConsumerState<PasswordConfirmDialog> {
             backgroundColor: colors.primaryContainer,
             foregroundColor: colors.onPrimaryContainer,
           ),
-          child: _isLoading 
-            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Text('Confirm'),
+          child: _isLoading
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Confirm'),
         ),
       ],
     );

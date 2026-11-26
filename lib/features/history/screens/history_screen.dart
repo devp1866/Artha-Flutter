@@ -13,7 +13,9 @@ import '../../tags/providers/tag_provider.dart';
 import '../providers/history_paginated_provider.dart';
 import '../../../core/services/csv_export_service.dart';
 import '../../../core/providers/currency_provider.dart';
+import '../../../core/providers/privacy_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import 'widgets/transaction_action_sheet.dart';
@@ -29,9 +31,280 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _searchCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   final Set<String> _expandedMonths = {};
+  bool _isSelectionMode = false;
+  final Set<String> _selectedIds = {};
+  bool _isBulkBusy = false;
 
   // Debounce timer for search
   Timer? _searchDebounce;
+
+  void _enterSelectionMode([String? initialId]) {
+    AppHaptics.selectionClick();
+    setState(() {
+      _isSelectionMode = true;
+      if (initialId != null) {
+        _selectedIds.add(initialId);
+      }
+    });
+  }
+
+  void _exitSelectionMode() {
+    AppHaptics.lightImpact();
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelected(String id) {
+    AppHaptics.selectionClick();
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _selectAllVisible(List<Expense> loadedExpenses) {
+    AppHaptics.selectionClick();
+    final allIds = loadedExpenses.map((e) => e.id).toSet();
+    setState(() {
+      if (_selectedIds.length == allIds.length && allIds.isNotEmpty) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(allIds);
+      }
+    });
+  }
+
+  List<Expense> _selectedExpenses(List<Expense> loadedExpenses) =>
+      loadedExpenses.where((e) => _selectedIds.contains(e.id)).toList();
+
+  Future<void> _showBulkCategorySheet(List<Expense> items) async {
+    if (items.isEmpty || _isBulkBusy) return;
+    final categories = ref.read(categoryProvider);
+    final selectedCatId = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: context.appColors.surfaceContainerLow,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) {
+        final colors = ctx.appColors;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.65,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm,
+                  ),
+                  child: Text(
+                    'Move ${items.length} transaction${items.length == 1 ? '' : 's'} to category',
+                    style: AppTextStyles.titleMd(color: colors.onSurface),
+                  ),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: categories.length,
+                    itemBuilder: (_, idx) {
+                      final cat = categories[idx];
+                      return ListTile(
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: cat.color.withValues(alpha: 0.14),
+                            borderRadius: AppRadius.smAll,
+                          ),
+                          child: Icon(cat.icon, color: cat.color, size: 18),
+                        ),
+                        title: Text(cat.name),
+                        onTap: () {
+                          AppHaptics.selectionClick();
+                          Navigator.pop(ctx, cat.id);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selectedCatId == null || !mounted) return;
+    setState(() => _isBulkBusy = true);
+    try {
+      await ref
+          .read(historyPaginatedProvider.notifier)
+          .bulkChangeCategory(items, selectedCatId);
+      if (mounted) {
+        _exitSelectionMode();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Updated category for ${items.length} transaction${items.length == 1 ? '' : 's'}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Bulk update failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBulkBusy = false);
+    }
+  }
+
+  Future<void> _showBulkTagSheet(List<Expense> items) async {
+    if (items.isEmpty || _isBulkBusy) return;
+    final tags = ref.read(tagsProvider).valueOrNull ?? const [];
+    if (tags.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No tags found. Create a tag first.')),
+      );
+      return;
+    }
+
+    final selectedTag = await showModalBottomSheet(
+      context: context,
+      backgroundColor: context.appColors.surfaceContainerLow,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) {
+        final colors = ctx.appColors;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.55,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm,
+                  ),
+                  child: Text(
+                    'Apply tag to ${items.length} transaction${items.length == 1 ? '' : 's'}',
+                    style: AppTextStyles.titleMd(color: colors.onSurface),
+                  ),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: tags.length,
+                    itemBuilder: (_, idx) {
+                      final tag = tags[idx];
+                      return ListTile(
+                        leading: Icon(Icons.tag_rounded, color: colors.primary),
+                        title: Text('#${tag.name}'),
+                        onTap: () {
+                          AppHaptics.selectionClick();
+                          Navigator.pop(ctx, tag);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selectedTag == null || !mounted) return;
+    setState(() => _isBulkBusy = true);
+    try {
+      await ref
+          .read(historyPaginatedProvider.notifier)
+          .bulkApplyTag(items, selectedTag);
+      if (mounted) {
+        _exitSelectionMode();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Applied #${selectedTag.name} to ${items.length} transaction${items.length == 1 ? '' : 's'}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Bulk tag failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBulkBusy = false);
+    }
+  }
+
+  Future<void> _confirmBulkDelete(List<Expense> items) async {
+    if (items.isEmpty || _isBulkBusy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete ${items.length} transaction${items.length == 1 ? '' : 's'}?'),
+        content: const Text(
+          'These selected expenses will be permanently removed from your history and analytics.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.appColors.error,
+              foregroundColor: ctx.appColors.onError,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    setState(() => _isBulkBusy = true);
+    try {
+      await ref.read(historyPaginatedProvider.notifier).bulkDelete(items);
+      if (mounted) {
+        _exitSelectionMode();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Deleted ${items.length} transaction${items.length == 1 ? '' : 's'}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Bulk delete failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBulkBusy = false);
+    }
+  }
 
   @override
   void initState() {
@@ -143,36 +416,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     // Fetch fresh from repo instead of cached provider to ensure tags are populated
     final repo = ref.read(expenseRepositoryProvider);
     final all = await repo.fetchAll(userId: userId);
-    
-    var filtered = all;
-    final (start, end) = filters.resolvedDateRange;
-    if (start != null) {
-      filtered = filtered.where((e) => e.date.isAfter(start.subtract(const Duration(days: 1)))).toList();
-    }
-    if (end != null) {
-      filtered = filtered.where((e) => e.date.isBefore(end.add(const Duration(days: 1)))).toList();
-    }
-    if (filters.categoryIds.isNotEmpty) {
-      filtered = filtered.where((e) => filters.categoryIds.contains(e.categoryId)).toList();
-    }
-    if (filters.tagIds.isNotEmpty) {
-      filtered = filtered.where((e) => e.tags.any((t) => filters.tagIds.contains(t.id))).toList();
-    }
-    if (filters.searchText.isNotEmpty) {
-      final s = filters.searchText.toLowerCase();
-      filtered = filtered.where((e) => (e.note ?? '').toLowerCase().contains(s)).toList();
-    }
-    
-    // Sort
-    if (filters.sortType == 1) {
-      filtered.sort((a, b) => a.date.compareTo(b.date));
-    } else if (filters.sortType == 2) {
-      filtered.sort((a, b) => b.amount.compareTo(a.amount));
-    } else if (filters.sortType == 3) {
-      filtered.sort((a, b) => a.amount.compareTo(b.amount));
-    } else {
-      filtered.sort((a, b) => b.date.compareTo(a.date));
-    }
+    final categories = ref.read(categoryProvider);
+    final filtered = filterAndSortExpenses(
+      expenses: all,
+      filters: filters,
+      categories: categories,
+    );
 
     try {
       await ref.read(csvExportServiceProvider).exportExpenses(filtered);
@@ -186,28 +435,62 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final filters = ref.watch(historyFiltersProvider);
     final paginatedState = ref.watch(historyPaginatedProvider);
     final allTagsAsync = ref.watch(tagsProvider);
+    final loadedIds = paginatedState.expenses.map((e) => e.id).toSet();
+    final allVisibleSelected =
+        loadedIds.isNotEmpty && _selectedIds.length >= loadedIds.length && loadedIds.every(_selectedIds.contains);
+    final selectedItems = _selectedExpenses(paginatedState.expenses);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('History'),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.auto_mode_rounded),
-            tooltip: 'Catch-Up Mode',
-            onPressed: () {
-              AppHaptics.lightImpact();
-              context.push(AppRoutes.catchUp);
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.download_rounded),
-            tooltip: 'Export CSV',
-            onPressed: _exportCsv,
-          ),
-        ],
-      ),
-      body: CustomScrollView(
+      appBar: _isSelectionMode
+          ? AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.close_rounded),
+                tooltip: 'Cancel selection',
+                onPressed: _exitSelectionMode,
+              ),
+              title: Text('${_selectedIds.length} selected'),
+              centerTitle: true,
+              actions: [
+                IconButton(
+                  icon: Icon(
+                    allVisibleSelected
+                        ? Icons.deselect_rounded
+                        : Icons.select_all_rounded,
+                  ),
+                  tooltip: allVisibleSelected
+                      ? 'Clear selection'
+                      : 'Select all visible',
+                  onPressed: () => _selectAllVisible(paginatedState.expenses),
+                ),
+              ],
+            )
+          : AppBar(
+              title: const Text('History'),
+              centerTitle: true,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.checklist_rounded),
+                  tooltip: 'Select Multiple',
+                  onPressed: () => _enterSelectionMode(),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.auto_mode_rounded),
+                  tooltip: 'Catch-Up Mode',
+                  onPressed: () {
+                    AppHaptics.lightImpact();
+                    context.push(AppRoutes.catchUp);
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.download_rounded),
+                  tooltip: 'Export CSV',
+                  onPressed: _exportCsv,
+                ),
+              ],
+            ),
+      body: Stack(
+        children: [
+          CustomScrollView(
         controller: _scrollCtrl,
         slivers: [
           SliverToBoxAdapter(
@@ -227,7 +510,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   onChanged: _onSearchChanged,
                   style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
                   decoration: InputDecoration(
-                    hintText: 'Search notes across all history',
+                    hintText: 'Search notes, categories, #tags, or >500',
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: filters.searchText.isNotEmpty
                         ? IconButton(
@@ -410,51 +693,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
           ),
 
-          // Active Filters indicator banner
+          // Active Filters & Filtered Totals Summary Bar
           if (filters.hasAnyFilter)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md, 0, AppSpacing.md, AppSpacing.xs),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm + 2, vertical: AppSpacing.xs),
-                decoration: BoxDecoration(
-                  color: context.appColors.primaryContainer
-                      .withValues(alpha: 0.12),
-                  borderRadius: AppRadius.pill,
-                  border: Border.all(
-                    color: context.appColors.primaryContainer
-                        .withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.filter_alt_rounded,
-                        size: 14, color: context.appColors.primary),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Filtered results',
-                      style: AppTextStyles.labelCaps(
-                          color: context.appColors.primary),
-                    ),
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: () {
-                        AppHaptics.selectionClick();
-                        _searchCtrl.clear();
-                        ref.read(historyFiltersProvider.notifier).state =
-                            const HistoryFilters();
-                      },
-                      child: Text(
-                        'Clear all',
-                        style: AppTextStyles.labelCaps(
-                                color: context.appColors.onSurfaceVariant)
-                            .copyWith(decoration: TextDecoration.underline),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            _FilteredSummaryBar(
+              onClearAll: () {
+                AppHaptics.selectionClick();
+                _searchCtrl.clear();
+                ref.read(historyFiltersProvider.notifier).state =
+                    const HistoryFilters();
+              },
             ),
         ],
       ),
@@ -462,6 +709,21 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
           // ── Results Slivers ─────────────────────────────────────────────
           ..._buildSliverResults(paginatedState),
+        ],
+      ),
+          if (_isSelectionMode && selectedItems.isNotEmpty)
+            Positioned(
+              left: AppSpacing.md,
+              right: AppSpacing.md,
+              bottom: 92,
+              child: _BulkActionBar(
+                count: selectedItems.length,
+                isBusy: _isBulkBusy,
+                onChangeCategory: () => _showBulkCategorySheet(selectedItems),
+                onApplyTag: () => _showBulkTagSheet(selectedItems),
+                onDelete: () => _confirmBulkDelete(selectedItems),
+              ),
+            ),
         ],
       ),
     );
@@ -614,9 +876,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   ),
                 );
               } else {
+                final exp = item.expense!;
                 return _SwipeableTransactionRow(
-                  expense: item.expense!,
+                  expense: exp,
                   isLast: item.isLastInGroup,
+                  isSelectionMode: _isSelectionMode,
+                  isSelected: _selectedIds.contains(exp.id),
+                  onToggleSelect: () => _toggleSelected(exp.id),
+                  onEnterSelectionMode: () => _enterSelectionMode(exp.id),
                 );
               }
             },
@@ -700,7 +967,7 @@ class _MonthHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currencyCode = ref.watch(currencyProvider);
-    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
+    final isMasked = ref.watch(privacyModeProvider);
     final colors = context.appColors;
 
     return Container(
@@ -766,7 +1033,7 @@ class _MonthHeader extends ConsumerWidget {
                 ),
               ),
               Text(
-                fmt.format(group.total),
+                formatCurrency(group.total, currencyCode, isMasked: isMasked),
                 style: AppTextStyles.dataMono(color: colors.primary),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -794,10 +1061,18 @@ class _MonthHeader extends ConsumerWidget {
 class _SwipeableTransactionRow extends ConsumerWidget {
   final Expense expense;
   final bool isLast;
+  final bool isSelectionMode;
+  final bool isSelected;
+  final VoidCallback? onToggleSelect;
+  final VoidCallback? onEnterSelectionMode;
 
   const _SwipeableTransactionRow({
     required this.expense,
     this.isLast = false,
+    this.isSelectionMode = false,
+    this.isSelected = false,
+    this.onToggleSelect,
+    this.onEnterSelectionMode,
   });
 
   Future<void> _softDelete(BuildContext context, WidgetRef ref) async {
@@ -848,13 +1123,15 @@ class _SwipeableTransactionRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cat = ref.watch(categoryProvider.notifier).byId(expense.categoryId);
     final currencyCode = ref.watch(currencyProvider);
-    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
+    final isMasked = ref.watch(privacyModeProvider);
     final dateLabel = DateFormat('MMM d').format(expense.date);
     final colors = context.appColors;
 
     return Container(
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
+        color: isSelectionMode && isSelected
+            ? colors.primaryContainer.withValues(alpha: 0.24)
+            : colors.surfaceContainerLow,
         borderRadius: isLast 
             ? BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
             : BorderRadius.zero,
@@ -866,7 +1143,9 @@ class _SwipeableTransactionRow extends ConsumerWidget {
       ),
       child: Dismissible(
         key: ValueKey(expense.id),
-        direction: DismissDirection.endToStart,
+        direction: isSelectionMode
+            ? DismissDirection.none
+            : DismissDirection.endToStart,
         background: _SwipeBackground(
           color: colors.errorContainer,
           icon: Icons.delete_rounded,
@@ -878,11 +1157,23 @@ class _SwipeableTransactionRow extends ConsumerWidget {
         },
         child: InkWell(
           onTap: () {
+            if (isSelectionMode) {
+              onToggleSelect?.call();
+              return;
+            }
             AppHaptics.lightImpact();
             _edit(context);
           },
           onLongPress: () {
-            TransactionActionSheet.show(context, expense);
+            if (isSelectionMode) {
+              onToggleSelect?.call();
+              return;
+            }
+            TransactionActionSheet.show(
+              context,
+              expense,
+              onSelectMultiple: onEnterSelectionMode,
+            );
           },
           borderRadius: isLast 
               ? BorderRadius.only(bottomLeft: AppRadius.lg, bottomRight: AppRadius.lg)
@@ -894,6 +1185,16 @@ class _SwipeableTransactionRow extends ConsumerWidget {
             ),
             child: Row(
               children: [
+                if (isSelectionMode) ...[
+                  Icon(
+                    isSelected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: isSelected ? colors.primary : colors.outline,
+                    size: 22,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
                 Container(
                   width: 40,
                   height: 40,
@@ -936,7 +1237,7 @@ class _SwipeableTransactionRow extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '-${fmt.format(expense.amount)}',
+                    '-${formatCurrency(expense.amount, currencyCode, isMasked: isMasked)}',
                     style: AppTextStyles.dataMono(
                         color: context.appColors.onSurface),
                   ),
@@ -1118,6 +1419,101 @@ class _EmptyFilterResults extends StatelessWidget {
 }
 
 // =============================================================================
+// Filtered Summary Bar
+// =============================================================================
+
+class _FilteredSummaryBar extends ConsumerWidget {
+  final VoidCallback onClearAll;
+
+  const _FilteredSummaryBar({required this.onClearAll});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.appColors;
+    final currencyCode = ref.watch(currencyProvider);
+    final isMasked = ref.watch(privacyModeProvider);
+    final summaryAsync = ref.watch(historyFilteredSummaryProvider);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md, AppSpacing.xs, AppSpacing.md, AppSpacing.xs),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: colors.primaryContainer.withValues(alpha: 0.14),
+          borderRadius: AppRadius.mdAll,
+          border: Border.all(
+            color: colors.primaryContainer.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.filter_alt_rounded, size: 16, color: colors.primary),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: summaryAsync.when(
+                loading: () => Text(
+                  'Calculating filtered totals…',
+                  style: AppTextStyles.labelCaps(color: colors.primary),
+                ),
+                error: (_, __) => Text(
+                  'Filtered results',
+                  style: AppTextStyles.labelCaps(color: colors.primary),
+                ),
+                data: (summary) {
+                  if (summary == null) return const SizedBox.shrink();
+                  final totalStr = formatCurrency(
+                    summary.totalAmount,
+                    currencyCode,
+                    isMasked: isMasked,
+                  );
+                  final avgStr = formatCurrency(
+                    summary.averageAmount,
+                    currencyCode,
+                    isMasked: isMasked,
+                  );
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${summary.count} ${summary.count == 1 ? 'match' : 'matches'} • $totalStr',
+                        style: AppTextStyles.bodySm(color: colors.onSurface)
+                            .copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      if (summary.count > 0)
+                        Text(
+                          'Avg $avgStr per transaction',
+                          style: AppTextStyles.labelCaps(
+                            color: colors.onSurfaceVariant,
+                          ).copyWith(fontSize: 10),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            TextButton(
+              onPressed: onClearAll,
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              ),
+              child: Text(
+                'Clear',
+                style: AppTextStyles.labelCaps(color: colors.primary)
+                    .copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
 // Helper Models
 // =============================================================================
 
@@ -1137,4 +1533,121 @@ class _HistoryListItem {
     this.isFirstInList = false,
     this.isLastInGroup = false,
   });
+}
+
+class _BulkActionBar extends StatelessWidget {
+  final int count;
+  final bool isBusy;
+  final VoidCallback onChangeCategory;
+  final VoidCallback onApplyTag;
+  final VoidCallback onDelete;
+
+  const _BulkActionBar({
+    required this.count,
+    required this.isBusy,
+    required this.onChangeCategory,
+    required this.onApplyTag,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Material(
+      elevation: 10,
+      color: colors.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: colors.primary.withValues(alpha: 0.28),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.14),
+                borderRadius: AppRadius.pill,
+              ),
+              child: Text(
+                '$count',
+                style: AppTextStyles.labelCaps(color: colors.primary)
+                    .copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _BulkBarButton(
+                    icon: Icons.category_rounded,
+                    label: 'Category',
+                    onTap: isBusy ? null : onChangeCategory,
+                  ),
+                  _BulkBarButton(
+                    icon: Icons.tag_rounded,
+                    label: 'Tag',
+                    onTap: isBusy ? null : onApplyTag,
+                  ),
+                  _BulkBarButton(
+                    icon: Icons.delete_outline_rounded,
+                    label: 'Delete',
+                    color: colors.error,
+                    onTap: isBusy ? null : onDelete,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BulkBarButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color? color;
+  final VoidCallback? onTap;
+
+  const _BulkBarButton({
+    required this.icon,
+    required this.label,
+    this.color,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? context.appColors.onSurface;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.smAll,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: c),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: AppTextStyles.bodySm(color: c).copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

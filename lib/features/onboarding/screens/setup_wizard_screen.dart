@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../core/router/app_router.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../core/providers/currency_provider.dart';
+import '../../../core/providers/user_provider.dart';
+import '../../../core/router/app_router.dart';
+import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../analytics/models/budget.dart';
+import '../../analytics/providers/budget_provider.dart';
 
 class SetupWizardScreen extends ConsumerStatefulWidget {
   const SetupWizardScreen({super.key});
@@ -16,36 +21,80 @@ class SetupWizardScreen extends ConsumerStatefulWidget {
 class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _balanceController = TextEditingController(text: '0.00');
+  final _budgetController = TextEditingController();
   String _selectedCurrency = 'USD';
+  bool _isSaving = false;
 
-  final List<String> _currencies = ['USD', 'EUR', 'GBP', 'INR', 'JPY', 'AUD', 'CAD'];
+  final List<String> _currencies = [
+    'USD',
+    'EUR',
+    'GBP',
+    'INR',
+    'JPY',
+    'AUD',
+    'CAD'
+  ];
 
   Future<void> _completeSetup() async {
-    if (_formKey.currentState!.validate()) {
+    if (!_formKey.currentState!.validate() || _isSaving) return;
+    setState(() => _isSaving = true);
+
+    try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('user_name', _nameController.text.trim());
-      await prefs.setDouble('initial_balance', double.tryParse(_balanceController.text.trim()) ?? 0.0);
-      
+      final name = _nameController.text.trim();
+      await prefs.setString('user_name', name);
+      ref.read(displayNameProvider.notifier).state = name;
+      ref.invalidate(userNameProvider);
+
       await ref.read(currencyProvider.notifier).setCurrency(_selectedCurrency);
+
+      // If user supplied a monthly budget target, persist it cleanly for the current month
+      final budgetVal =
+          double.tryParse(_budgetController.text.trim().replaceAll(',', ''));
+      if (budgetVal != null && budgetVal > 0) {
+        final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
+        if (userId != null) {
+          final now = DateTime.now();
+          try {
+            await ref.read(budgetRepositoryProvider).insertBudget(
+                  Budget(
+                    id: '',
+                    userId: userId,
+                    categoryId: null,
+                    amount: budgetVal,
+                    month: now.month,
+                    year: now.year,
+                  ),
+                );
+            ref.invalidate(homeBudgetsProvider);
+            ref.invalidate(monthlyBudgetsProvider);
+          } catch (_) {
+            // Non-blocking if offline during initial setup
+          }
+        }
+      }
+
       await prefs.setBool('has_seen_onboarding', true);
 
       if (mounted) {
         context.go(AppRoutes.home);
       }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _balanceController.dispose();
+    _budgetController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final symbol = getCurrencySymbol(_selectedCurrency);
 
     return Scaffold(
       appBar: AppBar(
@@ -102,22 +151,24 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
               ),
               const SizedBox(height: AppSpacing.lg),
 
-              // Initial Balance
+              // Optional Monthly Budget Goal (replaces unused initial_balance)
               TextFormField(
-                controller: _balanceController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                controller: _budgetController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                  labelText: 'Initial Account Balance',
-                  prefixText: '$_selectedCurrency ',
+                  labelText: 'Monthly Spending Limit (Optional)',
+                  hintText: 'e.g. 25000 (leave blank to skip)',
+                  prefixText: '$symbol ',
                   prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
                   border: OutlineInputBorder(borderRadius: AppRadius.mdAll),
                 ),
                 validator: (val) {
-                  if (val == null || val.trim().isEmpty) {
-                    return 'Please enter an initial balance';
-                  }
-                  if (double.tryParse(val.trim()) == null) {
-                    return 'Please enter a valid number';
+                  final text = val?.trim().replaceAll(',', '') ?? '';
+                  if (text.isEmpty) return null;
+                  final parsed = double.tryParse(text);
+                  if (parsed == null || parsed < 0) {
+                    return 'Enter a valid positive amount';
                   }
                   return null;
                 },
@@ -125,12 +176,27 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
               const SizedBox(height: AppSpacing.xl * 2),
 
               FilledButton(
-                onPressed: _completeSetup,
+                onPressed: _isSaving ? null : _completeSetup,
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
                 ),
-                child: Text('Finish Setup', style: AppTextStyles.titleMd(color: colors.onPrimaryContainer)),
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        'Finish Setup',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
               ),
             ],
           ),

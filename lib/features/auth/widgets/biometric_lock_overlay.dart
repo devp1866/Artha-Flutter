@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../settings/screens/password_confirm_dialog.dart';
 import '../providers/auth_provider.dart';
 
 class BiometricLockOverlay extends ConsumerStatefulWidget {
@@ -13,7 +15,8 @@ class BiometricLockOverlay extends ConsumerStatefulWidget {
   const BiometricLockOverlay({super.key, required this.child});
 
   @override
-  ConsumerState<BiometricLockOverlay> createState() => _BiometricLockOverlayState();
+  ConsumerState<BiometricLockOverlay> createState() =>
+      _BiometricLockOverlayState();
 }
 
 class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
@@ -21,6 +24,8 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
   final LocalAuthentication _auth = LocalAuthentication();
   bool _isLocked = false;
   bool _isAuthenticating = false;
+  bool _hardwareUnavailable = false;
+  String? _statusMessage;
   DateTime? _backgroundedAt;
 
   @override
@@ -52,13 +57,18 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
     final isBiometricEnabled = ref.read(biometricEnabledProvider);
     if (session == null || !isBiometricEnabled) return;
 
-    // Ignore lifecycle transitions caused by the biometric modal itself
+    // Ignore lifecycle transitions caused by the system biometric prompt itself
     if (_isAuthenticating) return;
 
-    if (state == AppLifecycleState.paused) {
-      _backgroundedAt = DateTime.now();
+    // Track both `hidden` (iOS/multitasking/desktop) and `paused` (background)
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backgroundedAt ??= DateTime.now();
       if (!_isLocked) {
-        setState(() => _isLocked = true);
+        setState(() {
+          _isLocked = true;
+          _statusMessage = null;
+        });
       }
     } else if (state == AppLifecycleState.resumed) {
       final timeoutSeconds = ref.read(biometricTimeoutProvider);
@@ -70,13 +80,14 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
         if (elapsedSeconds >= timeoutSeconds) {
           _lockAndAuthenticate();
         } else {
-          // Within grace period
           if (_isLocked) {
-            setState(() => _isLocked = false);
+            setState(() {
+              _isLocked = false;
+              _statusMessage = null;
+            });
           }
         }
       } else if (_isLocked) {
-        // App is still locked (cold start or previous failed auth) -> auto-prompt
         _lockAndAuthenticate();
       }
     }
@@ -85,7 +96,11 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
   Future<void> _lockAndAuthenticate() async {
     if (_isAuthenticating || !mounted) return;
 
-    setState(() => _isLocked = true);
+    setState(() {
+      _isLocked = true;
+      _hardwareUnavailable = false;
+      _statusMessage = null;
+    });
     _isAuthenticating = true;
 
     try {
@@ -93,8 +108,14 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
       final isSupported = await _auth.isDeviceSupported();
 
       if (!canCheck && !isSupported) {
-        // Device lacks biometric or passcode hardware
-        if (mounted) setState(() => _isLocked = false);
+        // Do NOT silently unlock! Offer account-password fallback instead.
+        if (mounted) {
+          setState(() {
+            _hardwareUnavailable = true;
+            _statusMessage =
+                'No device biometrics or screen lock detected. Verify with your account password to unlock.';
+          });
+        }
         return;
       }
 
@@ -109,9 +130,33 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
 
       if (authenticated) {
         AppHaptics.lightImpact();
-        if (mounted) setState(() => _isLocked = false);
+        if (mounted) {
+          setState(() {
+            _isLocked = false;
+            _hardwareUnavailable = false;
+            _statusMessage = null;
+          });
+        }
       } else {
         AppHaptics.heavyImpact();
+      }
+    } on PlatformException catch (e) {
+      AppHaptics.heavyImpact();
+      if (mounted) {
+        final code = e.code.toLowerCase();
+        if (code.contains('notavailable') ||
+            code.contains('notenrolled') ||
+            code.contains('passcodenotset')) {
+          setState(() {
+            _hardwareUnavailable = true;
+            _statusMessage =
+                'Device screen lock is unavailable. Unlock with your Artha account password.';
+          });
+        } else {
+          setState(() {
+            _statusMessage = 'Authentication interrupted. Tap below to retry.';
+          });
+        }
       }
     } catch (_) {
       AppHaptics.heavyImpact();
@@ -119,6 +164,25 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
       if (mounted) {
         _isAuthenticating = false;
       }
+    }
+  }
+
+  Future<void> _unlockWithPassword() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PasswordConfirmDialog(
+        description:
+            'Verify your account password to unlock Artha.',
+      ),
+    );
+    if (confirmed == true && mounted) {
+      AppHaptics.lightImpact();
+      setState(() {
+        _isLocked = false;
+        _hardwareUnavailable = false;
+        _statusMessage = null;
+      });
     }
   }
 
@@ -155,7 +219,9 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
                             ],
                           ),
                           child: Icon(
-                            Icons.fingerprint_rounded,
+                            _hardwareUnavailable
+                                ? Icons.password_rounded
+                                : Icons.fingerprint_rounded,
                             size: 72,
                             color: context.appColors.primary,
                           ),
@@ -168,37 +234,54 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
-                          'Authenticate to access your financial records',
+                          _statusMessage ??
+                              'Authenticate to access your financial records',
                           textAlign: TextAlign.center,
                           style: AppTextStyles.bodyLg(
                               color: context.appColors.onSurfaceVariant),
                         ),
                         const SizedBox(height: AppSpacing.xxl * 1.5),
-                        ElevatedButton.icon(
-                          onPressed: _lockAndAuthenticate,
-                          icon: const Icon(Icons.lock_open_rounded, size: 20),
-                          label: const Text(
-                            'Unlock with Biometrics or PIN',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w600),
+                        if (!_hardwareUnavailable) ...[
+                          ElevatedButton.icon(
+                            onPressed: _lockAndAuthenticate,
+                            icon: const Icon(Icons.lock_open_rounded, size: 20),
+                            label: const Text(
+                              'Unlock with Biometrics or PIN',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.w600),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor:
+                                  context.appColors.primaryContainer,
+                              foregroundColor:
+                                  context.appColors.onPrimaryContainer,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 28, vertical: 16),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: AppRadius.pill),
+                              elevation: 4,
+                              shadowColor: context.appColors.primaryContainer
+                                  .withValues(alpha: 0.5),
+                            ),
                           ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: context.appColors.primaryContainer,
-                            foregroundColor:
-                                context.appColors.onPrimaryContainer,
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed: _unlockWithPassword,
+                          icon: const Icon(Icons.key_rounded, size: 18),
+                          label: const Text('Unlock with Account Password'),
+                          style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 28, vertical: 16),
+                                horizontal: 22, vertical: 12),
                             shape: RoundedRectangleBorder(
                                 borderRadius: AppRadius.pill),
-                            elevation: 4,
-                            shadowColor: context.appColors.primaryContainer
-                                .withValues(alpha: 0.5),
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.lg),
+                        const SizedBox(height: AppSpacing.md),
                         TextButton(
                           onPressed: () {
                             AppHaptics.selectionClick();
+                            setState(() => _isLocked = false);
                             ref.read(authProvider.notifier).signOut();
                           },
                           child: Text(

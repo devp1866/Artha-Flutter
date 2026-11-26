@@ -1,7 +1,22 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:artha/features/expenses/widgets/merchant_autocomplete_bar.dart';
-import 'package:artha/features/ledger/models/ledger_entry.dart';
+import 'package:artha/core/categories/app_categories.dart';
+import 'package:artha/core/providers/user_provider.dart';
+import 'package:artha/core/services/report_service.dart';
+import 'package:artha/core/utils/backup_crypto.dart';
 import 'package:artha/core/utils/currency_formatter.dart';
+import 'package:artha/core/utils/transaction_text_parser.dart';
+import 'package:artha/features/analytics/models/budget.dart';
+import 'package:artha/features/analytics/providers/budget_provider.dart';
+import 'package:artha/features/expenses/models/expense.dart';
+import 'package:artha/features/expenses/widgets/merchant_autocomplete_bar.dart';
+import 'package:artha/features/history/providers/history_paginated_provider.dart';
+import 'package:artha/features/home/providers/home_layout_provider.dart';
+import 'package:artha/features/insights/models/monthly_recap.dart';
+import 'package:artha/features/insights/screens/widgets/weekly_heatmap.dart';
+import 'package:artha/features/ledger/models/ledger_entry.dart';
+import 'package:artha/features/ledger/providers/split_reimbursement_provider.dart';
+import 'package:artha/features/tags/models/tag.dart';
 
 void main() {
   group('Merchant Autocomplete Suggestion Tests', () {
@@ -142,6 +157,414 @@ void main() {
       expect(msg, contains('*Net Pending: ₹450.00*'));
       expect(msg, contains('• Dinner split - ₹450.00'));
       expect(msg, contains('_Shared via Artha Expense & Personal Ledger_'));
+    });
+  });
+
+  group('PDF Currency Formatting Tests', () {
+    test('uses localized symbol when Unicode font is loaded', () {
+      expect(
+        ReportService.formatPdfAmount(150000, 'INR', hasUnicodeFont: true),
+        equals('₹1,50,000.00'),
+      );
+      expect(
+        ReportService.formatPdfAmount(49.5, 'EUR', hasUnicodeFont: true),
+        equals('€49.50'),
+      );
+    });
+
+    test('falls back safely to ASCII currency code when offline', () {
+      expect(
+        ReportService.formatPdfAmount(150000, 'INR', hasUnicodeFont: false),
+        equals('INR 1,50,000.00'),
+      );
+      expect(
+        ReportService.formatPdfAmount(1234.5, 'USD', hasUnicodeFont: false),
+        equals('USD 1,234.50'),
+      );
+    });
+  });
+
+  group('User Identity Resolution Tests', () {
+    test('prioritizes explicit onboarding/display name over email fallback', () {
+      expect(
+        resolveGreetingName(userName: 'dev kumar', email: 'test99@example.com'),
+        equals('Dev'),
+      );
+      expect(
+        resolveAvatarInitial(userName: 'Priya', email: 'alex@example.com'),
+        equals('P'),
+      );
+    });
+
+    test('falls back cleanly to email local part when display name is unset', () {
+      expect(
+        resolveGreetingName(userName: null, email: 'arjun.1998@gmail.com'),
+        equals('Arjun'),
+      );
+      expect(
+        resolveAvatarInitial(userName: '  ', email: 'meera@example.com'),
+        equals('M'),
+      );
+      expect(resolveAvatarInitial(userName: null, email: null), equals('A'));
+    });
+  });
+
+  group('History Smart Search & Filter Equality Tests', () {
+    final categories = [
+      const AppCategory(
+        id: 'food',
+        name: 'Food & Dining',
+        icon: Icons.fastfood_rounded,
+        color: Colors.orange,
+        bgColor: Colors.black,
+      ),
+      const AppCategory(
+        id: 'travel',
+        name: 'Transport',
+        icon: Icons.directions_car_rounded,
+        color: Colors.blue,
+        bgColor: Colors.black,
+      ),
+    ];
+
+    final splitTag = Tag(id: 'tag_split', userId: 'u1', name: 'split');
+    final expenses = [
+      Expense(
+        id: 'e1',
+        userId: 'u1',
+        categoryId: 'food',
+        amount: 450,
+        date: DateTime(2026, 10, 5),
+        note: 'Swiggy lunch',
+        createdAt: DateTime(2026, 10, 5),
+        tags: [splitTag],
+      ),
+      Expense(
+        id: 'e2',
+        userId: 'u1',
+        categoryId: 'travel',
+        amount: 1200,
+        date: DateTime(2026, 10, 6),
+        note: 'Cab ride',
+        createdAt: DateTime(2026, 10, 6),
+      ),
+    ];
+
+    test('distinguishes HistoryFilters with same length but different IDs', () {
+      const a = HistoryFilters(categoryIds: ['food']);
+      const b = HistoryFilters(categoryIds: ['travel']);
+      expect(a == b, isFalse);
+    });
+
+    test('matches category name, #tag, exact amount, and >threshold queries', () {
+      expect(
+        filterAndSortExpenses(
+          expenses: expenses,
+          filters: const HistoryFilters(searchText: 'transport'),
+          categories: categories,
+        ).map((e) => e.id),
+        equals(['e2']),
+      );
+
+      expect(
+        filterAndSortExpenses(
+          expenses: expenses,
+          filters: const HistoryFilters(searchText: '#split'),
+          categories: categories,
+        ).map((e) => e.id),
+        equals(['e1']),
+      );
+
+      expect(
+        filterAndSortExpenses(
+          expenses: expenses,
+          filters: const HistoryFilters(searchText: '>500'),
+          categories: categories,
+        ).map((e) => e.id),
+        equals(['e2']),
+      );
+
+      expect(
+        filterAndSortExpenses(
+          expenses: expenses,
+          filters: const HistoryFilters(searchText: '450'),
+          categories: categories,
+        ).map((e) => e.id),
+        equals(['e1']),
+      );
+    });
+  });
+
+  group('Monthly Recap Digest Computation Tests', () {
+    test('computes totals, category movers, budget delta, and zero-spend days', () {
+      final expenses = [
+        // September (previous)
+        Expense(
+          id: 'p1',
+          userId: 'u1',
+          categoryId: 'food',
+          amount: 1000,
+          date: DateTime(2026, 9, 10),
+          createdAt: DateTime(2026, 9, 10),
+        ),
+        // October (target) across 5 distinct days
+        for (int d = 1; d <= 5; d++)
+          Expense(
+            id: 'o$d',
+            userId: 'u1',
+            categoryId: 'food',
+            amount: 500,
+            date: DateTime(2026, 10, d),
+            createdAt: DateTime(2026, 10, d),
+          ),
+      ];
+
+      final budgets = [
+        const Budget(
+          id: 'b1',
+          userId: 'u1',
+          year: 2026,
+          month: 10,
+          categoryId: null,
+          amount: 4000,
+        ),
+      ];
+
+      final recap = computeMonthlyRecap(
+        targetMonth: DateTime(2026, 10, 1),
+        allExpenses: expenses,
+        targetBudgets: budgets,
+      );
+
+      expect(recap, isNotNull);
+      expect(recap!.totalSpent, equals(2500));
+      expect(recap.transactionCount, equals(5));
+      expect(recap.budgetDelta, equals(1500));
+      expect(recap.momPercentChange, equals(150));
+      expect(recap.biggestIncrease?.categoryId, equals('food'));
+      expect(recap.biggestIncrease?.delta, equals(1500));
+      expect(recap.noSpendDays, equals(26)); // 31 - 5 active days
+    });
+
+    test('omits noSpendDays when fewer than 5 days were logged', () {
+      final expenses = [
+        Expense(
+          id: 'o1',
+          userId: 'u1',
+          categoryId: 'food',
+          amount: 500,
+          date: DateTime(2026, 10, 1),
+          createdAt: DateTime(2026, 10, 1),
+        ),
+      ];
+
+      final recap = computeMonthlyRecap(
+        targetMonth: DateTime(2026, 10, 1),
+        allExpenses: expenses,
+      );
+
+      expect(recap, isNotNull);
+      expect(recap!.noSpendDays, isNull);
+    });
+  });
+
+  group('Phase 2: Transaction Text & Clipboard Parser Tests', () {
+    test('parses bank/UPI alert with amount and merchant', () {
+      final parsed = parseTransactionText(
+        'Rs. 450.50 debited from a/c XX1234 via UPI to SWIGGY',
+        requireAlertSignals: true,
+      );
+      expect(parsed, isNotNull);
+      expect(parsed!.amount, equals(450.50));
+      expect(parsed.isBankAlert, isTrue);
+    });
+
+    test('parses NL snippet when alert signals not required, rejects when required', () {
+      final nl = parseTransactionText('320 coffee');
+      expect(nl, isNotNull);
+      expect(nl!.amount, equals(320));
+      expect(nl.isBankAlert, isFalse);
+
+      final strict = parseTransactionText('320 coffee', requireAlertSignals: true);
+      expect(strict, isNull);
+    });
+
+    test('rejects URLs and OTP verification messages', () {
+      expect(parseTransactionText('https://example.com/pay/450'), isNull);
+      expect(
+        parseTransactionText('Your OTP is 482910. Valid for 5 mins.', requireAlertSignals: false),
+        isNull,
+      );
+    });
+  });
+
+  group('Phase 2: Weekly Heatmap True Calendar Occurrence Average', () {
+    test('returns zeros for empty list and divides by actual weekday occurrences', () {
+      final emptyAvg = computeAverageSpendByWeekday(const []);
+      expect(emptyAvg.values.every((v) => v == 0.0), isTrue);
+
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final weekAgo = today.subtract(const Duration(days: 7));
+      final expenses = [
+        Expense(
+          id: 'w1',
+          userId: 'u1',
+          categoryId: 'food',
+          amount: 100,
+          date: weekAgo,
+          createdAt: weekAgo,
+        ),
+        Expense(
+          id: 'w2',
+          userId: 'u1',
+          categoryId: 'food',
+          amount: 300,
+          date: today,
+          createdAt: today,
+        ),
+      ];
+
+      final avg = computeAverageSpendByWeekday(expenses);
+      // Window is [today-7d .. today] -> today's weekday occurs twice (t-7 and t).
+      expect(avg[today.weekday], equals(200.0));
+    });
+  });
+
+  group('Phase 2: Budget Burn-Rate Pace Projection', () {
+    test('computes on-track, warning-pace, over-budget, and past-month null', () {
+      final activeMonth = DateTime(2026, 11, 1);
+      final midMonth = DateTime(2026, 11, 15);
+
+      final onTrack = computeBudgetPaceProjection(
+        spent: 1500,
+        budget: 6000,
+        month: activeMonth,
+        now: midMonth,
+      );
+      expect(onTrack, isNotNull);
+      expect(onTrack!.isOverBudget, isFalse);
+      expect(onTrack.willExceed, isFalse);
+      expect(onTrack.dailyRate, equals(100));
+      expect(onTrack.projectedEndSpend, equals(3000));
+
+      final fastPace = computeBudgetPaceProjection(
+        spent: 4500,
+        budget: 6000,
+        month: activeMonth,
+        now: midMonth,
+      );
+      expect(fastPace, isNotNull);
+      expect(fastPace!.isOverBudget, isFalse);
+      expect(fastPace.willExceed, isTrue);
+      expect(fastPace.estimatedDaysUntilExhausted, equals(5.0));
+
+      final exceeded = computeBudgetPaceProjection(
+        spent: 6500,
+        budget: 6000,
+        month: activeMonth,
+        now: midMonth,
+      );
+      expect(exceeded, isNotNull);
+      expect(exceeded!.isOverBudget, isTrue);
+      expect(exceeded.estimatedDaysUntilExhausted, equals(0.0));
+
+      final pastMonth = computeBudgetPaceProjection(
+        spent: 1000,
+        budget: 5000,
+        month: DateTime(2026, 10, 1),
+        now: midMonth,
+      );
+      expect(pastMonth, isNull);
+    });
+  });
+
+  group('Phase 2: Encrypted Backup Crypto Tests', () {
+    test('encrypts and decrypts backup JSON roundtrip', () {
+      const payload = '{"app":"Artha","version":1,"records":[1,2,3]}';
+      final envelope = encryptBackupJson(payload, 'S3curePassphrase!');
+
+      expect(isEncryptedBackupEnvelope(envelope), isTrue);
+      expect(isEncryptedBackupEnvelope(payload), isFalse);
+
+      final decrypted = decryptBackupEnvelope(envelope, 'S3curePassphrase!');
+      expect(decrypted, equals(payload));
+    });
+
+    test('fails on wrong passphrase or tampered payload', () {
+      const payload = '{"app":"Artha","secret":42}';
+      final envelope = encryptBackupJson(payload, 'correct-pass');
+
+      expect(
+        () => decryptBackupEnvelope(envelope, 'wrong-pass'),
+        throwsFormatException,
+      );
+
+      final tampered = envelope.replaceFirst('"v":1', '"v":1').replaceAll(
+            RegExp(r'"ciphertext":"[^"]+"'),
+            '"ciphertext":"AAAA"',
+          );
+      expect(
+        () => decryptBackupEnvelope(tampered, 'correct-pass'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Phase 2: Modular Home Layout Config Tests', () {
+    test('supports toggle, reorder, JSON roundtrip, and new section fallback', () {
+      final defaults = HomeLayoutConfig.defaults();
+      expect(defaults.sections.length, equals(HomeSectionId.values.length));
+      expect(defaults.isEnabled(HomeSectionId.heroSummary), isTrue);
+
+      final toggled = defaults.toggle(HomeSectionId.alerts, false);
+      expect(toggled.isEnabled(HomeSectionId.alerts), isFalse);
+
+      final reordered = toggled.reorder(0, 3);
+      expect(reordered.sections[2].id, equals(HomeSectionId.heroSummary));
+
+      final decoded = HomeLayoutConfig.decodeJson(reordered.encodeJson());
+      expect(decoded.sections.length, equals(HomeSectionId.values.length));
+      expect(decoded.isEnabled(HomeSectionId.alerts), isFalse);
+      expect(decoded.sections[2].id, equals(HomeSectionId.heroSummary));
+    });
+  });
+
+  group('Phase 2: Split Reimbursement Offset Calculation', () {
+    test('sums recoveries matching target calendar month only', () {
+      final items = [
+        SplitReimbursement(
+          entryId: 'e1',
+          personName: 'Aarav',
+          amount: 450,
+          recoveredAt: DateTime(2026, 11, 5),
+        ),
+        SplitReimbursement(
+          entryId: 'e2',
+          personName: 'Meera',
+          amount: 250,
+          recoveredAt: DateTime(2026, 11, 20),
+        ),
+        SplitReimbursement(
+          entryId: 'e3',
+          personName: 'Old',
+          amount: 900,
+          recoveredAt: DateTime(2026, 10, 28),
+        ),
+      ];
+
+      expect(
+        computeMonthReimbursementTotal(items, DateTime(2026, 11, 1)),
+        equals(700),
+      );
+      expect(
+        computeMonthReimbursementTotal(items, DateTime(2026, 10, 1)),
+        equals(900),
+      );
+      expect(
+        computeMonthReimbursementTotal(items, DateTime(2026, 9, 1)),
+        equals(0),
+      );
     });
   });
 }

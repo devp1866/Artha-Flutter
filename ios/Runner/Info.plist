@@ -45,6 +45,10 @@
 			<string>tel</string>
 			<string>sms</string>
 			<string>https</string>
+			<string>upi</string>
+			<string>tez</string>
+			<string>phonepe</string>
+			<string>paytmmp</string>
 		</array>
 		<key>UIApplicationSceneManifest</key>
 		<dict>

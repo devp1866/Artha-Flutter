@@ -8,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/services/excel_import_service.dart';
 import '../../../core/services/backup_service.dart';
+import '../../../core/utils/backup_crypto.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../models/import_job.dart';
@@ -28,16 +29,156 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
   double _progress = 0.0;
   String _statusMessage = '';
 
+  Future<({bool confirmed, String? passphrase})> _promptExportOptionsDialog() async {
+    bool encrypt = true;
+    final passCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? errorText;
+
+    final result = await showDialog<({bool confirmed, String? passphrase})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: ctx.appColors.surfaceContainerHigh,
+          title: const Text('Export Full Backup'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Encrypt with Passphrase'),
+                  subtitle: Text(
+                    encrypt
+                        ? 'Protects financial data with HMAC-verified encryption.'
+                        : 'Exports readable plain JSON.',
+                    style: AppTextStyles.bodyXs(
+                      color: ctx.appColors.onSurfaceVariant,
+                    ),
+                  ),
+                  value: encrypt,
+                  onChanged: (v) {
+                    setDialogState(() {
+                      encrypt = v;
+                      errorText = null;
+                    });
+                  },
+                ),
+                if (encrypt) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Backup Passphrase',
+                      hintText: 'At least 6 characters',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    controller: confirmCtrl,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: 'Confirm Passphrase',
+                      errorText: errorText,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, (confirmed: false, passphrase: null)),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!encrypt) {
+                  Navigator.pop(ctx, (confirmed: true, passphrase: null));
+                  return;
+                }
+                final p1 = passCtrl.text;
+                final p2 = confirmCtrl.text;
+                if (p1.length < 6) {
+                  setDialogState(() => errorText = 'Use at least 6 characters.');
+                  return;
+                }
+                if (p1 != p2) {
+                  setDialogState(() => errorText = 'Passphrases do not match.');
+                  return;
+                }
+                Navigator.pop(ctx, (confirmed: true, passphrase: p1));
+              },
+              child: Text(encrypt ? 'Export Encrypted' : 'Export Plain JSON'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return result ?? (confirmed: false, passphrase: null);
+  }
+
+  Future<String?> _promptDecryptPassphraseDialog({String? errorMessage}) async {
+    final ctrl = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: ctx.appColors.surfaceContainerHigh,
+        title: const Text('Encrypted Backup'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Enter the passphrase used when this backup was exported.',
+              style: AppTextStyles.bodySm(color: ctx.appColors.onSurfaceVariant),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: ctrl,
+              obscureText: true,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'Passphrase',
+                errorText: errorMessage,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: const Text('Unlock'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _exportBackup() async {
-    setState(() => _isBackingUp = true);
     AppHaptics.mediumImpact();
+    final choice = await _promptExportOptionsDialog();
+    if (!choice.confirmed || !mounted) return;
+
+    setState(() => _isBackingUp = true);
     try {
-      final result = await ref.read(backupServiceProvider).exportFullBackup();
+      final result = await ref
+          .read(backupServiceProvider)
+          .exportFullBackup(passphrase: choice.passphrase);
       if (mounted) {
+        final isEnc =
+            choice.passphrase != null && choice.passphrase!.isNotEmpty;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Exported ${result.counts.totalRecords} records across expenses, categories, tags, ledger & budgets!',
+              'Exported ${isEnc ? 'encrypted backup with ' : ''}${result.counts.totalRecords} records across expenses, categories, tags, ledger & budgets!',
             ),
             backgroundColor: context.appColors.primaryContainer,
           ),
@@ -60,8 +201,31 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
   Future<void> _restoreBackup() async {
     AppHaptics.selectionClick();
     try {
-      final package = await ref.read(backupServiceProvider).pickAndPreviewBackup();
-      if (package == null) return;
+      final backupService = ref.read(backupServiceProvider);
+      final raw = await backupService.pickBackupFileRaw();
+      if (raw == null) return;
+
+      BackupPackage package;
+      if (isEncryptedBackupEnvelope(raw)) {
+        String? errorMsg;
+        while (true) {
+          if (!mounted) return;
+          final passphrase =
+              await _promptDecryptPassphraseDialog(errorMessage: errorMsg);
+          if (passphrase == null) return;
+          try {
+            package = backupService.parseBackupPackage(
+              raw,
+              passphrase: passphrase,
+            );
+            break;
+          } on FormatException catch (e) {
+            errorMsg = e.message;
+          }
+        }
+      } else {
+        package = backupService.parseBackupPackage(raw);
+      }
 
       if (!mounted) return;
       final confirmed = await showDialog<bool>(

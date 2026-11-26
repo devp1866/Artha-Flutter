@@ -4,8 +4,8 @@ import '../services/offline_sync_service.dart';
 import '../theme/app_theme.dart';
 import 'sync_integrity_sheet.dart';
 
-/// A sleek, non-intrusive status pill that appears only when offline mutations
-/// are queued or currently replaying against Supabase.
+/// A sleek, non-intrusive status pill that appears when offline mutations
+/// are queued, replaying, or require review in the sync dead-letter vault.
 class OfflineSyncBadge extends ConsumerStatefulWidget {
   const OfflineSyncBadge({super.key});
 
@@ -47,12 +47,20 @@ class _OfflineSyncBadgeState extends ConsumerState<OfflineSyncBadge>
       }
     }
 
-    if (syncState.pendingCount == 0 && !syncState.isSyncing) {
+    final isSyncing = syncState.isSyncing;
+    final count = syncState.pendingCount;
+    final failedCount = syncState.failedCount;
+
+    if (count == 0 && failedCount == 0 && !isSyncing) {
       return const SizedBox.shrink();
     }
 
-    final isSyncing = syncState.isSyncing;
-    final count = syncState.pendingCount;
+    final hasError = failedCount > 0 && !isSyncing;
+    final statusText = isSyncing
+        ? 'Syncing changes...'
+        : hasError
+            ? '$failedCount sync ${failedCount == 1 ? 'issue' : 'issues'} need review • Tap to inspect'
+            : '$count offline ${count == 1 ? 'change' : 'changes'} queued • Tap to sync';
 
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -73,12 +81,16 @@ class _OfflineSyncBadgeState extends ConsumerState<OfflineSyncBadge>
             decoration: BoxDecoration(
               color: isSyncing
                   ? context.appColors.primaryContainer.withValues(alpha: 0.70)
-                  : context.appColors.surfaceContainerHighest,
+                  : hasError
+                      ? context.appColors.error.withValues(alpha: 0.14)
+                      : context.appColors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: isSyncing
                     ? context.appColors.primary.withValues(alpha: 0.3)
-                    : context.appColors.outline.withValues(alpha: 0.2),
+                    : hasError
+                        ? context.appColors.error.withValues(alpha: 0.45)
+                        : context.appColors.outline.withValues(alpha: 0.2),
               ),
             ),
             child: Row(
@@ -95,20 +107,26 @@ class _OfflineSyncBadgeState extends ConsumerState<OfflineSyncBadge>
                   )
                 else
                   Icon(
-                    Icons.cloud_off_rounded,
+                    hasError ? Icons.sync_problem_rounded : Icons.cloud_off_rounded,
                     size: 15,
-                    color: context.appColors.primary,
+                    color: hasError
+                        ? context.appColors.error
+                        : context.appColors.primary,
                   ),
                 const SizedBox(width: 7),
-                Text(
-                  isSyncing
-                      ? 'Syncing changes...'
-                      : '$count offline ${count == 1 ? 'change' : 'changes'} queued • Tap to sync',
-                  style: AppTextStyles.bodySm(
-                    color: isSyncing
-                        ? context.appColors.onPrimaryContainer
-                        : context.appColors.onSurface,
-                  ).copyWith(fontWeight: FontWeight.w600, fontSize: 12),
+                Flexible(
+                  child: Text(
+                    statusText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.bodySm(
+                      color: isSyncing
+                          ? context.appColors.onPrimaryContainer
+                          : hasError
+                              ? context.appColors.error
+                              : context.appColors.onSurface,
+                    ).copyWith(fontWeight: FontWeight.w600, fontSize: 12),
+                  ),
                 ),
               ],
             ),

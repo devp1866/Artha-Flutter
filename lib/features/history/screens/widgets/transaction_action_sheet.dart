@@ -14,10 +14,19 @@ import '../../../expenses/providers/expense_provider.dart';
 /// Contextual bottom action sheet presented on long-press of any transaction card.
 class TransactionActionSheet extends ConsumerWidget {
   final Expense expense;
+  final VoidCallback? onSelectMultiple;
 
-  const TransactionActionSheet({super.key, required this.expense});
+  const TransactionActionSheet({
+    super.key,
+    required this.expense,
+    this.onSelectMultiple,
+  });
 
-  static Future<void> show(BuildContext context, Expense expense) {
+  static Future<void> show(
+    BuildContext context,
+    Expense expense, {
+    VoidCallback? onSelectMultiple,
+  }) {
     AppHaptics.mediumImpact();
     return showModalBottomSheet(
       context: context,
@@ -26,7 +35,10 @@ class TransactionActionSheet extends ConsumerWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (_) => TransactionActionSheet(expense: expense),
+      builder: (_) => TransactionActionSheet(
+        expense: expense,
+        onSelectMultiple: onSelectMultiple,
+      ),
     );
   }
 
@@ -162,6 +174,16 @@ class TransactionActionSheet extends ConsumerWidget {
                 context.push(AppRoutes.ledgerAddEntry);
               },
             ),
+            if (onSelectMultiple != null)
+              _ActionTile(
+                icon: Icons.checklist_rounded,
+                label: 'Select Multiple',
+                subtitle: 'Bulk change category, tags, or delete',
+                onTap: () {
+                  Navigator.pop(context);
+                  onSelectMultiple!();
+                },
+              ),
             _ActionTile(
               icon: Icons.delete_outline_rounded,
               label: 'Delete Transaction',

@@ -20,6 +20,7 @@ import '../../insights/providers/insight_provider.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
+import '../../../core/utils/transaction_text_parser.dart';
 import '../widgets/fintech_keypad.dart';
 import '../models/expense_split.dart';
 import '../widgets/split_expense_section.dart';
@@ -46,6 +47,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   final List<Tag> _selectedTags = [];
   bool _isSaving = false;
   bool _isAutoSuggested = false;
+  ParsedTransactionAlert? _clipboardAlert;
   Timer? _debounce;
   ExpenseSplitData _splitData = ExpenseSplitData.initial(0.0);
 
@@ -66,10 +68,80 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     } else {
       _selectedCategoryId = ref.read(categoryProvider).first.id;
       _selectedDate = DateTime.now();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkClipboardForAlert();
+      });
     }
     
     _noteCtrl.addListener(_onNoteChanged);
     _amountCtrl.addListener(_onAmountChanged);
+  }
+
+  Future<void> _checkClipboardForAlert() async {
+    try {
+      if (!await Clipboard.hasStrings()) return;
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final raw = data?.text;
+      if (raw == null || !mounted) return;
+      final parsed = parseTransactionText(raw, requireAlertSignals: true);
+      if (parsed != null && _amountCtrl.text.trim().isEmpty) {
+        setState(() => _clipboardAlert = parsed);
+      }
+    } catch (_) {}
+  }
+
+  void _applyParsedAlert(ParsedTransactionAlert parsed) {
+    AppHaptics.selectionClick();
+    final amtStr = parsed.amount == parsed.amount.roundToDouble()
+        ? parsed.amount.toInt().toString()
+        : parsed.amount.toStringAsFixed(2);
+    String matchedCategoryId = _selectedCategoryId;
+    if (parsed.categoryHint != null) {
+      final categories = ref.read(categoryProvider);
+      final match = categories.where((c) {
+        final name = c.name.toLowerCase();
+        final id = c.id.toLowerCase();
+        return id == parsed.categoryHint || name.contains(parsed.categoryHint!);
+      }).firstOrNull;
+      if (match != null) {
+        matchedCategoryId = match.id;
+      }
+    }
+    setState(() {
+      _amountCtrl.text = amtStr;
+      if (parsed.note != null && parsed.note!.isNotEmpty) {
+        _noteCtrl.text = parsed.note!;
+      }
+      _selectedCategoryId = matchedCategoryId;
+      _clipboardAlert = null;
+    });
+  }
+
+  Future<void> _pasteAndParseFromNoteOrClipboard() async {
+    AppHaptics.lightImpact();
+    String? raw;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      raw = data?.text?.trim();
+    } catch (_) {}
+
+    ParsedTransactionAlert? parsed;
+    if (raw != null && raw.isNotEmpty) {
+      parsed = parseTransactionText(raw);
+    }
+    parsed ??= parseTransactionText(_noteCtrl.text);
+
+    if (parsed != null) {
+      _applyParsedAlert(parsed);
+      if (mounted) {
+        _showSnack('Extracted amount & details automatically.', isError: false);
+      }
+    } else if (mounted) {
+      _showSnack(
+        'Copy a bank/UPI SMS or type e.g. "450 lunch swiggy" to auto-fill.',
+        isError: false,
+      );
+    }
   }
 
   void _onAmountChanged() {
@@ -477,6 +549,15 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                     selectedDate: _selectedDate,
                     onDateTap: _pickDate,
                   ),
+                  if (!isEditing && _clipboardAlert != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    _ClipboardAlertPill(
+                      alert: _clipboardAlert!,
+                      currencyCode: ref.watch(currencyProvider),
+                      onApply: () => _applyParsedAlert(_clipboardAlert!),
+                      onDismiss: () => setState(() => _clipboardAlert = null),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.stackGap),
 
                   // ── Category grid ────────────────────────────────────
@@ -590,7 +671,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             maxLines: 2,
                             style: AppTextStyles.bodySm(color: context.appColors.onSurface),
                             decoration: InputDecoration(
-                              hintText: 'Add note (optional)',
+                              hintText: 'Note, merchant, or "450 dinner"',
                               hintStyle: AppTextStyles.bodySm(
                                 color: context.appColors.onSurfaceVariant.withValues(alpha: 0.50),
                               ),
@@ -601,6 +682,17 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                             ),
                           ),
                         ),
+                        if (!isEditing)
+                          IconButton(
+                            tooltip: 'Paste bank alert or parse note',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.content_paste_go_rounded,
+                              size: 20,
+                              color: context.appColors.primary,
+                            ),
+                            onPressed: _pasteAndParseFromNoteOrClipboard,
+                          ),
                       ],
                     ),
                   ),
@@ -1317,6 +1409,103 @@ class _CategoryButton extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ClipboardAlertPill extends StatelessWidget {
+  final ParsedTransactionAlert alert;
+  final String currencyCode;
+  final VoidCallback onApply;
+  final VoidCallback onDismiss;
+
+  const _ClipboardAlertPill({
+    required this.alert,
+    required this.currencyCode,
+    required this.onApply,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final amountText = formatCurrency(alert.amount, currencyCode);
+    final subtitle = (alert.note != null && alert.note!.isNotEmpty)
+        ? '$amountText • ${alert.note}'
+        : amountText;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: c.primaryContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: c.primary.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: c.primary.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              alert.isBankAlert
+                  ? Icons.account_balance_wallet_rounded
+                  : Icons.content_paste_go_rounded,
+              size: 16,
+              color: c.primary,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  alert.isBankAlert
+                      ? 'Detected payment alert'
+                      : 'Detected expense snippet',
+                  style: AppTextStyles.labelCaps(color: c.primary),
+                ),
+                Text(
+                  subtitle,
+                  style: AppTextStyles.bodySm(color: c.onSurface),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          TextButton(
+            onPressed: onApply,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('Apply'),
+          ),
+          IconButton(
+            onPressed: onDismiss,
+            icon: Icon(
+              Icons.close_rounded,
+              size: 16,
+              color: c.onSurfaceVariant,
+            ),
+            tooltip: 'Dismiss',
+            padding: const EdgeInsets.all(4),
+            constraints: const BoxConstraints(),
+          ),
+        ],
       ),
     );
   }

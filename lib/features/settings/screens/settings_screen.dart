@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
+import 'package:local_auth/local_auth.dart';
 import '../../../core/services/app_haptics.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/router/app_router.dart';
@@ -59,6 +60,11 @@ class SettingsScreen extends ConsumerWidget {
                     Supabase.instance.client.auth.currentUser?.email ?? '',
                     style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
                   ),
+                  trailing: Icon(Icons.edit_outlined, size: 18, color: context.appColors.onSurfaceVariant),
+                  onTap: () {
+                    AppHaptics.lightImpact();
+                    _showEditNameDialog(context, ref, userNameAsync.value ?? '');
+                  },
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -209,9 +215,26 @@ class SettingsScreen extends ConsumerWidget {
                   subtitle: Text('Require biometrics or device PIN to access Artha', style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
                   trailing: Switch(
                     value: ref.watch(biometricEnabledProvider),
-                    onChanged: (val) {
+                    onChanged: (val) async {
                       AppHaptics.selectionClick();
-                      ref.read(biometricEnabledProvider.notifier).toggle(val);
+                      if (val) {
+                        try {
+                          final auth = LocalAuthentication();
+                          final supported = await auth.isDeviceSupported();
+                          final canCheck = await auth.canCheckBiometrics;
+                          if (!supported && !canCheck && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'No device PIN or biometrics found. App Lock will use your Artha password as fallback.',
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        } catch (_) {}
+                      }
+                      await ref.read(biometricEnabledProvider.notifier).toggle(val);
                     },
                     activeTrackColor: context.appColors.primary,
                   ),
@@ -434,6 +457,47 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _showEditNameDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String currentName,
+  ) async {
+    final ctrl = TextEditingController(
+      text: currentName == 'Unknown User' ? '' : currentName,
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.appColors.surfaceContainerHigh,
+        title: Text('Display Name',
+            style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Your Name',
+            hintText: 'e.g. Dev',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      await updateUserDisplayName(ref, ctrl.text);
+    }
+    ctrl.dispose();
   }
 }
 

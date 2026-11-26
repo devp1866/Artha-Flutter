@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../supabase/supabase_provider.dart';
 import '../services/offline_cache_service.dart';
+import '../utils/backup_crypto.dart';
 import '../../features/expenses/models/expense.dart';
 import '../../features/expenses/providers/expense_provider.dart';
 import '../../features/categories/models/category.dart';
@@ -116,7 +117,9 @@ class BackupService {
   BackupService(this._ref);
 
   /// Generates a full portable JSON backup file and opens system share dialog
-  Future<({String filePath, BackupCounts counts})> exportFullBackup() async {
+  Future<({String filePath, BackupCounts counts})> exportFullBackup({
+    String? passphrase,
+  }) async {
     final client = _ref.read(supabaseClientProvider);
     final userId = client.auth.currentUser?.id;
     if (userId == null) throw Exception('Must be signed in to export data');
@@ -190,18 +193,29 @@ class BackupService {
     };
 
     final jsonString = const JsonEncoder.withIndent('  ').convert(jsonMap);
+    final hasPassphrase = passphrase != null && passphrase.isNotEmpty;
+    final payloadString =
+        hasPassphrase ? encryptBackupJson(jsonString, passphrase) : jsonString;
     final dir = await getTemporaryDirectory();
     final dateStr = DateFormat('yyyyMMdd_HHmmss').format(now);
-    final file = File('${dir.path}/artha_backup_$dateStr.json');
+    final fileName = hasPassphrase
+        ? 'artha_backup_encrypted_$dateStr.json'
+        : 'artha_backup_$dateStr.json';
+    final file = File('${dir.path}/$fileName');
 
-    await file.writeAsString(jsonString);
-    await Share.shareXFiles([XFile(file.path)], text: 'Artha Complete Data Backup');
+    await file.writeAsString(payloadString);
+    await Share.shareXFiles(
+      [XFile(file.path)],
+      text: hasPassphrase
+          ? 'Artha Encrypted Data Backup'
+          : 'Artha Complete Data Backup',
+    );
 
     return (filePath: file.path, counts: counts);
   }
 
-  /// Lets user pick a .json backup file and returns parsed package preview
-  Future<BackupPackage?> pickAndPreviewBackup() async {
+  /// Lets user pick a .json backup file and returns its raw text contents.
+  Future<String?> pickBackupFileRaw() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['json'],
@@ -212,7 +226,17 @@ class BackupService {
 
     final file = result.files.first;
     final bytes = file.bytes ?? await File(file.path!).readAsBytes();
-    final jsonStr = utf8.decode(bytes);
+    return utf8.decode(bytes);
+  }
+
+  /// Parses raw backup text (plain JSON or encrypted Artha envelope).
+  BackupPackage parseBackupPackage(
+    String rawText, {
+    String? passphrase,
+  }) {
+    final jsonStr = isEncryptedBackupEnvelope(rawText)
+        ? decryptBackupEnvelope(rawText, passphrase ?? '')
+        : rawText;
 
     final dynamic decoded = json.decode(jsonStr);
     if (decoded is! Map<String, dynamic>) {
@@ -298,6 +322,13 @@ class BackupService {
       subscriptions: subscriptions,
       budgets: budgets,
     );
+  }
+
+  /// Lets user pick a .json backup file and returns parsed package preview
+  Future<BackupPackage?> pickAndPreviewBackup({String? passphrase}) async {
+    final raw = await pickBackupFileRaw();
+    if (raw == null) return null;
+    return parseBackupPackage(raw, passphrase: passphrase);
   }
 
   /// Restores all entities with idempotent upserts and offline cache synchronization

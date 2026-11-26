@@ -23,6 +23,7 @@ import '../../../core/services/app_haptics.dart';
 import '../../../core/widgets/offline_sync_badge.dart';
 import '../widgets/due_bills_banner.dart';
 import '../widgets/missed_days_banner.dart';
+import '../providers/home_layout_provider.dart';
 import '../../expenses/widgets/quick_preset_strip.dart';
 
 import '../../history/screens/widgets/transaction_action_sheet.dart';
@@ -167,14 +168,9 @@ class HomeScreen extends ConsumerWidget {
     }
 
     final email = ref.watch(userEmailProvider);
-    String displayName = '';
-    if (email != null && email.isNotEmpty) {
-      final localPart = email.split('@').first;
-      final cleanName = localPart.replaceAll(RegExp(r'[0-9._-]'), '');
-      if (cleanName.isNotEmpty) {
-        displayName = ', ${cleanName[0].toUpperCase()}${cleanName.substring(1).toLowerCase()}';
-      }
-    }
+    final storedName = ref.watch(displayNameProvider);
+    final resolvedName = resolveGreetingName(userName: storedName, email: email);
+    final displayName = resolvedName != null ? ', $resolvedName' : '';
 
     final expenses = expensesAsync.valueOrNull ?? [];
     final todayExpenses = expenses.where((e) =>
@@ -191,7 +187,7 @@ class HomeScreen extends ConsumerWidget {
       ? (todayCount == 0 ? 'No expenses yet today' : '$todayCount ${todayCount == 1 ? 'expense' : 'expenses'} today')
       : (todayCount == 0
           ? 'No expenses yet today'
-          : '$todayCount ${todayCount == 1 ? 'expense' : 'expenses'} • ${NumberFormat.simpleCurrency(name: currencyCode).format(todayTotal)}');
+          : '$todayCount ${todayCount == 1 ? 'expense' : 'expenses'} • ${formatCurrency(todayTotal, currencyCode)}');
 
     return Scaffold(
       appBar: AppBar(
@@ -220,6 +216,14 @@ class HomeScreen extends ConsumerWidget {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: 'Customize Home Layout',
+            onPressed: () {
+              AppHaptics.lightImpact();
+              _showHomeLayoutSheet(context);
+            },
+          ),
           IconButton(
             icon: Icon(
               ref.watch(privacyModeProvider)
@@ -377,6 +381,7 @@ class _HomeContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final total = expenses.fold(0.0, (s, e) => s + e.amount);
+    final layout = ref.watch(homeLayoutProvider);
 
     // Category totals
     final Map<String, double> catTotals = {};
@@ -393,6 +398,213 @@ class _HomeContent extends ConsumerWidget {
       byDate.putIfAbsent(key, () => []).add(e);
     }
 
+    List<Widget> buildSection(HomeSectionId id) {
+      switch (id) {
+        case HomeSectionId.heroSummary:
+          return [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.md,
+                ),
+                child: Consumer(
+                  builder: (context, ref, child) {
+                    final budgetsAsync = ref.watch(homeBudgetsProvider);
+                    final currencyCode = ref.watch(currencyProvider);
+                    return budgetsAsync.when(
+                      data: (budgets) {
+                        final overallBudget = budgets
+                            .where((b) => b.categoryId == null)
+                            .fold(0.0, (s, b) => s + b.amount);
+                        return _RotatingStatCard(
+                          total: total,
+                          expenses: expenses,
+                          budget: overallBudget,
+                          currencyCode: currencyCode,
+                        );
+                      },
+                      loading: () => const ShimmerBox.card(height: 110),
+                      error: (_, __) => _RotatingStatCard(
+                        total: total,
+                        expenses: expenses,
+                        budget: 0,
+                        currencyCode: currencyCode,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ];
+        case HomeSectionId.alerts:
+          return const [
+            SliverToBoxAdapter(child: DueBillsBanner()),
+            SliverToBoxAdapter(child: MissedDaysBanner()),
+          ];
+        case HomeSectionId.topCategories:
+          return [
+            SliverToBoxAdapter(
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+                child: topCategories.length <= 1
+                    ? const SizedBox(width: double.infinity)
+                    : SizedBox(
+                        height: 168,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                          ),
+                          itemCount:
+                              topCategories.length > 10 ? 10 : topCategories.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: AppSpacing.md),
+                          itemBuilder: (context, i) {
+                            final entry = topCategories[i];
+                            return _CategoryChip(
+                              categoryId: entry.key,
+                              amount: entry.value,
+                            );
+                          },
+                        ),
+                      ),
+              ),
+            ),
+          ];
+        case HomeSectionId.quickPresets:
+          return const [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding:
+                    EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xs),
+                child: QuickPresetStrip(allowQuickLog: true),
+              ),
+            ),
+            SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
+          ];
+        case HomeSectionId.recentActivity:
+          return [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'RECENT ACTIVITY',
+                      style: AppTextStyles.labelCaps(
+                        color: context.appColors.onSurfaceVariant,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        context.go(AppRoutes.history);
+                      },
+                      child: Text(
+                        'SEE ALL',
+                        style: AppTextStyles.labelCaps(
+                          color: context.appColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            for (final entry in byDate.entries) ...[
+              SliverToBoxAdapter(
+                child: _DateHeader(label: entry.key),
+              ),
+              SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, i) {
+                    final expense = entry.value[i];
+                    return Dismissible(
+                      key: ValueKey(expense.id),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 20),
+                        color: context.appColors.error,
+                        child: Icon(
+                          Icons.delete_outline,
+                          color: context.appColors.onError,
+                        ),
+                      ),
+                      confirmDismiss: (_) async {
+                        AppHaptics.mediumImpact();
+                        ref
+                            .read(historyPaginatedProvider.notifier)
+                            .removeOptimistically(expense);
+
+                        final deleteFuture = ref
+                            .read(expenseRepositoryProvider)
+                            .delete(expense.id, userId: expense.userId);
+                        ref.invalidate(monthlyExpensesProvider);
+                        ref.invalidate(allExpensesProvider);
+                        ref.invalidate(homeBudgetsProvider);
+
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).clearSnackBars();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: const Text('Expense deleted'),
+                              duration: const Duration(seconds: 3),
+                              behavior: SnackBarBehavior.floating,
+                              margin: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: AppRadius.mdAll,
+                              ),
+                              action: SnackBarAction(
+                                label: 'UNDO',
+                                textColor: context.appColors.primary,
+                                onPressed: () async {
+                                  AppHaptics.lightImpact();
+                                  try {
+                                    await deleteFuture;
+                                  } catch (_) {}
+                                  await ref
+                                      .read(expenseRepositoryProvider)
+                                      .insert(expense);
+                                  ref
+                                      .read(historyPaginatedProvider.notifier)
+                                      .addOptimistically(expense);
+                                  ref.invalidate(monthlyExpensesProvider);
+                                  ref.invalidate(allExpensesProvider);
+                                  ref.invalidate(homeBudgetsProvider);
+                                },
+                              ),
+                            ),
+                          );
+                        }
+                        return true;
+                      },
+                      child: _TransactionTile(
+                        expense: expense,
+                        onTap: () {
+                          AppHaptics.lightImpact();
+                          context.push(AppRoutes.addExpense, extra: expense);
+                        },
+                        onLongPress: () {
+                          TransactionActionSheet.show(context, expense);
+                        },
+                      ),
+                    );
+                  },
+                  childCount: entry.value.length,
+                ),
+              ),
+            ],
+          ];
+      }
+    }
+
+    final dynamicSlivers = <Widget>[
+      for (final section in layout.sections)
+        if (section.enabled) ...buildSection(section.id),
+    ];
+
     return RefreshIndicator(
       color: context.appColors.primaryContainer,
       backgroundColor: context.appColors.surfaceContainerHigh,
@@ -403,175 +615,37 @@ class _HomeContent extends ConsumerWidget {
       },
       child: CustomScrollView(
         slivers: [
-          // ── Hero: Total Spent ──────────────────────────────────────────
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.md,
-              ),
-              child: Consumer(
-                builder: (context, ref, child) {
-                  final budgetsAsync = ref.watch(homeBudgetsProvider);
-                  final currencyCode = ref.watch(currencyProvider);
-                  return budgetsAsync.when(
-                    data: (budgets) {
-                      final overallBudget = budgets.where((b) => b.categoryId == null).fold(0.0, (s, b) => s + b.amount);
-                      return _RotatingStatCard(total: total, expenses: expenses, budget: overallBudget, currencyCode: currencyCode);
-                    },
-                    loading: () => const ShimmerBox.card(height: 110),
-                    error: (_, __) => _RotatingStatCard(total: total, expenses: expenses, budget: 0, currencyCode: currencyCode),
-                  );
-                },
-              ),
-            ),
-          ),
-
-          // ── Due Recurring Bills & Subscriptions Alert ──────────────────
-          const SliverToBoxAdapter(
-            child: DueBillsBanner(),
-          ),
-
-          // ── Missed Days Catch-Up Alert ─────────────────────────────────
-          const SliverToBoxAdapter(
-            child: MissedDaysBanner(),
-          ),
-
-          // ── Category chips ─────────────────────────────────────────────
-          SliverToBoxAdapter(
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-              child: topCategories.length <= 1
-                  ? const SizedBox(width: double.infinity)
-                  : SizedBox(
-                      height: 168,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                        itemCount: topCategories.length > 10 ? 10 : topCategories.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
-                        itemBuilder: (context, i) {
-                          final entry = topCategories[i];
-                          return _CategoryChip(
-                            categoryId: entry.key,
-                            amount: entry.value,
-                          );
-                        },
+          if (dynamicSlivers.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 42,
+                      color: context.appColors.onSurfaceVariant,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'All Home sections are hidden',
+                      style: AppTextStyles.titleMd(
+                        color: context.appColors.onSurface,
                       ),
                     ),
-            ),
-          ),
-
-          // ── Frequent & Quick Presets Strip ─────────────────────────────
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xs),
-              child: QuickPresetStrip(allowQuickLog: true),
-            ),
-          ),
-
-          const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.md)),
-
-          // ── Recent Activity header ─────────────────────────────────────
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'RECENT ACTIVITY',
-                    style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      context.go(AppRoutes.history);
-                    },
-                    child: Text(
-                      'SEE ALL',
-                      style: AppTextStyles.labelCaps(color: context.appColors.primary),
+                    const SizedBox(height: AppSpacing.sm),
+                    OutlinedButton.icon(
+                      onPressed: () => _showHomeLayoutSheet(context),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: const Text('Customize Dashboard'),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ),
-
-          // ── Transaction list grouped by date ───────────────────────────
-          for (final entry in byDate.entries) ...[
-            SliverToBoxAdapter(
-              child: _DateHeader(label: entry.key),
-            ),
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, i) {
-                  final expense = entry.value[i];
-                  return Dismissible(
-                    key: ValueKey(expense.id),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 20),
-                      color: context.appColors.error,
-                      child: Icon(Icons.delete_outline, color: context.appColors.onError),
-                    ),
-                    confirmDismiss: (_) async {
-                      AppHaptics.mediumImpact();
-                      // Optimistically remove from paginated history
-                      ref.read(historyPaginatedProvider.notifier).removeOptimistically(expense);
-
-                      final deleteFuture = ref
-                          .read(expenseRepositoryProvider)
-                          .delete(expense.id, userId: expense.userId);
-                      ref.invalidate(monthlyExpensesProvider);
-                      ref.invalidate(allExpensesProvider);
-                      ref.invalidate(homeBudgetsProvider);
-
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).clearSnackBars();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: const Text('Expense deleted'),
-                            duration: const Duration(seconds: 3),
-                            behavior: SnackBarBehavior.floating,
-                            margin: const EdgeInsets.fromLTRB(16, 0, 16, 80),
-                            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-                            action: SnackBarAction(
-                              label: 'UNDO',
-                              textColor: context.appColors.primary,
-                              onPressed: () async {
-                                AppHaptics.lightImpact();
-                                try {
-                                  await deleteFuture;
-                                } catch (_) {}
-                                await ref.read(expenseRepositoryProvider).insert(expense);
-                                ref.read(historyPaginatedProvider.notifier).addOptimistically(expense);
-                                ref.invalidate(monthlyExpensesProvider);
-                                ref.invalidate(allExpensesProvider);
-                                ref.invalidate(homeBudgetsProvider);
-                              },
-                            ),
-                          ),
-                        );
-                      }
-                      return true;
-                    },
-                    child: _TransactionTile(
-                      expense: expense,
-                      onTap: () {
-                        AppHaptics.lightImpact();
-                        context.push(AppRoutes.addExpense, extra: expense);
-                      },
-                      onLongPress: () {
-                        TransactionActionSheet.show(context, expense);
-                      },
-                    ),
-                  );
-                },
-                childCount: entry.value.length,
-              ),
-            ),
-          ],
+            )
+          else
+            ...dynamicSlivers,
 
           const SliverToBoxAdapter(child: SizedBox(height: 100)),
         ],
@@ -1534,6 +1608,142 @@ class _EmptyState extends StatelessWidget {
               onPressed: onAdd,
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add Expense'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void _showHomeLayoutSheet(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: context.appColors.surfaceContainerLow,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) => const _HomeLayoutSheet(),
+  );
+}
+
+class _HomeLayoutSheet extends ConsumerWidget {
+  const _HomeLayoutSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layout = ref.watch(homeLayoutProvider);
+    final colors = context.appColors;
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: colors.outlineVariant.withValues(alpha: 0.4),
+                  borderRadius: AppRadius.pill,
+                ),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Customize Home',
+                      style: AppTextStyles.titleMd(color: colors.onSurface),
+                    ),
+                    Text(
+                      'Reorder or hide dashboard widgets',
+                      style: AppTextStyles.bodyXs(color: colors.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+                TextButton(
+                  onPressed: () {
+                    AppHaptics.selectionClick();
+                    ref.read(homeLayoutProvider.notifier).resetDefault();
+                  },
+                  child: const Text('Reset'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.55,
+              ),
+              child: ReorderableListView.builder(
+                shrinkWrap: true,
+                buildDefaultDragHandles: false,
+                itemCount: layout.sections.length,
+                onReorder: (oldIndex, newIndex) {
+                  AppHaptics.selectionClick();
+                  ref
+                      .read(homeLayoutProvider.notifier)
+                      .reorder(oldIndex, newIndex);
+                },
+                itemBuilder: (ctx, i) {
+                  final sec = layout.sections[i];
+                  return Container(
+                    key: ValueKey(sec.id),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHigh,
+                      borderRadius: AppRadius.mdAll,
+                      border: Border.all(color: colors.cardBorder),
+                    ),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: 2,
+                      ),
+                      leading: ReorderableDragStartListener(
+                        index: i,
+                        child: Icon(
+                          Icons.drag_handle_rounded,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      title: Text(
+                        sec.id.title,
+                        style: AppTextStyles.bodyMd(color: colors.onSurface)
+                            .copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        sec.id.subtitle,
+                        style: AppTextStyles.bodyXs(
+                          color: colors.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Switch.adaptive(
+                        value: sec.enabled,
+                        onChanged: (v) {
+                          AppHaptics.selectionClick();
+                          ref
+                              .read(homeLayoutProvider.notifier)
+                              .toggleSection(sec.id, v);
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ],
         ),

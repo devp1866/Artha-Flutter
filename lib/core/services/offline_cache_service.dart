@@ -59,6 +59,32 @@ class OfflineMutation {
       );
 }
 
+class FailedMutation {
+  final OfflineMutation mutation;
+  final String errorMessage;
+  final DateTime failedAt;
+
+  const FailedMutation({
+    required this.mutation,
+    required this.errorMessage,
+    required this.failedAt,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'mutation': mutation.toMap(),
+        'errorMessage': errorMessage,
+        'failedAt': failedAt.toIso8601String(),
+      };
+
+  factory FailedMutation.fromMap(Map<String, dynamic> map) => FailedMutation(
+        mutation: OfflineMutation.fromMap(
+            Map<String, dynamic>.from(map['mutation'] as Map)),
+        errorMessage: map['errorMessage'] as String? ?? 'Unknown sync error',
+        failedAt: DateTime.tryParse(map['failedAt'] as String? ?? '') ??
+            DateTime.now(),
+      );
+}
+
 final offlineCacheServiceProvider = Provider<OfflineCacheService>((ref) {
   final prefs = ref.watch(sharedPreferencesProvider);
   return OfflineCacheService(prefs);
@@ -70,6 +96,9 @@ class OfflineCacheService {
   OfflineCacheService(this._prefs);
 
   static const _queueKey = 'artha_offline_mutation_queue';
+  static const _failedQueueKey = 'artha_offline_failed_mutation_queue';
+  static String _lastSyncedKey(String userId) =>
+      'artha_last_synced_at_$userId';
 
   // ===========================================================================
   // Expense Cache
@@ -479,5 +508,71 @@ class OfflineCacheService {
 
   int getPendingCount(String userId) {
     return getPendingMutations(userId).length;
+  }
+
+  // ===========================================================================
+  // Dead-Letter Vault (Failed Non-Network Mutations) & Last-Synced Tracking
+  // ===========================================================================
+
+  List<FailedMutation> getFailedMutations(String userId) {
+    try {
+      final raw = _prefs.getString(_failedQueueKey);
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw) as List;
+      return decoded
+          .map((m) => FailedMutation.fromMap(Map<String, dynamic>.from(m as Map)))
+          .where((f) => f.mutation.userId == userId)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  int getFailedCount(String userId) => getFailedMutations(userId).length;
+
+  Future<void> recordFailedMutation(
+    OfflineMutation mutation,
+    String errorMessage,
+  ) async {
+    try {
+      final raw = _prefs.getString(_failedQueueKey);
+      final List<dynamic> current =
+          (raw != null && raw.isNotEmpty) ? (jsonDecode(raw) as List) : [];
+      current.removeWhere((m) {
+        final mut = m['mutation'] as Map?;
+        return mut != null && mut['id'] == mutation.id;
+      });
+      current.add(
+        FailedMutation(
+          mutation: mutation,
+          errorMessage: errorMessage,
+          failedAt: DateTime.now(),
+        ).toMap(),
+      );
+      await _prefs.setString(_failedQueueKey, jsonEncode(current));
+    } catch (_) {}
+  }
+
+  Future<void> removeFailedMutation(String mutationId) async {
+    try {
+      final raw = _prefs.getString(_failedQueueKey);
+      if (raw == null || raw.isEmpty) return;
+      final List<dynamic> current = jsonDecode(raw) as List;
+      current.removeWhere((m) {
+        final mut = m['mutation'] as Map?;
+        return mut != null && mut['id'] == mutationId;
+      });
+      await _prefs.setString(_failedQueueKey, jsonEncode(current));
+    } catch (_) {}
+  }
+
+  DateTime? getLastSyncedAt(String userId) {
+    final raw = _prefs.getString(_lastSyncedKey(userId));
+    return raw != null ? DateTime.tryParse(raw) : null;
+  }
+
+  Future<void> setLastSyncedAt(String userId, DateTime timestamp) async {
+    await _prefs.setString(
+        _lastSyncedKey(userId), timestamp.toIso8601String());
   }
 }

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-import '../../../../core/theme/app_theme.dart';
 import '../../../../core/providers/currency_provider.dart';
+import '../../../../core/providers/privacy_provider.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/info_tooltip_button.dart';
 import '../../models/insight_data.dart';
 
@@ -15,7 +16,7 @@ class ForecastCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currencyCode = ref.watch(currencyProvider);
-    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
+    final isMasked = ref.watch(privacyModeProvider);
 
     return Container(
       decoration: BoxDecoration(
@@ -32,7 +33,9 @@ class ForecastCard extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  Text('Forecast', style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+                  Text('Forecast',
+                      style: AppTextStyles.titleMd(
+                          color: context.appColors.onSurface)),
                   const InfoTooltipButton(
                     text:
                         "Based on your spending pace so far this month, this is our estimate of what you'll spend by month-end. It updates daily.",
@@ -41,7 +44,8 @@ class ForecastCard extends ConsumerWidget {
               ),
               if (forecast.onTrack)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: context.appColors.secondary.withValues(alpha: 0.1),
                     borderRadius: AppRadius.pill,
@@ -52,23 +56,27 @@ class ForecastCard extends ConsumerWidget {
                           color: context.appColors.secondary, size: 14),
                       const SizedBox(width: 4),
                       Text('ON TRACK',
-                          style: AppTextStyles.labelCaps(color: context.appColors.secondary)),
+                          style: AppTextStyles.labelCaps(
+                              color: context.appColors.secondary)),
                     ],
                   ),
                 )
               else
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: context.appColors.error.withValues(alpha: 0.1),
                     borderRadius: AppRadius.pill,
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.warning_amber_rounded, color: context.appColors.error, size: 14),
+                      Icon(Icons.warning_amber_rounded,
+                          color: context.appColors.error, size: 14),
                       const SizedBox(width: 4),
                       Text('OFF TRACK',
-                          style: AppTextStyles.labelCaps(color: context.appColors.error)),
+                          style: AppTextStyles.labelCaps(
+                              color: context.appColors.error)),
                     ],
                   ),
                 )
@@ -76,7 +84,8 @@ class ForecastCard extends ConsumerWidget {
           ),
           const SizedBox(height: 2),
           Text('Projected total for this month based on daily average',
-              style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+              style: AppTextStyles.bodySm(
+                  color: context.appColors.onSurfaceVariant)),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
@@ -85,13 +94,24 @@ class ForecastCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Projected Total',
-                        style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+                        style: AppTextStyles.labelCaps(
+                            color: context.appColors.onSurfaceVariant)),
                     const SizedBox(height: 2),
-                    Text(fmt.format(forecast.projectedMonthTotal),
-                        style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                    Text(
+                      formatCurrency(
+                        forecast.projectedMonthTotal,
+                        currencyCode,
+                        isMasked: isMasked,
+                      ),
+                      style: AppTextStyles.bodyLg(
+                          color: context.appColors.onSurface),
+                    ),
                     if (forecast.subscriptionCost > 0)
-                      Text('incl. ${fmt.format(forecast.subscriptionCost)} subscriptions',
-                          style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                      Text(
+                        'incl. ${formatCurrency(forecast.subscriptionCost, currencyCode, isMasked: isMasked)} subscriptions',
+                        style: AppTextStyles.bodySm(
+                            color: context.appColors.onSurfaceVariant),
+                      ),
                   ],
                 ),
               ),
@@ -100,10 +120,18 @@ class ForecastCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Trailing 3M Avg Daily',
-                        style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+                        style: AppTextStyles.labelCaps(
+                            color: context.appColors.onSurfaceVariant)),
                     const SizedBox(height: 2),
-                    Text(fmt.format(forecast.trailing3MonthAverageDailyRate),
-                        style: AppTextStyles.bodyLg(color: context.appColors.onSurface)),
+                    Text(
+                      formatCurrency(
+                        forecast.trailing3MonthAverageDailyRate,
+                        currencyCode,
+                        isMasked: isMasked,
+                      ),
+                      style: AppTextStyles.bodyLg(
+                          color: context.appColors.onSurface),
+                    ),
                   ],
                 ),
               ),

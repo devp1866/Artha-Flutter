@@ -2,9 +2,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/services/app_haptics.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/providers/user_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/router/app_router.dart';
 import '../../core/services/offline_sync_service.dart';
@@ -104,10 +104,9 @@ class _MainShellState extends ConsumerState<MainShell>
 
   List<FloatingNavTab> _buildTabs(BuildContext context, int currentIndex) {
     final colors = context.appColors;
-    final user = Supabase.instance.client.auth.currentUser;
-    final email = user?.email;
-    final initial =
-        (email != null && email.isNotEmpty) ? email[0].toUpperCase() : 'A';
+    final storedName = ref.watch(displayNameProvider);
+    final email = ref.watch(userEmailProvider);
+    final initial = resolveAvatarInitial(userName: storedName, email: email);
 
     return [
       const FloatingNavTab(

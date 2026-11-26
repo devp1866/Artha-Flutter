@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../features/analytics/providers/budget_provider.dart';
 import '../../features/expenses/models/expense.dart';
 import '../../features/expenses/providers/expense_provider.dart';
 import '../../features/settings/providers/recurring_expense_provider.dart';
@@ -37,6 +38,7 @@ class RecurringProcessorService {
 
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
+      bool anyInserted = false;
 
       // Process Subscriptions
       for (var sub in subs) {
@@ -65,6 +67,7 @@ class RecurringProcessorService {
           // Advance nextDate
           nextDate = _advanceDate(nextDate, sub.billingCycle);
           updated = true;
+          anyInserted = true;
         }
 
         if (updated) {
@@ -96,7 +99,6 @@ class RecurringProcessorService {
           await _expenseRepo.insert(expense);
 
           // Trigger budget checks for this background insertion
-          // Wait, NotificationService is a singleton so we can just call it
           NotificationService().checkBudgets(
             ref: _ref,
             amount: rec.amount,
@@ -112,6 +114,7 @@ class RecurringProcessorService {
           // Advance nextDate
           nextDate = _advanceDate(nextDate, rec.frequency);
           updated = true;
+          anyInserted = true;
         }
 
         if (updated) {
@@ -121,6 +124,12 @@ class RecurringProcessorService {
               .update({'next_date': nextDate.toIso8601String().split('T').first})
               .eq('id', rec.id);
         }
+      }
+
+      if (anyInserted) {
+        _ref.invalidate(monthlyExpensesProvider);
+        _ref.invalidate(allExpensesProvider);
+        _ref.invalidate(homeBudgetsProvider);
       }
     } catch (e) {
       // Background processor errors handled silently in production

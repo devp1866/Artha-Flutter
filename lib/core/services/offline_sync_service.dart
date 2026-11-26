@@ -8,22 +8,30 @@ import 'offline_cache_service.dart';
 class SyncState {
   final bool isSyncing;
   final int pendingCount;
+  final int failedCount;
+  final DateTime? lastSyncedAt;
   final String? lastError;
 
   const SyncState({
     this.isSyncing = false,
     this.pendingCount = 0,
+    this.failedCount = 0,
+    this.lastSyncedAt,
     this.lastError,
   });
 
   SyncState copyWith({
     bool? isSyncing,
     int? pendingCount,
+    int? failedCount,
+    DateTime? lastSyncedAt,
     String? lastError,
   }) {
     return SyncState(
       isSyncing: isSyncing ?? this.isSyncing,
       pendingCount: pendingCount ?? this.pendingCount,
+      failedCount: failedCount ?? this.failedCount,
+      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       lastError: lastError,
     );
   }
@@ -49,11 +57,53 @@ class OfflineSyncService extends StateNotifier<SyncState> {
   void _refreshCount() {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) {
-      state = state.copyWith(pendingCount: 0);
+      state = state.copyWith(pendingCount: 0, failedCount: 0);
       return;
     }
-    final count = _cacheService.getPendingCount(userId);
-    state = state.copyWith(pendingCount: count);
+    final pending = _cacheService.getPendingCount(userId);
+    final failed = _cacheService.getFailedCount(userId);
+    final lastSynced = _cacheService.getLastSyncedAt(userId);
+    state = state.copyWith(
+      pendingCount: pending,
+      failedCount: failed,
+      lastSyncedAt: lastSynced,
+    );
+  }
+
+  List<FailedMutation> getFailedMutations() {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return const [];
+    return _cacheService.getFailedMutations(userId);
+  }
+
+  Future<int> retryFailedMutation(String mutationId) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return 0;
+    final failed = _cacheService.getFailedMutations(userId);
+    final match =
+        failed.where((f) => f.mutation.id == mutationId).firstOrNull;
+    if (match == null) return 0;
+    await _cacheService.removeFailedMutation(mutationId);
+    await _cacheService.enqueueMutation(match.mutation);
+    _refreshCount();
+    return syncPendingMutations();
+  }
+
+  Future<int> retryAllFailedMutations() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return 0;
+    final failed = _cacheService.getFailedMutations(userId);
+    for (final f in failed) {
+      await _cacheService.removeFailedMutation(f.mutation.id);
+      await _cacheService.enqueueMutation(f.mutation);
+    }
+    _refreshCount();
+    return syncPendingMutations();
+  }
+
+  Future<void> discardFailedMutation(String mutationId) async {
+    await _cacheService.removeFailedMutation(mutationId);
+    _refreshCount();
   }
 
   Future<int> syncPendingMutations() async {
@@ -62,6 +112,8 @@ class OfflineSyncService extends StateNotifier<SyncState> {
 
     final mutations = _cacheService.getPendingMutations(userId);
     if (mutations.isEmpty) {
+      await _cacheService.setLastSyncedAt(userId, DateTime.now());
+      _refreshCount();
       state = state.copyWith(pendingCount: 0, isSyncing: false);
       return 0;
     }
@@ -70,6 +122,7 @@ class OfflineSyncService extends StateNotifier<SyncState> {
     state = state.copyWith(isSyncing: true, pendingCount: mutations.length);
 
     int syncedCount = 0;
+    bool networkDropped = false;
 
     try {
       for (final mutation in mutations) {
@@ -134,20 +187,25 @@ class OfflineSyncService extends StateNotifier<SyncState> {
           await _cacheService.removeMutation(mutation.id);
           syncedCount++;
         } on SocketException {
-          // Network dropped mid-sync: halt and retry on next trigger
+          networkDropped = true;
           break;
         } catch (e) {
           final errStr = e.toString().toLowerCase();
-          // Stop on connection/network errors
           if (errStr.contains('socket') ||
               errStr.contains('clientexception') ||
               errStr.contains('failed host lookup') ||
               errStr.contains('timeout')) {
+            networkDropped = true;
             break;
           }
-          // Non-retryable error (e.g., 404, constraint error): drop to prevent queue deadlock
+          // Non-network error (e.g., constraint/auth error): preserve in Dead-Letter Vault
+          // instead of silently discarding financial data.
+          await _cacheService.recordFailedMutation(mutation, e.toString());
           await _cacheService.removeMutation(mutation.id);
         }
+      }
+      if (!networkDropped) {
+        await _cacheService.setLastSyncedAt(userId, DateTime.now());
       }
     } finally {
       _isProcessing = false;

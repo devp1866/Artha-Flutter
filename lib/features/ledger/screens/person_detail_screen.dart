@@ -1,11 +1,17 @@
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/providers/currency_provider.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../widgets/monogram_avatar.dart';
 import 'widgets/whatsapp_reminder_sheet.dart';
 import '../../../core/services/app_haptics.dart';
@@ -13,6 +19,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
 import '../models/ledger_entry.dart';
 import '../providers/ledger_provider.dart';
+import '../providers/split_reimbursement_provider.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/widgets/app_error_view.dart';
@@ -40,25 +47,64 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   bool _isProcessing = false;
   String _entryFilter = 'All';
   String? _storedPhone;
+  String? _storedContactUpi;
+  String? _myUpiId;
 
   @override
   void initState() {
     super.initState();
-    _loadPhone();
+    _loadContactMeta();
   }
 
-  void _loadPhone() {
+  void _loadContactMeta() {
     final prefs = ref.read(sharedPreferencesProvider);
-    _storedPhone = prefs.getString('ledger_phone_${widget.personId}');
+    final phone = prefs.getString('ledger_phone_${widget.personId}');
+    final contactUpi = prefs.getString('ledger_upi_${widget.personId}');
+    final myUpi = prefs.getString('my_upi_id');
+    _storedPhone = (phone != null && phone.trim().isNotEmpty) ? phone.trim() : null;
+    _storedContactUpi = (contactUpi != null && contactUpi.trim().isNotEmpty)
+        ? contactUpi.trim()
+        : null;
+    _myUpiId = (myUpi != null && myUpi.trim().isNotEmpty) ? myUpi.trim() : null;
   }
 
   Future<void> _savePhone(String phone) async {
     final prefs = ref.read(sharedPreferencesProvider);
-    await prefs.setString('ledger_phone_${widget.personId}', phone);
-    if (mounted) setState(() => _storedPhone = phone);
+    final cleaned = phone.trim();
+    if (cleaned.isEmpty) {
+      await prefs.remove('ledger_phone_${widget.personId}');
+      if (mounted) setState(() => _storedPhone = null);
+    } else {
+      await prefs.setString('ledger_phone_${widget.personId}', cleaned);
+      if (mounted) setState(() => _storedPhone = cleaned);
+    }
   }
 
-  Future<String?> _promptPhoneDialog() async {
+  Future<void> _saveContactUpi(String upi) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final cleaned = upi.trim();
+    if (cleaned.isEmpty) {
+      await prefs.remove('ledger_upi_${widget.personId}');
+      if (mounted) setState(() => _storedContactUpi = null);
+    } else {
+      await prefs.setString('ledger_upi_${widget.personId}', cleaned);
+      if (mounted) setState(() => _storedContactUpi = cleaned);
+    }
+  }
+
+  Future<void> _saveMyUpi(String upi) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final cleaned = upi.trim();
+    if (cleaned.isEmpty) {
+      await prefs.remove('my_upi_id');
+      if (mounted) setState(() => _myUpiId = null);
+    } else {
+      await prefs.setString('my_upi_id', cleaned);
+      if (mounted) setState(() => _myUpiId = cleaned);
+    }
+  }
+
+  Future<String?> _promptPhoneDialog({bool allowRemove = false}) async {
     final ctrl = TextEditingController(text: _storedPhone ?? '');
     return showDialog<String>(
       context: context,
@@ -75,6 +121,14 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           ),
         ),
         actions: [
+          if (allowRemove && _storedPhone != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, ''),
+              child: Text(
+                'Remove',
+                style: TextStyle(color: context.appColors.error),
+              ),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
@@ -85,6 +139,317 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _editPhoneFromHeader() async {
+    AppHaptics.selectionClick();
+    final updated = await _promptPhoneDialog(allowRemove: true);
+    if (updated != null) {
+      await _savePhone(updated);
+    }
+  }
+
+  Future<String?> _promptUpiDialog({
+    required String title,
+    required String subtitle,
+    String? initialValue,
+  }) async {
+    final ctrl = TextEditingController(text: initialValue ?? '');
+    String? errorText;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: context.appColors.surfaceContainerHigh,
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                subtitle,
+                style: AppTextStyles.bodySm(
+                  color: context.appColors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.emailAddress,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'UPI ID (VPA)',
+                  hintText: 'name@okaxis',
+                  errorText: errorText,
+                ),
+                onChanged: (_) {
+                  if (errorText != null) {
+                    setDialogState(() => errorText = null);
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final val = ctrl.text.trim();
+                if (!val.contains('@') || val.contains(' ') || val.length < 5) {
+                  setDialogState(
+                    () => errorText = 'Enter a valid UPI ID (e.g. name@bank)',
+                  );
+                  return;
+                }
+                Navigator.pop(ctx, val);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Uri _buildUpiUri({
+    required String payeeVpa,
+    required String payeeName,
+    required double amount,
+    required String currencyCode,
+  }) {
+    return Uri(
+      scheme: 'upi',
+      host: 'pay',
+      queryParameters: {
+        'pa': payeeVpa,
+        'pn': payeeName,
+        'am': amount.toStringAsFixed(2),
+        'cu': currencyCode,
+        'tn': 'Artha settlement',
+      },
+    );
+  }
+
+  Future<void> _launchPayViaUpi(double absAmount) async {
+    AppHaptics.mediumImpact();
+    var vpa = _storedContactUpi;
+    if (vpa == null || vpa.isEmpty) {
+      final entered = await _promptUpiDialog(
+        title: 'Enter ${widget.personName}’s UPI ID',
+        subtitle: 'Saved locally on your device for 1-tap UPI settlements.',
+      );
+      if (entered == null) return;
+      await _saveContactUpi(entered);
+      vpa = entered;
+    }
+
+    final currencyCode = ref.read(currencyProvider);
+    final uri = _buildUpiUri(
+      payeeVpa: vpa,
+      payeeName: widget.personName,
+      amount: absAmount,
+      currencyCode: currencyCode,
+    );
+
+    try {
+      final launched =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No compatible UPI app found on device.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open UPI payment app.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _showReceiveQrModal(
+    List<LedgerEntry> activeEntries,
+    double netBalance,
+  ) async {
+    AppHaptics.mediumImpact();
+    var myVpa = _myUpiId;
+    if (myVpa == null || myVpa.isEmpty) {
+      final entered = await _promptUpiDialog(
+        title: 'Set Your Receiving UPI ID',
+        subtitle: 'Stored locally to generate instant QR codes when people owe you.',
+      );
+      if (entered == null) return;
+      await _saveMyUpi(entered);
+      myVpa = entered;
+    }
+
+    if (!mounted) return;
+    final currencyCode = ref.read(currencyProvider);
+    final screenshotCtrl = ScreenshotController();
+    var activeVpa = myVpa;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.appColors.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final colors = ctx.appColors;
+            final upiUri = _buildUpiUri(
+              payeeVpa: activeVpa,
+              payeeName: widget.personName,
+              amount: netBalance.abs(),
+              currencyCode: currencyCode,
+            );
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.lg,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: colors.outlineVariant.withValues(alpha: 0.4),
+                        borderRadius: AppRadius.pill,
+                      ),
+                    ),
+                    Screenshot(
+                      controller: screenshotCtrl,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHigh,
+                          borderRadius: AppRadius.lgAll,
+                          border: Border.all(color: colors.cardBorder),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Receive from ${widget.personName}',
+                              style: AppTextStyles.titleMd(color: colors.onSurface),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatCurrency(netBalance.abs(), currencyCode),
+                              style: AppTextStyles.displayLg(
+                                color: colors.secondaryContainer,
+                              ).copyWith(
+                                fontSize: 30,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: QrImageView(
+                                data: upiUri.toString(),
+                                version: QrVersions.auto,
+                                size: 200,
+                                backgroundColor: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              'UPI ID: $activeVpa',
+                              style: AppTextStyles.bodySm(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final updated = await _promptUpiDialog(
+                          title: 'Update Receiving UPI ID',
+                          subtitle: 'Used to generate dynamic payment QR codes.',
+                          initialValue: activeVpa,
+                        );
+                        if (updated != null) {
+                          await _saveMyUpi(updated);
+                          setSheetState(() => activeVpa = updated);
+                        }
+                      },
+                      icon: const Icon(Icons.edit_rounded, size: 16),
+                      label: const Text('Change UPI ID'),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              try {
+                                final png = await screenshotCtrl.capture(
+                                  pixelRatio: 2.5,
+                                );
+                                if (png == null) return;
+                                final dir = await getTemporaryDirectory();
+                                final file = File(
+                                  '${dir.path}/artha_upi_${DateTime.now().millisecondsSinceEpoch}.png',
+                                );
+                                await file.writeAsBytes(png);
+                                await Share.shareXFiles(
+                                  [XFile(file.path)],
+                                  text:
+                                      'Scan to pay ${formatCurrency(netBalance.abs(), currencyCode)} via UPI ($activeVpa)',
+                                );
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Could not share QR: $e'),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            icon: const Icon(Icons.share_rounded, size: 18),
+                            label: const Text('Share QR'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _showRecordPaymentSheet(activeEntries, netBalance);
+                            },
+                            icon: const Icon(Icons.check_rounded, size: 18),
+                            label: const Text('Mark Paid'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -147,7 +512,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       phone: _storedPhone,
       netBalance: netBalance,
       unsettledEntries: activeEntries,
-      currencyCode: 'INR',
+      currencyCode: ref.read(currencyProvider),
       onPhoneSaved: _savePhone,
     );
   }
@@ -161,6 +526,40 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ListTile(
+                leading: Icon(Icons.phone_outlined, color: context.appColors.onSurface),
+                title: Text(
+                  _storedPhone == null ? 'Add Phone Number' : 'Edit Phone Number',
+                  style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
+                ),
+                subtitle: _storedPhone != null ? Text(_storedPhone!) : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _editPhoneFromHeader();
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.account_balance_wallet_outlined,
+                    color: context.appColors.onSurface),
+                title: Text(
+                  _storedContactUpi == null
+                      ? 'Set Contact UPI ID'
+                      : 'Edit Contact UPI ID',
+                  style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
+                ),
+                subtitle: _storedContactUpi != null ? Text(_storedContactUpi!) : null,
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final updated = await _promptUpiDialog(
+                    title: 'Contact UPI ID for ${widget.personName}',
+                    subtitle: 'Used for 1-tap Pay via UPI settlements.',
+                    initialValue: _storedContactUpi,
+                  );
+                  if (updated != null) {
+                    await _saveContactUpi(updated);
+                  }
+                },
+              ),
               ListTile(
                 leading: Icon(Icons.edit_rounded, color: context.appColors.onSurface),
                 title: Text('Edit Name',
@@ -296,18 +695,21 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   Future<void> _shareSummary(
       List<LedgerEntry> activeEntries, double netBalance) async {
     AppHaptics.selectionClick();
-    final fmt = NumberFormat('#,##0.00');
+    final currencyCode = ref.read(currencyProvider);
     final absNet = netBalance.abs();
 
     final buffer = StringBuffer();
     buffer.writeln('Artha Ledger Summary: ${widget.personName}');
     buffer.writeln('────────────────────────');
     if (netBalance > 0) {
-      buffer.writeln('👉 Net Balance: ₹${fmt.format(absNet)} (${widget.personName} owes you)');
+      buffer.writeln(
+          '👉 Net Balance: ${formatCurrency(absNet, currencyCode)} (${widget.personName} owes you)');
     } else if (netBalance < 0) {
-      buffer.writeln('👉 Net Balance: ₹${fmt.format(absNet)} (You owe ${widget.personName})');
+      buffer.writeln(
+          '👉 Net Balance: ${formatCurrency(absNet, currencyCode)} (You owe ${widget.personName})');
     } else {
-      buffer.writeln('👉 Net Balance: ₹0.00 (Fully Settled)');
+      buffer.writeln(
+          '👉 Net Balance: ${formatCurrency(0, currencyCode)} (Fully Settled)');
     }
     buffer.writeln('────────────────────────');
 
@@ -321,7 +723,8 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         final noteStr = e.note != null && e.note!.isNotEmpty
             ? ' (${e.note})'
             : '';
-        buffer.writeln('• $dateStr: ₹${fmt.format(e.amount)}$noteStr — $dirStr');
+        buffer.writeln(
+            '• $dateStr: ${formatCurrency(e.amount, currencyCode)}$noteStr — $dirStr');
       }
     } else {
       buffer.writeln('\nAll entries are settled.');
@@ -339,6 +742,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final entriesAsync = ref.watch(ledgerEntriesProvider(widget.personId));
+    final currencyCode = ref.watch(currencyProvider);
 
     final positiveColor = colors.secondaryContainer; // teal — they owe me
     final negativeColor = colors.error;              // red/coral — I owe them
@@ -426,7 +830,6 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           }
 
           final hasUnsettled = activeEntries.isNotEmpty;
-          final fmt = NumberFormat('#,##0.00');
 
           return Stack(
             children: [
@@ -457,7 +860,50 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                             radius: 38,
                             fontSize: 24,
                           ),
-                          const SizedBox(height: AppSpacing.md),
+                          const SizedBox(height: AppSpacing.xs + 2),
+
+                          // Saved Phone Number + Inline Edit / Add
+                          InkWell(
+                            onTap: _editPhoneFromHeader,
+                            borderRadius: AppRadius.pill,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHigh,
+                                borderRadius: AppRadius.pill,
+                                border: Border.all(color: colors.cardBorder),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.phone_outlined,
+                                    size: 13,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    _storedPhone ?? 'Add phone number',
+                                    style: AppTextStyles.bodySm(
+                                      color: _storedPhone != null
+                                          ? colors.onSurface
+                                          : colors.onSurfaceVariant,
+                                    ).copyWith(fontSize: 12),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.edit_rounded,
+                                    size: 12,
+                                    color: colors.primary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
 
                           // Direction Label Badge
                           Container(
@@ -514,8 +960,8 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           // Hero balance
                           Text(
                             net == 0
-                                ? '₹0.00'
-                                : '${net > 0 ? '+' : '-'}₹${fmt.format(net.abs())}',
+                                ? formatCurrency(0, currencyCode)
+                                : '${net > 0 ? '+' : '-'}${formatCurrency(net.abs(), currencyCode)}',
                             style: AppTextStyles.displayLg(
                               color: net > 0
                                   ? positiveColor
@@ -530,7 +976,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           ),
                           const SizedBox(height: AppSpacing.sm),
 
-                          // Multi-channel Communication & Statement Strip
+                          // Multi-channel Communication & Settlement Strip
                           Wrap(
                             alignment: WrapAlignment.center,
                             spacing: 8,
@@ -557,6 +1003,20 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                                 label: 'Statement',
                                 onTap: () => _shareSummary(activeEntries, net),
                               ),
+                              if (net < 0)
+                                _QuickActionPill(
+                                  icon: Icons.qr_code_scanner_rounded,
+                                  label: 'Pay via UPI',
+                                  color: negativeColor,
+                                  onTap: () => _launchPayViaUpi(net.abs()),
+                                ),
+                              if (net > 0)
+                                _QuickActionPill(
+                                  icon: Icons.qr_code_rounded,
+                                  label: 'Receive QR',
+                                  color: positiveColor,
+                                  onTap: () => _showReceiveQrModal(activeEntries, net),
+                                ),
                             ],
                           ),
                         ],
@@ -682,6 +1142,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                                           },
                                           child: _EntryRow(
                                             entry: entry,
+                                            currencyCode: currencyCode,
                                             positiveColor: positiveColor,
                                             negativeColor: negativeColor,
                                             onTap: () => context.push(
@@ -829,7 +1290,42 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 
       if (newSettleStatus) {
         await NotificationService().cancelLedgerReminders(entry.id);
+        if (entry.direction == LedgerDirection.owedToMe && mounted) {
+          final currencyCode = ref.read(currencyProvider);
+          final linkOffset = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              backgroundColor: context.appColors.surfaceContainerHigh,
+              title: const Text('Split Reimbursement?'),
+              content: Text(
+                'Count ${formatCurrency(entry.amount, currencyCode)} recovered from ${widget.personName} as a split reimbursement offset in Insights for this month?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Settle Only'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Count Offset'),
+                ),
+              ],
+            ),
+          );
+          if (linkOffset == true) {
+            await ref
+                .read(splitReimbursementProvider.notifier)
+                .recordReimbursement(
+                  entryId: entry.id,
+                  personName: widget.personName,
+                  amount: entry.amount,
+                );
+          }
+        }
       } else {
+        await ref
+            .read(splitReimbursementProvider.notifier)
+            .removeByEntryId(entry.id);
         await NotificationService().scheduleLedgerReminders(
           entryId: entry.id,
           entryDate: entry.date,
@@ -896,9 +1392,11 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       List<LedgerEntry> active, double net) async {
     AppHaptics.lightImpact();
     final colors = context.appColors;
+    final currencyCode = ref.read(currencyProvider);
     final absNet = net.abs();
     final ctrl = TextEditingController(text: absNet.toStringAsFixed(2));
     String paymentMode = 'UPI';
+    bool countAsReimbursement = net > 0;
     final noteCtrl = TextEditingController(
       text: net > 0
           ? 'Payment received via UPI'
@@ -940,8 +1438,8 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                   const SizedBox(height: 4),
                   Text(
                     net > 0
-                        ? '${widget.personName} is paying back debt (Current balance: ₹${absNet.toStringAsFixed(2)})'
-                        : 'You are repaying debt to ${widget.personName} (Current balance: ₹${absNet.toStringAsFixed(2)})',
+                        ? '${widget.personName} is paying back debt (Current balance: ${formatCurrency(absNet, currencyCode)})'
+                        : 'You are repaying debt to ${widget.personName} (Current balance: ${formatCurrency(absNet, currencyCode)})',
                     style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -1003,7 +1501,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                         if (absNet > 1000) ...[
                           const SizedBox(width: AppSpacing.xs),
                           ActionChip(
-                            label: const Text('₹1,000'),
+                            label: Text(formatCurrency(1000, currencyCode)),
                             onPressed: () {
                               ctrl.text = '1000.00';
                               setSheetState(() {});
@@ -1050,6 +1548,22 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                       hintText: 'e.g., GPay transaction',
                     ),
                   ),
+                  if (net > 0) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    CheckboxListTile(
+                      value: countAsReimbursement,
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                        'Count as split reimbursement in Insights',
+                        style: AppTextStyles.bodySm(color: colors.onSurface),
+                      ),
+                      onChanged: (v) {
+                        setSheetState(() => countAsReimbursement = v ?? true);
+                      },
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
 
                   FilledButton(
@@ -1065,6 +1579,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                         'isFull': isFull,
                         'note': noteCtrl.text.trim(),
                         'mode': paymentMode,
+                        'reimburse': countAsReimbursement,
                       });
                     },
                     style: FilledButton.styleFrom(
@@ -1098,6 +1613,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         final amount = result['amount'] as double;
         final isFull = result['isFull'] as bool;
         final note = result['note'] as String;
+        final shouldReimburse = result['reimburse'] as bool? ?? false;
         final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
 
         if (userId == null) return;
@@ -1143,12 +1659,23 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         ref.invalidate(ledgerPeopleProvider);
         ref.invalidate(unsettledEntriesWithPersonProvider);
 
+        if (shouldReimburse && net > 0) {
+          await ref
+              .read(splitReimbursementProvider.notifier)
+              .recordReimbursement(
+                entryId:
+                    'settle_${widget.personId}_${DateTime.now().millisecondsSinceEpoch}',
+                personName: widget.personName,
+                amount: amount,
+              );
+        }
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(isFull
                   ? 'Settled balance with ${widget.personName}'
-                  : 'Recorded payment of ₹${amount.toStringAsFixed(2)}'),
+                  : 'Recorded payment of ${formatCurrency(amount, currencyCode)}'),
               backgroundColor: colors.secondaryContainer,
               behavior: SnackBarBehavior.floating,
             ),
@@ -1176,6 +1703,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 // ─────────────────────────────────────────────
 class _EntryRow extends StatelessWidget {
   final LedgerEntry entry;
+  final String currencyCode;
   final Color positiveColor;
   final Color negativeColor;
   final VoidCallback onSettle;
@@ -1184,6 +1712,7 @@ class _EntryRow extends StatelessWidget {
 
   const _EntryRow({
     required this.entry,
+    required this.currencyCode,
     required this.positiveColor,
     required this.negativeColor,
     required this.onSettle,
@@ -1199,7 +1728,6 @@ class _EntryRow extends StatelessWidget {
     final directionColor = isSettled
         ? colors.outline
         : (isPositive ? positiveColor : negativeColor);
-    final fmt = NumberFormat('#,##0.00');
 
     return InkWell(
       onTap: onTap,
@@ -1271,7 +1799,7 @@ class _EntryRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${isPositive ? '+' : '-'}₹${fmt.format(entry.amount)}',
+                  '${isPositive ? '+' : '-'}${formatCurrency(entry.amount, currencyCode)}',
                   style: AppTextStyles.dataMono(color: directionColor).copyWith(
                     fontWeight: FontWeight.w700,
                     fontSize: 15,

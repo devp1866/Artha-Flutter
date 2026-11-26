@@ -196,6 +196,50 @@ class CategoryDrilldownSheet extends ConsumerWidget {
                         ),
                       ],
                     ),
+                    Builder(
+                      builder: (_) {
+                        final pace = computeBudgetPaceProjection(
+                          spent: totalCategorySpend,
+                          budget: budgetAmount,
+                          month: selectedMonth,
+                        );
+                        if (pace == null || pace.dailyRate <= 0) {
+                          return const SizedBox.shrink();
+                        }
+                        final Color paceColor;
+                        final String paceText;
+                        if (pace.isOverBudget) {
+                          paceColor = colors.error;
+                          paceText =
+                              'Current pace: ${formatCurrency(pace.dailyRate, currency)}/day (limit exceeded)';
+                        } else if (pace.willExceed &&
+                            pace.estimatedDaysUntilExhausted != null) {
+                          paceColor = Colors.amber;
+                          final daysLeft = pace.estimatedDaysUntilExhausted!.ceil();
+                          paceText =
+                              'At ${formatCurrency(pace.dailyRate, currency)}/day pace, budget runs out in ~$daysLeft day${daysLeft == 1 ? '' : 's'}';
+                        } else {
+                          paceColor = colors.secondaryContainer;
+                          paceText =
+                              'On track • Safe pace ${formatCurrency(pace.safeDailyAllowance, currency)}/day (${pace.daysRemaining}d left)';
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(
+                            children: [
+                              Icon(Icons.speed_rounded, size: 14, color: paceColor),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  paceText,
+                                  style: AppTextStyles.bodyXs(color: paceColor),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ],
               ),

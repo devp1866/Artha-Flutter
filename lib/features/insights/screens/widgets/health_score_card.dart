@@ -5,7 +5,13 @@ import '../../models/insight_data.dart';
 
 class HealthScoreCard extends StatelessWidget {
   final InsightData insight;
-  const HealthScoreCard({super.key, required this.insight});
+  final int? previousMonthScore;
+
+  const HealthScoreCard({
+    super.key,
+    required this.insight,
+    this.previousMonthScore,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +34,10 @@ class HealthScoreCard extends StatelessWidget {
       }
     }
 
+    final int? scoreDelta = previousMonthScore != null
+        ? insight.healthScore - previousMonthScore!
+        : null;
+
     return Container(
       decoration: BoxDecoration(
         color: context.appColors.surfaceContainer,
@@ -49,7 +59,8 @@ class HealthScoreCard extends StatelessWidget {
                     Row(
                       children: [
                         Text('Financial Health Score',
-                            style: AppTextStyles.titleMd(color: context.appColors.onSurface)),
+                            style: AppTextStyles.titleMd(
+                                color: context.appColors.onSurface)),
                         const InfoTooltipButton(
                           text:
                               'A holistic measure of your financial behavior based on your budget, spending consistency, and logging habits.',
@@ -58,7 +69,8 @@ class HealthScoreCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(hb.summary,
-                        style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant)),
+                        style: AppTextStyles.bodySm(
+                            color: context.appColors.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -87,7 +99,8 @@ class HealthScoreCard extends StatelessWidget {
                   CircularProgressIndicator(
                     value: insight.healthScore / 100,
                     strokeWidth: 14,
-                    backgroundColor: context.appColors.outlineVariant.withValues(alpha: 0.3),
+                    backgroundColor: context.appColors.outlineVariant
+                        .withValues(alpha: 0.3),
                     color: getGradeColor(hb.grade),
                     strokeCap: StrokeCap.round,
                   ),
@@ -97,12 +110,15 @@ class HealthScoreCard extends StatelessWidget {
                       children: [
                         Text(
                           '${insight.healthScore}',
-                          style: AppTextStyles.headlineLgMobile(color: context.appColors.onSurface)
-                              .copyWith(fontWeight: FontWeight.bold, fontSize: 36),
+                          style: AppTextStyles.headlineLgMobile(
+                                  color: context.appColors.onSurface)
+                              .copyWith(
+                                  fontWeight: FontWeight.bold, fontSize: 36),
                         ),
                         Text(
                           '/ 100',
-                          style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+                          style: AppTextStyles.labelCaps(
+                              color: context.appColors.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -111,42 +127,121 @@ class HealthScoreCard extends StatelessWidget {
               ),
             ),
           ),
+
+          // Quiet Financial Momentum & Continuity Strip (Health Score Card only)
+          const SizedBox(height: AppSpacing.md),
+          Center(
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              alignment: WrapAlignment.center,
+              children: [
+                if (scoreDelta != null)
+                  _MomentumBadge(
+                    icon: scoreDelta > 0
+                        ? Icons.trending_up_rounded
+                        : (scoreDelta < 0
+                            ? Icons.trending_down_rounded
+                            : Icons.trending_flat_rounded),
+                    label: scoreDelta > 0
+                        ? '+$scoreDelta pts vs last month'
+                        : (scoreDelta < 0
+                            ? '$scoreDelta pts vs last month'
+                            : 'Steady vs last month'),
+                    color: scoreDelta > 0
+                        ? const Color(0xFF10B981)
+                        : (scoreDelta < 0
+                            ? const Color(0xFFF59E0B)
+                            : context.appColors.onSurfaceVariant),
+                  ),
+                _MomentumBadge(
+                  icon: Icons.bolt_rounded,
+                  label: hb.streak >= 5
+                      ? '${hb.streak}-day streak (+3 bonus active)'
+                      : (hb.streak >= 2
+                          ? '${hb.streak}-day streak • ${5 - hb.streak}d to +3 bonus'
+                          : 'Log 5+ consecutive days for +3 bonus'),
+                  color: hb.streak >= 5
+                      ? const Color(0xFF10B981)
+                      : (hb.streak >= 2
+                          ? const Color(0xFFF59E0B)
+                          : context.appColors.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+
           const SizedBox(height: AppSpacing.xl),
           Row(
             children: [
-              Expanded(child: SubScoreBar(label: 'Budget Adherence', score: hb.budgetAdherence)),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(child: SubScoreBar(label: 'Logging Consistency', score: hb.loggingConsistency)),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Expanded(child: SubScoreBar(label: 'Spend Consistency', score: hb.spendConsistency)),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(child: SubScoreBar(label: 'Monthly Trend', score: hb.monthlyTrend)),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Expanded(child: SubScoreBar(label: 'Budget Coverage', score: hb.budgetCoverage)),
+              Expanded(
+                  child: SubScoreBar(
+                      label: 'Budget Adherence', score: hb.budgetAdherence)),
               const SizedBox(width: AppSpacing.lg),
               Expanded(
-                child: hb.streak >= 2
-                    ? Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFF9800).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text('🔥 ${hb.streak}-day streak',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.bodySm(color: context.appColors.onSurface)),
-                      )
-                    : const SizedBox.shrink(),
-              ),
+                  child: SubScoreBar(
+                      label: 'Logging Consistency',
+                      score: hb.loggingConsistency)),
             ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                  child: SubScoreBar(
+                      label: 'Spend Consistency', score: hb.spendConsistency)),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                  child: SubScoreBar(
+                      label: 'Monthly Trend', score: hb.monthlyTrend)),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                  child: SubScoreBar(
+                      label: 'Budget Coverage', score: hb.budgetCoverage)),
+              const Expanded(child: SizedBox.shrink()),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MomentumBadge extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  const _MomentumBadge({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: AppRadius.pill,
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: AppTextStyles.labelCaps(color: color).copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),
@@ -170,6 +265,8 @@ class SubScoreBar extends StatelessWidget {
         return 'How regular your spending is without extreme spikes.';
       case 'Monthly Trend':
         return 'How this month compares to your recent average.';
+      case 'Budget Coverage':
+        return 'Share of your spending backed by active category budgets.';
       default:
         return 'More details about $lbl.';
     }
@@ -184,14 +281,16 @@ class SubScoreBar extends StatelessWidget {
           children: [
             Expanded(
               child: Text(label,
-                  style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant),
+                  style: AppTextStyles.labelCaps(
+                      color: context.appColors.onSurfaceVariant),
                   overflow: TextOverflow.ellipsis),
             ),
             InfoTooltipButton(text: _getTooltip(label)),
           ],
         ),
         Text('${score.toStringAsFixed(0)}%',
-            style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
+            style: AppTextStyles.labelCaps(
+                color: context.appColors.onSurfaceVariant)),
         const SizedBox(height: AppSpacing.xs),
         ClipRRect(
           borderRadius: AppRadius.pill,

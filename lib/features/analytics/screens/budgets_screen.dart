@@ -7,6 +7,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/providers/currency_provider.dart';
+import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/widgets/month_year_picker.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
@@ -16,11 +17,64 @@ import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 
-class BudgetsScreen extends ConsumerWidget {
+class BudgetsScreen extends ConsumerStatefulWidget {
   const BudgetsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BudgetsScreen> createState() => _BudgetsScreenState();
+}
+
+class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
+  final Set<String> _autoAttemptedMonths = {};
+  bool _isCopying = false;
+
+  Future<void> _copyFromLastMonth(
+    DateTime month, {
+    bool silentIfEmpty = false,
+  }) async {
+    if (_isCopying) return;
+    final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
+    if (userId == null) return;
+
+    setState(() => _isCopying = true);
+    try {
+      final prev = DateTime(month.year, month.month - 1);
+      final copied = await ref.read(budgetRepositoryProvider).copyBudgetsFromMonth(
+            userId: userId,
+            fromYear: prev.year,
+            fromMonth: prev.month,
+            toYear: month.year,
+            toMonth: month.month,
+          );
+      if (copied > 0) {
+        ref.invalidate(monthlyBudgetsProvider);
+        ref.invalidate(homeBudgetsProvider);
+      }
+      if (mounted && (copied > 0 || !silentIfEmpty)) {
+        final prevLabel = DateFormat('MMMM').format(prev);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              copied > 0
+                  ? 'Copied $copied budget${copied == 1 ? '' : 's'} from $prevLabel'
+                  : 'No new budgets to copy from $prevLabel',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted && !silentIfEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Copy failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isCopying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.appColors;
     final month = ref.watch(analyticsMonthProvider);
     final monthLabel = DateFormat('MMMM yyyy').format(month);
@@ -28,6 +82,7 @@ class BudgetsScreen extends ConsumerWidget {
     final expensesAsync = ref.watch(analyticsMonthlyExpensesProvider);
     final expenses = expensesAsync.valueOrNull ?? <Expense>[];
     final currencyCode = ref.watch(currencyProvider);
+    final autoRenew = ref.watch(autoRenewBudgetsProvider);
     final subsTotal = (ref.watch(subscriptionsProvider).valueOrNull ?? [])
         .where((s) => s.isActive)
         .fold<double>(0, (sum, s) => sum + s.monthlyCost);
@@ -85,6 +140,16 @@ class BudgetsScreen extends ConsumerWidget {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.copy_all_rounded),
+            tooltip: 'Copy Last Month',
+            onPressed: _isCopying
+                ? null
+                : () {
+                    AppHaptics.lightImpact();
+                    _copyFromLastMonth(month);
+                  },
+          ),
+          IconButton(
             icon: const Icon(Icons.add),
             tooltip: 'Add Budget',
             onPressed: () {
@@ -97,12 +162,83 @@ class BudgetsScreen extends ConsumerWidget {
       body: budgetsAsync.when(
         data: (budgets) {
           if (budgets.isEmpty) {
-            return EmptyStateWidget(
-              icon: Icons.account_balance_wallet_outlined,
-              title: 'No budgets set',
-              subtitle: 'Create one to track your spending.',
-              ctaLabel: 'Create Budget',
-              onCta: () => context.push(AppRoutes.addBudget),
+            final monthKey = '${month.year}-${month.month}';
+            if (autoRenew && !_autoAttemptedMonths.contains(monthKey)) {
+              _autoAttemptedMonths.add(monthKey);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) {
+                  _copyFromLastMonth(month, silentIfEmpty: true);
+                }
+              });
+            }
+            final prevMonthName = DateFormat('MMMM').format(
+              DateTime(month.year, month.month - 1),
+            );
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    EmptyStateWidget(
+                      icon: Icons.account_balance_wallet_outlined,
+                      title: 'No budgets set',
+                      subtitle: 'Create one or copy budgets from $prevMonthName.',
+                      ctaLabel: 'Create Budget',
+                      onCta: () => context.push(AppRoutes.addBudget),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    OutlinedButton.icon(
+                      onPressed: _isCopying
+                          ? null
+                          : () {
+                              AppHaptics.lightImpact();
+                              _copyFromLastMonth(month);
+                            },
+                      icon: _isCopying
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.copy_all_rounded, size: 18),
+                      label: Text('Copy from $prevMonthName'),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: AppRadius.mdAll,
+                        border: Border.all(color: colors.cardBorder),
+                      ),
+                      child: SwitchListTile.adaptive(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Auto-renew monthly budgets',
+                          style: AppTextStyles.bodySm(color: colors.onSurface),
+                        ),
+                        subtitle: Text(
+                          'Carry forward last month’s limits automatically',
+                          style: AppTextStyles.bodyXs(
+                              color: colors.onSurfaceVariant),
+                        ),
+                        value: autoRenew,
+                        onChanged: (v) {
+                          AppHaptics.selectionClick();
+                          ref
+                              .read(autoRenewBudgetsProvider.notifier)
+                              .setEnabled(v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             );
           }
 
@@ -188,20 +324,66 @@ class BudgetsScreen extends ConsumerWidget {
             );
           }
 
+          final autoRenewCard = Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: AppRadius.lgAll,
+              border: Border.all(color: colors.cardBorder),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.autorenew_rounded,
+                    size: 18, color: colors.secondaryContainer),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Auto-renew budgets monthly',
+                        style: AppTextStyles.bodySm(color: colors.onSurface)
+                            .copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        'Automatically carry limits into empty new months',
+                        style:
+                            AppTextStyles.bodyXs(color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch.adaptive(
+                  value: autoRenew,
+                  onChanged: (v) {
+                    AppHaptics.selectionClick();
+                    ref.read(autoRenewBudgetsProvider.notifier).setEnabled(v);
+                  },
+                ),
+              ],
+            ),
+          );
+
+          final headerOffset = 1 + (safeToSpendHeader != null ? 1 : 0);
           final itemCount =
-              budgets.length + (subsTotal > 0 ? 1 : 0) + (safeToSpendHeader != null ? 1 : 0);
+              budgets.length + (subsTotal > 0 ? 1 : 0) + headerOffset;
 
           return ListView.separated(
             padding: const EdgeInsets.all(AppSpacing.md),
             itemCount: itemCount,
             separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
             itemBuilder: (context, i) {
-              // 0. Safe to spend header if present
-              if (safeToSpendHeader != null && i == 0) {
+              if (i == 0) {
+                return autoRenewCard;
+              }
+              if (safeToSpendHeader != null && i == 1) {
                 return safeToSpendHeader;
               }
 
-              final budgetIndex = safeToSpendHeader != null ? i - 1 : i;
+              final budgetIndex = i - headerOffset;
 
               // Subscriptions card at the end
               if (budgetIndex == budgets.length) {
@@ -429,6 +611,56 @@ class BudgetsScreen extends ConsumerWidget {
                             valueColor:
                                 AlwaysStoppedAnimation<Color>(progressColor),
                           ),
+                        ),
+                        Builder(
+                          builder: (_) {
+                            final pace = computeBudgetPaceProjection(
+                              spent: spent,
+                              budget: budget.amount,
+                              month: month,
+                            );
+                            if (pace == null || pace.dailyRate <= 0) {
+                              return const SizedBox.shrink();
+                            }
+                            final Color paceColor;
+                            final String paceLabel;
+                            if (pace.isOverBudget) {
+                              paceColor = colors.error;
+                              paceLabel =
+                                  'Pace ${formatCurrency(pace.dailyRate, currencyCode)}/day • Limit exceeded';
+                            } else if (pace.willExceed &&
+                                pace.estimatedDaysUntilExhausted != null) {
+                              paceColor = Colors.amber;
+                              final daysLeft =
+                                  pace.estimatedDaysUntilExhausted!.ceil();
+                              paceLabel =
+                                  'At ${formatCurrency(pace.dailyRate, currencyCode)}/day pace, runs out in ~$daysLeft day${daysLeft == 1 ? '' : 's'}';
+                            } else {
+                              paceColor = colors.secondaryContainer;
+                              paceLabel =
+                                  'On track • Safe ${formatCurrency(pace.safeDailyAllowance, currencyCode)}/day (${pace.daysRemaining}d left)';
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.speed_rounded,
+                                      size: 13, color: paceColor),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      paceLabel,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                        color: paceColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),

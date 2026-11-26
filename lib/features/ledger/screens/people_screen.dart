@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/providers/currency_provider.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/empty_state_widget.dart';
@@ -189,6 +190,7 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
       netBalance: totalReceive - totalPay,
       youllGet: totalReceive,
       youOwe: totalPay,
+      currencyCode: ref.read(currencyProvider),
     );
   }
 
