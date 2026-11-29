@@ -21,8 +21,10 @@ jobs:
           channel: 'stable'
           cache: false
 
-      - name: Disable Swift Package Manager (Enforce CocoaPods)
-        run: flutter config --no-enable-swift-package-manager
+      - name: Enable Swift Package Manager
+        run: |
+          flutter config --enable-swift-package-manager
+          flutter --version
 
       - name: Precache iOS Artifacts
         run: flutter precache --ios
@@ -51,7 +53,14 @@ jobs:
           fi
 
       - name: Install Dependencies
-        run: flutter pub get
+        run: |
+          flutter pub get
+          if [ ! -f "ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift" ]; then
+            echo "FATAL: FlutterGeneratedPluginSwiftPackage/Package.swift was not generated during flutter pub get!"
+            exit 1
+          fi
+          echo "Generated SwiftPM manifest:"
+          cat ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift
 
       - name: Build iOS App & Package IPA (No Codesign)
         env:
@@ -101,21 +110,30 @@ jobs:
 
           # 5. Verify archive integrity & Apple Privacy Manifest (iOS PA checks)
           echo "Verifying IPA contents and PA compliance..."
-          unzip -l artha-test.ipa | grep "Payload/Runner.app/Info.plist" || {
+          unzip -l artha-test.ipa | grep -q "Payload/Runner.app/Runner" || {
+            echo "FATAL: Runner binary missing from generated IPA!"
+            exit 1
+          }
+          unzip -l artha-test.ipa | grep -q "Payload/Runner.app/Info.plist" || {
             echo "FATAL: Info.plist missing from generated IPA!"
             exit 1
           }
-          unzip -l artha-test.ipa | grep "Payload/Runner.app/PrivacyInfo.xcprivacy" || {
+          unzip -l artha-test.ipa | grep -q "Payload/Runner.app/PrivacyInfo.xcprivacy" || {
             echo "FATAL: PrivacyInfo.xcprivacy missing from generated IPA!"
+            exit 1
+          }
+          unzip -l artha-test.ipa | grep -q "Payload/Runner.app/PlugIns/ArthaWidgets.appex/Info.plist" || {
+            echo "FATAL: ArthaWidgets.appex extension missing from generated IPA!"
             exit 1
           }
           plutil -lint Payload/Runner.app/Info.plist
           plutil -lint Payload/Runner.app/PrivacyInfo.xcprivacy
+          plutil -lint Payload/Runner.app/PlugIns/ArthaWidgets.appex/Info.plist
           /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" Payload/Runner.app/Info.plist >/dev/null
           /usr/libexec/PlistBuddy -c "Print :NSPhotoLibraryUsageDescription" Payload/Runner.app/Info.plist >/dev/null
-          if unzip -l artha-test.ipa | grep "ArthaWidgets.appex"; then
-            echo "Verified: ArthaWidgets.appex is successfully packaged inside the IPA!"
-          fi
+          /usr/libexec/PlistBuddy -c "Print :NSFaceIDUsageDescription" Payload/Runner.app/Info.plist >/dev/null
+          /usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" Payload/Runner.app/Info.plist >/dev/null
+          echo "Verified: ArthaWidgets.appex, Runner binary, Info.plist, and PrivacyInfo.xcprivacy passed iOS PA checks!"
 
           echo "IPA packaging verified successfully:"
           ls -lh artha-test.ipa

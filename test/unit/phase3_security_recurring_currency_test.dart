@@ -122,7 +122,29 @@ void main() {
       final pbxproj =
           File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
       expect(pbxproj.contains('PrivacyInfo.xcprivacy in Resources'), isTrue);
+      expect(
+        pbxproj.contains('ArthaWidgets.appex in Embed Foundation Extensions'),
+        isTrue,
+      );
       expect(pbxproj.contains('IPHONEOS_DEPLOYMENT_TARGET = 15.5;'), isTrue);
+      expect(
+        pbxproj.contains('FlutterGeneratedPluginSwiftPackage in Frameworks'),
+        isTrue,
+      );
+      expect(
+        pbxproj.contains(
+          'XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage"',
+        ),
+        isTrue,
+      );
+      expect(
+        RegExp(r'IPHONEOS_DEPLOYMENT_TARGET\s*=\s*(?:[1-9]|1[0-4])\.').hasMatch(pbxproj),
+        isFalse,
+      );
+
+      final appFrameworkInfo =
+          File('ios/Flutter/AppFrameworkInfo.plist').readAsStringSync();
+      expect(appFrameworkInfo.contains('MinimumOSVersion'), isFalse);
 
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(gradle.contains('maxOf(flutter.minSdkVersion, 21)'), isTrue);
@@ -133,10 +155,14 @@ void main() {
       final ciWorkflow = File('.github/workflows/ci.yml').readAsStringSync();
       expect(ciWorkflow.contains('ios_pa_checks'), isTrue);
       expect(ciWorkflow.contains('android_build_check'), isTrue);
+      expect(ciWorkflow.contains('--enable-swift-package-manager'), isTrue);
 
       final iosWorkflow =
           File('.github/workflows/build_ios.yml').readAsStringSync();
       expect(iosWorkflow.contains('PrivacyInfo.xcprivacy'), isTrue);
+      expect(iosWorkflow.contains('--enable-swift-package-manager'), isTrue);
+      expect(iosWorkflow.contains('--no-enable-swift-package-manager'), isFalse);
+      expect(iosWorkflow.contains('ArthaWidgets.appex/Info.plist'), isTrue);
     });
 
     test('expense mutation callers bump expenseDataVersionProvider for live History refresh', () {

@@ -88,8 +88,43 @@ jobs:
           pbx = pathlib.Path('ios/Runner.xcodeproj/project.pbxproj').read_text()
           if 'PrivacyInfo.xcprivacy in Resources' not in pbx:
               sys.exit('PrivacyInfo.xcprivacy must be registered in Xcode Resources build phase.')
+          if 'ArthaWidgets.appex in Embed Foundation Extensions' not in pbx:
+              sys.exit('ArthaWidgets.appex must be embedded in Runner target.')
+          for spm_marker in [
+              'FlutterGeneratedPluginSwiftPackage in Frameworks',
+              'XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage"',
+              'productName = FlutterGeneratedPluginSwiftPackage;',
+          ]:
+              if spm_marker not in pbx:
+                  sys.exit(f'Missing Swift Package Manager integration in project.pbxproj: {spm_marker}')
+          if re.search(r'IPHONEOS_DEPLOYMENT_TARGET\s*=\s*(?:[1-9]|1[0-4])\.', pbx):
+              sys.exit('Legacy IPHONEOS_DEPLOYMENT_TARGET < 15.0 found in project.pbxproj.')
 
-          print('All iOS Privacy & AppStore (PA) preflight checks passed.')
+          app_fw_path = pathlib.Path('ios/Flutter/AppFrameworkInfo.plist')
+          with app_fw_path.open('rb') as f:
+              app_fw = plistlib.load(f)
+          if 'MinimumOSVersion' in app_fw:
+              sys.exit('ios/Flutter/AppFrameworkInfo.plist must not declare deprecated MinimumOSVersion.')
+
+          widget_info_path = pathlib.Path('ios/ArthaWidgets/Info.plist')
+          with widget_info_path.open('rb') as f:
+              widget_info = plistlib.load(f)
+          if widget_info.get('NSExtension', {}).get('NSExtensionPointIdentifier') != 'com.apple.widgetkit-extension':
+              sys.exit('ios/ArthaWidgets/Info.plist must declare com.apple.widgetkit-extension.')
+
+          import xml.etree.ElementTree as ET
+          scheme_text = pathlib.Path('ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme').read_text()
+          ET.fromstring(scheme_text)
+          if 'xcode_backend.sh' not in scheme_text:
+              sys.exit('Runner.xcscheme must invoke xcode_backend.sh prepare pre-action.')
+
+          build_ios_yml = pathlib.Path('.github/workflows/build_ios.yml').read_text()
+          if '--no-enable-swift-package-manager' in build_ios_yml:
+              sys.exit('.github/workflows/build_ios.yml must not disable Swift Package Manager.')
+          if '--enable-swift-package-manager' not in build_ios_yml:
+              sys.exit('.github/workflows/build_ios.yml must enable Swift Package Manager for ML Kit.')
+
+          print('All iOS Privacy, SwiftPM & AppStore (PA) preflight checks passed.')
           EOF
 
   android_build_check:
