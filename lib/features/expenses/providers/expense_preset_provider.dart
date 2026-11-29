@@ -169,6 +169,7 @@ class ExpensePresetsNotifier extends StateNotifier<List<ExpensePreset>> {
 
     // Save optimistically via repository
     await _ref.read(expenseRepositoryProvider).insert(expense);
+    _ref.read(expenseDataVersionProvider.notifier).state++;
     _ref.invalidate(monthlyExpensesProvider);
     _ref.invalidate(allExpensesProvider);
   }

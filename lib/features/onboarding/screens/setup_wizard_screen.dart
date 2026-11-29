@@ -25,15 +25,15 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
   String _selectedCurrency = 'USD';
   bool _isSaving = false;
 
-  final List<String> _currencies = [
-    'USD',
-    'EUR',
-    'GBP',
-    'INR',
-    'JPY',
-    'AUD',
-    'CAD'
-  ];
+  final List<String> _currencies = supportedCurrencies;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCurrency = inferCurrencyFromLocale(
+      WidgetsBinding.instance.platformDispatcher.locale,
+    );
+  }
 
   Future<void> _completeSetup() async {
     if (!_formKey.currentState!.validate() || _isSaving) return;

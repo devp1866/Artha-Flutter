@@ -14,6 +14,8 @@ import '../../../core/providers/user_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/services/entitlement_service.dart';
+import '../../../core/services/offline_cache_service.dart';
+import '../../../core/services/offline_sync_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
@@ -347,6 +349,12 @@ class SettingsScreen extends ConsumerWidget {
                   ref.read(aiInsightsOptInProvider.notifier).state = val;
                 },
               ),
+              _SettingsRow(
+                icon: Icons.shield_outlined,
+                title: 'Session & Account Security',
+                subtitle: 'Auth method, 2FA, last sign-in & offline vault',
+                onTap: () => _showSecurityOverviewSheet(context, ref),
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -554,6 +562,140 @@ class SettingsScreen extends ConsumerWidget {
       await updateUserDisplayName(ref, ctrl.text);
     }
     ctrl.dispose();
+  }
+
+  Future<void> _showSecurityOverviewSheet(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    AppHaptics.lightImpact();
+    final client = ref.read(supabaseClientProvider);
+    final user = client.auth.currentUser;
+    final cache = ref.read(offlineCacheServiceProvider);
+    final syncState = ref.read(offlineSyncServiceProvider);
+    final isMfa = ref.read(mfaStatusProvider).valueOrNull ?? false;
+
+    final rawProviders = user?.appMetadata['providers'];
+    final providers = rawProviders is List && rawProviders.isNotEmpty
+        ? rawProviders.map((e) => e.toString().toUpperCase()).join(', ')
+        : 'EMAIL';
+    final lastSignInRaw = user?.lastSignInAt;
+    final lastSignInDt =
+        lastSignInRaw != null ? DateTime.tryParse(lastSignInRaw)?.toLocal() : null;
+    final lastSignInLabel = lastSignInDt != null
+        ? DateFormat('MMM d, yyyy • h:mm a').format(lastSignInDt)
+        : 'Active session';
+    final lastSyncedLabel = syncState.lastSyncedAt != null
+        ? DateFormat('MMM d, h:mm a').format(syncState.lastSyncedAt!.toLocal())
+        : 'Pending sync';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.appColors.surfaceContainerHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final c = ctx.appColors;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.lg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Session & Account Security',
+                  style: AppTextStyles.titleMd(color: c.onSurface),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                _SecurityMetaRow(label: 'Account', value: user?.email ?? '—'),
+                _SecurityMetaRow(label: 'Auth Method', value: providers),
+                _SecurityMetaRow(
+                  label: 'Two-Factor Auth',
+                  value: isMfa ? 'Enabled (TOTP)' : 'Not enabled',
+                ),
+                _SecurityMetaRow(label: 'Last Sign-In', value: lastSignInLabel),
+                _SecurityMetaRow(
+                  label: 'Local Engine',
+                  value: cache.isSqliteBacked
+                      ? 'Indexed SQLite (WAL)'
+                      : 'Memory Cache',
+                ),
+                _SecurityMetaRow(
+                  label: 'Sync Status',
+                  value: syncState.pendingCount > 0
+                      ? '${syncState.pendingCount} offline change(s) queued'
+                      : 'All synced ($lastSyncedLabel)',
+                ),
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                  label: Text(
+                    syncState.pendingCount > 0
+                        ? 'Sync pending items before clearing cache'
+                        : 'Clear Offline Cache (Synced Only)',
+                  ),
+                  onPressed: (user == null || syncState.pendingCount > 0)
+                      ? null
+                      : () async {
+                          await cache.clearUserCache(user.id);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Local offline cache cleared safely.'),
+                              ),
+                            );
+                          }
+                        },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SecurityMetaRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _SecurityMetaRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: AppTextStyles.bodySm(color: c.onSurfaceVariant),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: AppTextStyles.bodySm(color: c.onSurface)
+                  .copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

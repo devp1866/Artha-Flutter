@@ -1,18 +1,16 @@
-import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/recurring_expense.dart';
 
 class RecurringExpenseRepository {
   final SupabaseClient _client;
-  RecurringExpenseRepository(this._client);
+  final OfflineCacheService? _cache;
+
+  RecurringExpenseRepository(this._client, [this._cache]);
 
   Future<List<RecurringExpense>> fetchAll(String userId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final cacheKey = 'cached_recurring_expenses_$userId';
-
     try {
       final rows = await _client
           .from('recurring_expenses')
@@ -21,33 +19,63 @@ class RecurringExpenseRepository {
           .order('next_date', ascending: true)
           .timeout(const Duration(seconds: 5));
 
-      final items = (rows as List).map((r) => RecurringExpense.fromMap(r)).toList();
-      await prefs.setString(cacheKey, jsonEncode(rows));
+      final items = (rows as List)
+          .map((r) => RecurringExpense.fromMap(Map<String, dynamic>.from(r as Map)))
+          .toList();
+      await _cache?.cacheRecurringExpenses(userId, items);
       return items;
     } catch (_) {
-      final raw = prefs.getString(cacheKey);
-      if (raw != null) {
-        final decoded = jsonDecode(raw) as List;
-        return decoded.map((r) => RecurringExpense.fromMap(r)).toList();
-      }
-      return [];
+      return _cache?.getCachedRecurringExpenses(userId) ?? [];
     }
   }
 
-  Future<void> insert(RecurringExpense expense) async {
-    await _client.from('recurring_expenses').insert(expense.toInsertMap());
+  Future<RecurringExpense> insert(RecurringExpense expense) async {
+    final row = await _client
+        .from('recurring_expenses')
+        .insert(expense.toInsertMap())
+        .select()
+        .single();
+    final created =
+        RecurringExpense.fromMap(Map<String, dynamic>.from(row));
+    await _cache?.saveLocalRecurringExpense(created);
+    return created;
   }
-  
-  Future<void> delete(String id) async {
+
+  Future<RecurringExpense> update(RecurringExpense expense) async {
+    final row = await _client
+        .from('recurring_expenses')
+        .update(expense.toInsertMap())
+        .eq('id', expense.id)
+        .select()
+        .single();
+    final updated =
+        RecurringExpense.fromMap(Map<String, dynamic>.from(row));
+    await _cache?.saveLocalRecurringExpense(updated);
+    return updated;
+  }
+
+  Future<RecurringExpense> toggleActive(RecurringExpense expense) async {
+    return update(expense.copyWith(isActive: !expense.isActive));
+  }
+
+  Future<void> delete(String id, {String? userId}) async {
     await _client.from('recurring_expenses').delete().eq('id', id);
+    if (userId != null) {
+      await _cache?.removeLocalRecurringExpense(id, userId);
+    }
   }
 }
 
-final recurringExpenseRepositoryProvider = Provider<RecurringExpenseRepository>((ref) {
-  return RecurringExpenseRepository(ref.watch(supabaseClientProvider));
+final recurringExpenseRepositoryProvider =
+    Provider<RecurringExpenseRepository>((ref) {
+  return RecurringExpenseRepository(
+    ref.watch(supabaseClientProvider),
+    ref.watch(offlineCacheServiceProvider),
+  );
 });
 
-final recurringExpensesProvider = FutureProvider.autoDispose<List<RecurringExpense>>((ref) async {
+final recurringExpensesProvider =
+    FutureProvider.autoDispose<List<RecurringExpense>>((ref) async {
   final repo = ref.watch(recurringExpenseRepositoryProvider);
   final client = ref.watch(supabaseClientProvider);
   final userId = client.auth.currentUser?.id;

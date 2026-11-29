@@ -293,6 +293,12 @@ final historyPaginatedProvider = StateNotifierProvider.autoDispose<
       notifier.resetAndFetch();
     }
   });
+  // Refresh History immediately when expenses are added, edited, or deleted elsewhere
+  ref.listen<int>(expenseDataVersionProvider, (prev, next) {
+    if (prev != next) {
+      notifier.resetAndFetch();
+    }
+  });
   notifier.resetAndFetch();
   return notifier;
 });
@@ -307,15 +313,17 @@ class HistoryPaginatedNotifier
 
   final Ref _ref;
   bool _fetching = false;
+  int _requestToken = 0;
 
   HistoryPaginatedNotifier(this._ref)
       : super(const HistoryPaginatedState());
 
   /// Resets pagination to page 0 and fetches first page.
   Future<void> resetAndFetch() async {
+    _requestToken++;
     state = const HistoryPaginatedState(isLoadingMore: true);
     _fetching = false;
-    await _fetchPage(0);
+    await _fetchPage(0, token: _requestToken);
   }
 
   /// Loads the next page. Debounced — safe to call on scroll.
@@ -323,17 +331,19 @@ class HistoryPaginatedNotifier
     if (_fetching || state.allFetched || state.isLoadingMore) return;
     final nextPage = state.currentPage + 1;
     state = state.copyWith(isLoadingMore: true);
-    await _fetchPage(nextPage);
+    await _fetchPage(nextPage, token: _requestToken);
   }
 
-  Future<void> _fetchPage(int page) async {
+  Future<void> _fetchPage(int page, {int? token}) async {
+    final activeToken = token ?? _requestToken;
     _fetching = true;
     try {
       final client = _ref.read(supabaseClientProvider);
       final userId = client.auth.currentUser?.id;
       if (userId == null) {
-        state = state.copyWith(isLoadingMore: false, allFetched: true);
-        _fetching = false;
+        if (activeToken == _requestToken) {
+          state = state.copyWith(isLoadingMore: false, allFetched: true);
+        }
         return;
       }
 
@@ -344,6 +354,7 @@ class HistoryPaginatedNotifier
       // across the full history (supports category names, #tags, amounts, >500).
       if (filters.searchText.isNotEmpty || filters.tagIds.isNotEmpty) {
         final all = await repo.fetchAll(userId: userId);
+        if (activeToken != _requestToken) return;
         final categories = _ref.read(categoryProvider);
         final matched = filterAndSortExpenses(
           expenses: all,
@@ -387,6 +398,7 @@ class HistoryPaginatedNotifier
         searchText: null,
         sortType: filters.sortType,
       );
+      if (activeToken != _requestToken) return;
 
       final allFetched = newExpenses.length < _pageSize;
       final combined =
@@ -399,12 +411,16 @@ class HistoryPaginatedNotifier
         currentPage: page,
       );
     } catch (e) {
-      state = state.copyWith(
-        isLoadingMore: false,
-        error: e.toString(),
-      );
+      if (activeToken == _requestToken) {
+        state = state.copyWith(
+          isLoadingMore: false,
+          error: e.toString(),
+        );
+      }
     } finally {
-      _fetching = false;
+      if (activeToken == _requestToken) {
+        _fetching = false;
+      }
     }
   }
 

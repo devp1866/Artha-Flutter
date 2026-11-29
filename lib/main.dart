@@ -8,6 +8,8 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/database/artha_local_db.dart';
+import 'core/services/offline_cache_service.dart';
 import 'features/auth/widgets/biometric_lock_overlay.dart';
 import 'features/auth/widgets/app_switcher_privacy_veil.dart';
 import 'core/services/notification_service.dart';
@@ -51,6 +53,11 @@ Future<void> main() async {
   await EntitlementService().init(Supabase.instance.client);
 
   final prefs = await SharedPreferences.getInstance();
+  final localDb = await ArthaLocalDb.open();
+  final offlineCache = OfflineCacheService(prefs, localDb);
+  await offlineCache.initAndWarm(
+    Supabase.instance.client.auth.currentUser?.id,
+  );
 
   if (sentryDsn.isNotEmpty) {
     await SentryFlutter.init(
@@ -61,20 +68,26 @@ Future<void> main() async {
         // Never capture screenshots or view hierarchies (may show financial data)
         options.attachScreenshot = false;
       },
-      appRunner: () => _runApp(prefs),
+      appRunner: () => _runApp(prefs, localDb, offlineCache),
     );
   } else {
     // Sentry disabled — run app directly
-    _runApp(prefs);
+    _runApp(prefs, localDb, offlineCache);
   }
 }
 
-void _runApp(SharedPreferences prefs) {
+void _runApp(
+  SharedPreferences prefs,
+  ArthaLocalDb localDb,
+  OfflineCacheService offlineCache,
+) {
   // Fallback to Sentryless run if disabled or missing DSN
   runApp(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        arthaLocalDbProvider.overrideWithValue(localDb),
+        offlineCacheServiceProvider.overrideWithValue(offlineCache),
       ],
       child: const ArthaApp(),
     ),
@@ -99,6 +112,7 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
         ref.read(appRouterProvider).go('/update-password');
       } else if (data.event == AuthChangeEvent.signedIn || data.event == AuthChangeEvent.initialSession) {
         if (data.session != null) {
+          unawaited(ref.read(offlineCacheServiceProvider).initAndWarm(data.session!.user.id));
           ref.read(recurringProcessorProvider).processAll();
           unawaited(refreshWidgetsFromRepo(ref));
         }

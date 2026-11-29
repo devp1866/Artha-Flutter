@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 
 // =============================================================================
@@ -46,8 +47,9 @@ class AuthState {
 
 class AuthNotifier extends StateNotifier<AuthState> {
   final SupabaseClient _client;
+  final OfflineCacheService? _cache;
 
-  AuthNotifier(this._client) : super(const AuthState());
+  AuthNotifier(this._client, [this._cache]) : super(const AuthState());
 
   // ---------------------------------------------------------------------------
   // Sign In
@@ -237,6 +239,42 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   // ---------------------------------------------------------------------------
+  // Re-authenticate before sensitive actions (account deletion)
+  // ---------------------------------------------------------------------------
+  Future<void> reauthenticateWithPassword({
+    required String password,
+    String? totpCode,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user?.email == null || user!.email!.isEmpty) {
+      throw const AuthException('Email address unavailable for verification.');
+    }
+
+    await _client.auth.signInWithPassword(
+      email: user.email!,
+      password: password,
+    );
+
+    final factors = await _client.auth.mfa.listFactors();
+    final verifiedTotp = factors.totp
+        .where((f) => f.status == FactorStatus.verified)
+        .toList();
+    if (verifiedTotp.isNotEmpty) {
+      final code = totpCode?.trim() ?? '';
+      if (code.length != 6) {
+        throw const AuthException('Enter your 6-digit 2FA authenticator code.');
+      }
+      final factorId = verifiedTotp.first.id;
+      final challenge = await _client.auth.mfa.challenge(factorId: factorId);
+      await _client.auth.mfa.verify(
+        factorId: factorId,
+        challengeId: challenge.id,
+        code: code,
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Delete Account
   // ---------------------------------------------------------------------------
   Future<void> deleteAccount() async {
@@ -256,16 +294,33 @@ class AuthNotifier extends StateNotifier<AuthState> {
         await _client.rpc('delete_user');
       } catch (rpcError) {
         // RPC may not exist on older deployments — fall back to direct deletes
-        // Done in correct FK dependency order
-        await _client.from('ledger_entries').delete().eq('user_id', userId);
-        await _client.from('ledger_people').delete().eq('user_id', userId);
-        await _client.from('expenses').delete().eq('user_id', userId);
-        await _client.from('categories').delete().eq('user_id', userId);
-        await _client.from('budgets').delete().eq('user_id', userId);
-        await _client.from('subscriptions').delete().eq('user_id', userId);
-        await _client.from('tags').delete().eq('user_id', userId);
-        await _client.from('import_jobs').delete().eq('user_id', userId);
-        await _client.from('user_entitlements').delete().eq('user_id', userId);
+        // in complete reverse FK dependency order matching delete-account EF.
+        const userTables = [
+          'expense_tags',
+          'insights_cache',
+          'ledger_reminders',
+          'ledger_entries',
+          'ledger_people',
+          'recurring_expenses',
+          'expenses',
+          'categories',
+          'budgets',
+          'subscriptions',
+          'tags',
+          'import_jobs',
+          'user_entitlements',
+          'profiles',
+        ];
+        for (final table in userTables) {
+          try {
+            await _client
+                .from(table)
+                .delete()
+                .eq(table == 'profiles' ? 'id' : 'user_id', userId);
+          } catch (_) {
+            // Continue cleaning remaining tables even if an optional table is empty/absent.
+          }
+        }
       }
 
       // ── Stage 2: Delete the auth.users row via Edge Function ─────────────────
@@ -281,13 +336,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         }
       } catch (edgeFnError) {
         // Edge function may not be deployed yet — data is already wiped above.
-        // Sign the user out locally; the orphaned auth.users row can be cleaned
-        // up via the Supabase dashboard or a support request.
-        // This is acceptable for production: user cannot log back in since their
-        // data no longer exists.
       }
 
-      // ── Stage 3: Local sign-out ───────────────────────────────────────────────
+      // ── Stage 3: Purge on-device SQLite/Preferences cache & Sign out ────────
+      await _cache?.clearUserCache(userId);
       await signOut();
 
     } on AuthException catch (e) {
@@ -332,7 +384,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final client = ref.watch(supabaseClientProvider);
-  return AuthNotifier(client);
+  final cache = ref.watch(offlineCacheServiceProvider);
+  return AuthNotifier(client, cache);
 });
 
 final mfaStatusProvider = FutureProvider.autoDispose<bool>((ref) async {

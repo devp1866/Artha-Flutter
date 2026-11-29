@@ -202,4 +202,43 @@ class GeminiService {
 
     return tips;
   }
+
+  /// Sends ONLY anonymized aggregate metrics + sanitized question to the
+  /// generate-insights Edge Function (`mode: 'ask_artha'`). Returns `null` on
+  /// any offline/network/timeout error so callers fall back seamlessly to
+  /// deterministic on-device answers.
+  Future<String?> askArthaCommentary({
+    required String question,
+    required String deterministicAnswer,
+    required Map<String, dynamic> metrics,
+  }) async {
+    if (!isOptedIn()) return null;
+    if (_client.auth.currentUser == null) return null;
+
+    try {
+      final response = await _client.functions
+          .invoke(
+            'generate-insights',
+            body: {
+              'mode': 'ask_artha',
+              'question': question.trim(),
+              'deterministicAnswer': deterministicAnswer,
+              'metrics': metrics,
+              'optIn': true,
+            },
+          )
+          .timeout(const Duration(seconds: 8));
+
+      if (response.status == 200 && response.data != null) {
+        final data = Map<String, dynamic>.from(response.data as Map);
+        final answer = (data['answer'] as String?)?.trim();
+        if (answer != null && answer.isNotEmpty) {
+          return answer;
+        }
+      }
+    } catch (_) {
+      // Deterministic on-device answer guarantees uninterrupted fallback.
+    }
+    return null;
+  }
 }

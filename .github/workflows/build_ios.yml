@@ -99,12 +99,20 @@ jobs:
           # 4. Create IPA archive
           zip -r -q artha-test.ipa Payload
 
-          # 5. Verify archive integrity
-          echo "Verifying IPA contents..."
+          # 5. Verify archive integrity & Apple Privacy Manifest (iOS PA checks)
+          echo "Verifying IPA contents and PA compliance..."
           unzip -l artha-test.ipa | grep "Payload/Runner.app/Info.plist" || {
             echo "FATAL: Info.plist missing from generated IPA!"
             exit 1
           }
+          unzip -l artha-test.ipa | grep "Payload/Runner.app/PrivacyInfo.xcprivacy" || {
+            echo "FATAL: PrivacyInfo.xcprivacy missing from generated IPA!"
+            exit 1
+          }
+          plutil -lint Payload/Runner.app/Info.plist
+          plutil -lint Payload/Runner.app/PrivacyInfo.xcprivacy
+          /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" Payload/Runner.app/Info.plist >/dev/null
+          /usr/libexec/PlistBuddy -c "Print :NSPhotoLibraryUsageDescription" Payload/Runner.app/Info.plist >/dev/null
           if unzip -l artha-test.ipa | grep "ArthaWidgets.appex"; then
             echo "Verified: ArthaWidgets.appex is successfully packaged inside the IPA!"
           fi

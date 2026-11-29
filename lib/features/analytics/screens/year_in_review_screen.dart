@@ -12,7 +12,10 @@ import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../ledger/models/ledger_entry.dart';
 import '../../ledger/providers/ledger_provider.dart';
+import '../../../core/providers/currency_provider.dart';
+import '../../../core/providers/privacy_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 
@@ -186,7 +189,10 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
 
   List<Widget> _buildNarrativeCards(BuildContext context, List<Expense> thisYear, List<Expense> lastYear, List<LedgerEntry> ledgerEntries) {
     final colors = context.appColors;
-    final fmt = NumberFormat.currency(symbol: '₹', decimalDigits: 0);
+    final currencyCode = ref.watch(currencyProvider);
+    final isMasked = ref.watch(privacyModeProvider);
+    String fmtWhole(double val) =>
+        formatCurrencyWhole(val, currencyCode, isMasked: isMasked);
     
     // Total Spent
     final totalSpent = thisYear.fold(0.0, (s, e) => s + e.amount);
@@ -310,8 +316,8 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       iconColor: colors.primary,
       title: 'In $_selectedYear,\nyou spent',
       highlightValue: totalSpent,
-      formatHighlight: (v) => fmt.format(v),
-      subtitle: "That's about ${fmt.format(perDay)} per day.",
+      formatHighlight: (v) => fmtWhole(v),
+      subtitle: "That's about ${fmtWhole(perDay)} per day.",
     ));
 
     // Card 2: Top Category
@@ -329,7 +335,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       iconColor: colors.error,
       title: 'Your single biggest expense',
       highlightValue: biggestExpense.amount,
-      formatHighlight: (v) => fmt.format(v),
+      formatHighlight: (v) => fmtWhole(v),
       subtitle: 'On ${DateFormat('MMMM d').format(biggestExpense.date)} for ${ref.read(categoryProvider.notifier).byId(biggestExpense.categoryId).name}.\n${biggestExpense.note ?? ''}',
     ));
 
@@ -339,7 +345,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       iconColor: colors.secondary,
       title: 'Your busiest month was',
       highlightText: busiestMonthStr,
-      subtitle: 'You spent ${fmt.format(maxMonthVal)}.\n$dominantCatStr',
+      subtitle: 'You spent ${fmtWhole(maxMonthVal)}.\n$dominantCatStr',
     ));
 
     // Card 5: YoY
@@ -468,7 +474,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
                     Text('You Lent', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
                     _AnimatedCountText(
                       value: totalLent,
-                      format: (v) => fmt.format(v),
+                      format: (v) => fmtWhole(v),
                       style: AppTextStyles.headlineLgMobile(color: colors.secondaryContainer),
                     ),
                   ],
@@ -478,7 +484,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
                     Text('You Borrowed', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
                     _AnimatedCountText(
                       value: totalBorrowed,
-                      format: (v) => fmt.format(v),
+                      format: (v) => fmtWhole(v),
                       style: AppTextStyles.headlineLgMobile(color: colors.tertiaryContainer),
                     ),
                   ],
@@ -493,7 +499,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
                 borderRadius: AppRadius.pill,
               ),
               child: Text(
-                netLedger >= 0 ? 'Net: +${fmt.format(netLedger)}' : 'Net: -${fmt.format(netLedger.abs())}',
+                netLedger >= 0 ? 'Net: +${fmtWhole(netLedger)}' : 'Net: -${fmtWhole(netLedger.abs())}',
                 style: AppTextStyles.titleMd(color: netLedger >= 0 ? colors.secondaryContainer : colors.tertiaryContainer),
               ),
             )
@@ -531,11 +537,11 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
             ),
             const SizedBox(height: AppSpacing.xl),
             
-            _SummaryRow(label: 'Total Spent', value: fmt.format(totalSpent), color: colors.onSurface),
+            _SummaryRow(label: 'Total Spent', value: fmtWhole(totalSpent), color: colors.onSurface),
             const SizedBox(height: AppSpacing.md),
             _SummaryRow(label: 'Top Category', value: topCategory.name, color: topCategory.color),
             const SizedBox(height: AppSpacing.md),
-            _SummaryRow(label: 'Biggest Expense', value: fmt.format(biggestExpense.amount), color: colors.error),
+            _SummaryRow(label: 'Biggest Expense', value: fmtWhole(biggestExpense.amount), color: colors.error),
             const SizedBox(height: AppSpacing.md),
             if (yoy != null)
               _SummaryRow(label: 'Vs Last Year', value: '${yoy > 0 ? '+' : '-'}${yoy.abs().toStringAsFixed(1)}%', color: yoy > 0 ? colors.error : colors.primary),

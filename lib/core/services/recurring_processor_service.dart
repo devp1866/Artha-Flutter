@@ -78,6 +78,8 @@ class RecurringProcessorService {
 
       // Process Recurring Expenses
       for (var rec in recurrings) {
+        if (!rec.isActive) continue;
+
         var nextDate = rec.nextDate;
         nextDate = DateTime(nextDate.year, nextDate.month, nextDate.day);
 
@@ -118,15 +120,12 @@ class RecurringProcessorService {
         }
 
         if (updated) {
-          // Update recurring_expenses table directly since no update() in repo
-          await _client
-              .from('recurring_expenses')
-              .update({'next_date': nextDate.toIso8601String().split('T').first})
-              .eq('id', rec.id);
+          await _recurringRepo.update(rec.copyWith(nextDate: nextDate));
         }
       }
 
       if (anyInserted) {
+        _ref.read(expenseDataVersionProvider.notifier).state++;
         _ref.invalidate(monthlyExpensesProvider);
         _ref.invalidate(allExpensesProvider);
         _ref.invalidate(homeBudgetsProvider);

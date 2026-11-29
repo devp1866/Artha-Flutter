@@ -462,6 +462,7 @@ class BackupService {
     onProgress?.call(1.0, 'Finalizing sync...');
 
     // Invalidate Riverpod states
+    _ref.read(expenseDataVersionProvider.notifier).state++;
     _ref.invalidate(allExpensesProvider);
     _ref.invalidate(monthlyExpensesProvider);
     _ref.invalidate(ledgerPeopleProvider);

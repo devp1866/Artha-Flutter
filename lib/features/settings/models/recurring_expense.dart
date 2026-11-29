@@ -6,6 +6,7 @@ class RecurringExpense {
   final double amount;
   final String frequency; // 'monthly', 'yearly'
   final DateTime nextDate;
+  final bool isActive;
   final DateTime createdAt;
 
   const RecurringExpense({
@@ -16,10 +17,17 @@ class RecurringExpense {
     required this.amount,
     required this.frequency,
     required this.nextDate,
+    this.isActive = true,
     required this.createdAt,
   });
 
   factory RecurringExpense.fromMap(Map<String, dynamic> map) {
+    final rawActive = map['is_active'];
+    final active = switch (rawActive) {
+      bool b => b,
+      num n => n != 0,
+      _ => true,
+    };
     return RecurringExpense(
       id: map['id'] as String,
       userId: map['user_id'] as String,
@@ -28,6 +36,7 @@ class RecurringExpense {
       amount: (map['amount'] as num).toDouble(),
       frequency: map['frequency'] as String,
       nextDate: DateTime.parse(map['next_date'] as String),
+      isActive: active,
       createdAt: DateTime.parse(map['created_at'] as String),
     );
   }
@@ -41,6 +50,7 @@ class RecurringExpense {
       'amount': amount,
       'frequency': frequency,
       'next_date': nextDate.toIso8601String().split('T').first,
+      'is_active': isActive,
       'created_at': createdAt.toIso8601String(),
     };
   }
@@ -53,6 +63,32 @@ class RecurringExpense {
       'amount': amount,
       'frequency': frequency,
       'next_date': nextDate.toIso8601String().split('T').first,
+      'is_active': isActive,
     };
+  }
+
+  RecurringExpense copyWith({
+    String? id,
+    String? userId,
+    String? name,
+    String? categoryId,
+    bool clearCategoryId = false,
+    double? amount,
+    String? frequency,
+    DateTime? nextDate,
+    bool? isActive,
+    DateTime? createdAt,
+  }) {
+    return RecurringExpense(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      name: name ?? this.name,
+      categoryId: clearCategoryId ? null : (categoryId ?? this.categoryId),
+      amount: amount ?? this.amount,
+      frequency: frequency ?? this.frequency,
+      nextDate: nextDate ?? this.nextDate,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+    );
   }
 }

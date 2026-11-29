@@ -153,6 +153,7 @@ final homeBudgetsProvider = FutureProvider.autoDispose<List<Budget>>((ref) async
 
 final analyticsMonthlyExpensesProvider =
     FutureProvider.autoDispose<List<Expense>>((ref) async {
+  ref.watch(expenseDataVersionProvider);
   final repo = ref.watch(expenseRepositoryProvider);
   final client = ref.watch(supabaseClientProvider);
   final userId = client.auth.currentUser?.id;

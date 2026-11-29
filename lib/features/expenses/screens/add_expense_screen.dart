@@ -11,6 +11,8 @@ import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/app_haptics.dart';
+import '../../../core/services/receipt_ocr_service.dart';
+import '../widgets/receipt_scan_sheet.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../../tags/models/tag.dart';
@@ -46,6 +48,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   late DateTime _selectedDate;
   final List<Tag> _selectedTags = [];
   bool _isSaving = false;
+  bool _isScanningReceipt = false;
   bool _isAutoSuggested = false;
   ParsedTransactionAlert? _clipboardAlert;
   Timer? _debounce;
@@ -141,6 +144,102 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         'Copy a bank/UPI SMS or type e.g. "450 lunch swiggy" to auto-fill.',
         isError: false,
       );
+    }
+  }
+
+  Future<void> _scanReceipt() async {
+    if (_isScanningReceipt || _isSaving) return;
+    AppHaptics.mediumImpact();
+
+    final ocrService = ReceiptOcrService();
+    final isOnline = await ocrService.checkHasInternetAccess();
+    if (!mounted) return;
+
+    final source = await showReceiptSourceSheet(context, isOnline: isOnline);
+    if (source == null || !mounted) return;
+
+    setState(() => _isScanningReceipt = true);
+    try {
+      final parsed = await ocrService.scanFromSource(source);
+      if (!mounted) return;
+      setState(() => _isScanningReceipt = false);
+
+      if (parsed == null) return;
+
+      final review = await showReceiptScanReviewSheet(
+        context,
+        parsed: parsed,
+        categories: ref.read(categoryProvider),
+        currencyCode: ref.read(currencyProvider),
+        fallbackCategoryId: _selectedCategoryId,
+      );
+      if (review == null || !mounted) return;
+
+      final amtStr = review.amount == review.amount.roundToDouble()
+          ? review.amount.toInt().toString()
+          : review.amount.toStringAsFixed(2);
+      setState(() {
+        _amountCtrl.text = amtStr;
+        if (review.note != null && review.note!.isNotEmpty) {
+          _noteCtrl.text = review.note!;
+        }
+        _selectedDate = review.date;
+        _selectedCategoryId = review.categoryId;
+        _isAutoSuggested = false;
+      });
+      _showSnack('Receipt details applied. Verify and tap Save.', isError: false);
+    } on ReceiptOcrException catch (e) {
+      if (!mounted) return;
+      setState(() => _isScanningReceipt = false);
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) {
+          final c = ctx.appColors;
+          return AlertDialog(
+            backgroundColor: c.surfaceContainerHigh,
+            title: Row(
+              children: [
+                Icon(
+                  e.mightNeedInternet
+                      ? Icons.wifi_off_rounded
+                      : Icons.document_scanner_outlined,
+                  color: e.mightNeedInternet ? Colors.amber.shade700 : c.error,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    e.mightNeedInternet
+                        ? 'Scanner Setup Required'
+                        : 'Could Not Scan Receipt',
+                    style: AppTextStyles.titleMd(color: c.onSurface),
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              e.message,
+              style: AppTextStyles.bodySm(color: c.onSurfaceVariant),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Enter Manually'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _scanReceipt();
+                },
+                child: const Text('Try Another Photo'),
+              ),
+            ],
+          );
+        },
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isScanningReceipt = false);
+      _showSnack('Could not scan receipt. Enter details manually.', isError: true);
     }
   }
 
@@ -390,7 +489,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         ref.invalidate(ledgerPeopleProvider);
       }
 
-      // Invalidate so Home & History refresh
+      // Invalidate so Home, Analytics & History refresh immediately
+      ref.read(expenseDataVersionProvider.notifier).state++;
       // ignore: unused_result
       ref.invalidate(monthlyExpensesProvider);
       // ignore: unused_result
@@ -521,6 +621,25 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
           },
         ),
         title: Text(isEditing ? 'Edit Expense' : 'Add Expense'),
+        actions: [
+          if (_isScanningReceipt)
+            const Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          else
+            IconButton(
+              tooltip: 'Scan Receipt (On-Device)',
+              icon: const Icon(Icons.document_scanner_rounded),
+              onPressed: _scanReceipt,
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -670,6 +789,16 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                               focusedBorder: InputBorder.none,
                             ),
                           ),
+                        ),
+                        IconButton(
+                          tooltip: 'Scan receipt photo',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.document_scanner_outlined,
+                            size: 20,
+                            color: context.appColors.secondary,
+                          ),
+                          onPressed: _isScanningReceipt ? null : _scanReceipt,
                         ),
                         if (!isEditing)
                           IconButton(
@@ -847,6 +976,7 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
         _removeTag(tag);
       }
       // Force history to refresh so tags vanish from UI
+      ref.read(expenseDataVersionProvider.notifier).state++;
       ref.invalidate(monthlyExpensesProvider);
       ref.invalidate(allExpensesProvider);
     }

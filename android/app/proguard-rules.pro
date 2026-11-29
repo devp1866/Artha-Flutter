@@ -17,3 +17,8 @@
 -keep class * extends android.appwidget.AppWidgetProvider { *; }
 -keep class es.antonborri.home_widget.** { *; }
 
+# Google ML Kit Text Recognition (on-device OCR)
+-dontwarn com.google.mlkit.**
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text_common.** { *; }
+

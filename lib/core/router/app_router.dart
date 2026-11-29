@@ -24,6 +24,7 @@ import '../../features/analytics/models/budget.dart';
 import '../../features/settings/screens/settings_screen.dart';
 import '../../features/settings/screens/add_budget_screen.dart';
 import '../../features/settings/screens/add_recurring_expense_screen.dart';
+import '../../features/settings/models/recurring_expense.dart';
 import '../../features/settings/screens/recurring_expenses_screen.dart';
 import '../../features/settings/screens/manage_imports_screen.dart';
 import '../../features/settings/screens/notification_settings_screen.dart';
@@ -303,7 +304,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.addRecurringExpense,
         name: 'addRecurringExpense',
-        builder: (context, state) => const AddRecurringExpenseScreen(),
+        builder: (context, state) {
+          final existing = state.extra as RecurringExpense?;
+          return AddRecurringExpenseScreen(existing: existing);
+        },
       ),
       GoRoute(
         path: AppRoutes.notificationSettings,

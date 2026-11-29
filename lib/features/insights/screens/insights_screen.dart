@@ -22,6 +22,7 @@ import '../models/insight_data.dart';
 import '../models/monthly_recap.dart';
 import '../providers/insight_provider.dart';
 import 'widgets/ai_insight_card.dart';
+import '../widgets/ask_artha_sheet.dart';
 import 'widgets/forecast_card.dart';
 import 'widgets/health_score_card.dart';
 import 'widgets/insights_charts.dart';
@@ -115,6 +116,19 @@ class InsightsScreen extends ConsumerWidget {
         title: const Text('Insights'),
         centerTitle: true,
         actions: [
+          if (insightAsync.valueOrNull != null)
+            IconButton(
+              icon: const Icon(Icons.forum_outlined),
+              tooltip: 'Ask Artha',
+              onPressed: () {
+                AppHaptics.lightImpact();
+                showAskArthaSheet(
+                  context,
+                  selectedMonth: selectedMonth,
+                  insight: insightAsync.valueOrNull!,
+                );
+              },
+            ),
           if (recap != null)
             IconButton(
               icon: const Icon(Icons.summarize_outlined),
@@ -357,6 +371,26 @@ class InsightsScreen extends ConsumerWidget {
                                     month: selectedMonth),
                                 const SizedBox(height: AppSpacing.md),
                                 AiInsightCard(month: selectedMonth),
+                                const SizedBox(height: AppSpacing.md),
+                                AskArthaLauncherCard(
+                                  onOpen: () {
+                                    AppHaptics.lightImpact();
+                                    showAskArthaSheet(
+                                      context,
+                                      selectedMonth: selectedMonth,
+                                      insight: insightData,
+                                    );
+                                  },
+                                  onQuickPrompt: (prompt) {
+                                    AppHaptics.lightImpact();
+                                    showAskArthaSheet(
+                                      context,
+                                      selectedMonth: selectedMonth,
+                                      insight: insightData,
+                                      initialPrompt: prompt,
+                                    );
+                                  },
+                                ),
                                 const SizedBox(height: AppSpacing.md),
                                 MonthComparisonCard(
                                     comparison: insightData.monthComparison),

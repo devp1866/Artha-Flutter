@@ -139,6 +139,7 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
       );
 
       // Refresh providers
+      ref.read(expenseDataVersionProvider.notifier).state++;
       ref.invalidate(allExpensesProvider);
       ref.invalidate(monthlyExpensesProvider);
       NotificationService().calculateAndScheduleWeeklyDigest(ref);
@@ -176,7 +177,8 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
   Future<void> _deleteExpense(Expense expense) async {
     AppHaptics.lightImpact();
     final repo = ref.read(expenseRepositoryProvider);
-    await repo.delete(expense.id);
+    await repo.delete(expense.id, userId: expense.userId);
+    ref.read(expenseDataVersionProvider.notifier).state++;
     ref.invalidate(allExpensesProvider);
     ref.invalidate(monthlyExpensesProvider);
   }

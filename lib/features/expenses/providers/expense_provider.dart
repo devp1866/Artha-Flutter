@@ -211,13 +211,21 @@ class ExpenseRepository {
 
     PostgrestTransformBuilder transformQuery;
     if (sortType == 1) {
-      transformQuery = query.order('expense_date', ascending: true);
+      transformQuery = query
+          .order('expense_date', ascending: true)
+          .order('created_at', ascending: true);
     } else if (sortType == 2) {
-      transformQuery = query.order('amount', ascending: false);
+      transformQuery = query
+          .order('amount', ascending: false)
+          .order('expense_date', ascending: false);
     } else if (sortType == 3) {
-      transformQuery = query.order('amount', ascending: true);
+      transformQuery = query
+          .order('amount', ascending: true)
+          .order('expense_date', ascending: false);
     } else {
-      transformQuery = query.order('expense_date', ascending: false);
+      transformQuery = query
+          .order('expense_date', ascending: false)
+          .order('created_at', ascending: false);
     }
 
     try {
@@ -244,13 +252,21 @@ class ExpenseRepository {
         }
         PostgrestTransformBuilder fallbackTransform;
         if (sortType == 1) {
-          fallbackTransform = fallbackFilter.order('expense_date', ascending: true);
+          fallbackTransform = fallbackFilter
+              .order('expense_date', ascending: true)
+              .order('created_at', ascending: true);
         } else if (sortType == 2) {
-          fallbackTransform = fallbackFilter.order('amount', ascending: false);
+          fallbackTransform = fallbackFilter
+              .order('amount', ascending: false)
+              .order('expense_date', ascending: false);
         } else if (sortType == 3) {
-          fallbackTransform = fallbackFilter.order('amount', ascending: true);
+          fallbackTransform = fallbackFilter
+              .order('amount', ascending: true)
+              .order('expense_date', ascending: false);
         } else {
-          fallbackTransform = fallbackFilter.order('expense_date', ascending: false);
+          fallbackTransform = fallbackFilter
+              .order('expense_date', ascending: false)
+              .order('created_at', ascending: false);
         }
         rows = await fallbackTransform.range(from, to).timeout(const Duration(seconds: 6));
       }
@@ -262,16 +278,17 @@ class ExpenseRepository {
         expenses = expenses
             .where((e) => e.tags.any((t) => tagIds.contains(t.id)))
             .toList();
+        return expenses;
       }
 
-      // Keep cache seeded with latest rows if initial page
+      // Overlay any locally queued mutations & keep initial page cache seeded
       if (page == 0 &&
           dateFrom == null &&
           dateTo == null &&
           (categoryIds == null || categoryIds.isEmpty) &&
-          (tagIds == null || tagIds.isEmpty) &&
           (searchText == null || searchText.isEmpty) &&
           sortType == 0) {
+        expenses = _mergePendingExpenses(userId, expenses);
         final existingAll = _cache?.getCachedAllExpenses(userId) ?? [];
         final map = {for (final e in existingAll) e.id: e};
         for (final e in expenses) {
@@ -282,7 +299,22 @@ class ExpenseRepository {
 
       return expenses;
     } catch (_) {
-      // Offline fallback: query and filter from local cache
+      // Offline fallback: query via indexed SQLite cache when available
+      final cache = _cache;
+      final pending = cache?.getPendingMutations(userId) ?? const [];
+      if (pending.isEmpty && (tagIds == null || tagIds.isEmpty) && cache != null) {
+        return cache.queryExpensesPageAsync(
+          userId: userId,
+          page: page,
+          pageSize: pageSize,
+          dateFrom: dateFrom,
+          dateTo: dateTo,
+          categoryIds: categoryIds,
+          searchText: searchText,
+          sortType: sortType,
+        );
+      }
+
       final all = _cache?.getAllLocallyCachedExpenses(userId) ?? <Expense>[];
       final merged = _mergePendingExpenses(userId, all);
 
@@ -505,6 +537,8 @@ class ExpenseRepository {
 // =============================================================================
 // Providers
 // =============================================================================
+
+final expenseDataVersionProvider = StateProvider<int>((ref) => 0);
 
 final expenseRepositoryProvider = Provider<ExpenseRepository>((ref) {
   final client = ref.watch(supabaseClientProvider);

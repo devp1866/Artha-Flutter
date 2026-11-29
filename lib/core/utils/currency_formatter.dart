@@ -1,4 +1,50 @@
+import 'dart:ui' show Locale;
 import 'package:intl/intl.dart';
+
+const List<String> supportedCurrencies = [
+  'USD',
+  'EUR',
+  'GBP',
+  'INR',
+  'JPY',
+  'AUD',
+  'CAD',
+];
+
+const Map<String, String> _countryToCurrency = {
+  'IN': 'INR',
+  'US': 'USD',
+  'GB': 'GBP',
+  'UK': 'GBP',
+  'JP': 'JPY',
+  'AU': 'AUD',
+  'CA': 'CAD',
+  'DE': 'EUR',
+  'FR': 'EUR',
+  'ES': 'EUR',
+  'IT': 'EUR',
+  'NL': 'EUR',
+  'IE': 'EUR',
+  'AT': 'EUR',
+  'PT': 'EUR',
+  'FI': 'EUR',
+  'BE': 'EUR',
+  'GR': 'EUR',
+};
+
+/// Infers a sensible default currency code from the device [locale].
+String inferCurrencyFromLocale(Locale? locale, {String fallback = 'USD'}) {
+  final country = locale?.countryCode?.toUpperCase();
+  if (country != null && _countryToCurrency.containsKey(country)) {
+    return _countryToCurrency[country]!;
+  }
+  final lang = locale?.languageCode.toLowerCase();
+  if (lang == 'hi' || lang == 'ta' || lang == 'te' || lang == 'mr' || lang == 'bn' || lang == 'kn' || lang == 'ml' || lang == 'gu') {
+    return 'INR';
+  }
+  if (lang == 'ja') return 'JPY';
+  return supportedCurrencies.contains(fallback) ? fallback : 'USD';
+}
 
 /// Formats a financial [amount] according to [currencyCode] with locale awareness.
 /// For INR, uses the Indian numbering system (Lakhs & Crores: e.g. ₹1,50,000.00).
@@ -10,6 +56,26 @@ String formatCurrency(double amount, String currencyCode, {bool isMasked = false
 
   final locale = currencyCode.toUpperCase() == 'INR' ? 'en_IN' : 'en_US';
   final format = NumberFormat.simpleCurrency(name: currencyCode, locale: locale);
+  return format.format(amount);
+}
+
+/// Whole-unit currency formatting without decimal places (e.g. ₹1,25,000).
+String formatCurrencyWhole(
+  double amount,
+  String currencyCode, {
+  bool isMasked = false,
+}) {
+  final symbol = getCurrencySymbol(currencyCode);
+  if (isMasked) {
+    return '$symbol••••••';
+  }
+
+  final locale = currencyCode.toUpperCase() == 'INR' ? 'en_IN' : 'en_US';
+  final format = NumberFormat.currency(
+    locale: locale,
+    symbol: symbol,
+    decimalDigits: 0,
+  );
   return format.format(amount);
 }
 

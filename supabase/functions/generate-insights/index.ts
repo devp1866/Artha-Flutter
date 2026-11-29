@@ -7,6 +7,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+const GUARDRAIL_WARNING =
+  "Caution: Ask Artha only answers direct questions about your tracked expenses, budgets, subscriptions, forecasts, and balances. Unrelated or general questions aren't supported."
+
 serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -39,7 +42,6 @@ serve(async (req: Request) => {
       )
     }
 
-    // Admin client to verify user and query dynamic app_config
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false }
     })
@@ -58,7 +60,6 @@ serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}))
 
     // ── Check AI Insights Opt-in ─────────────────────────────────────────────
-    // Check if user has opted in via profiles table or request body
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('ai_insights_enabled')
@@ -78,7 +79,6 @@ serve(async (req: Request) => {
       )
     }
 
-    // If user provided opt-in flag in this request, persist it to profile
     if (!isOptedIn && body.optIn) {
       await supabaseAdmin
         .from('profiles')
@@ -93,8 +93,73 @@ serve(async (req: Request) => {
       .maybeSingle()
 
     const model = config?.gemini_model || 'gemini-2.5-flash'
+    const geminiEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`
 
-    // ── Build Privacy-Preserving Aggregate Prompt ───────────────────────────
+    // ── Branch A: Ask Artha Concise Commentary Mode ──────────────────────────
+    if (body.mode === 'ask_artha') {
+      const question = typeof body.question === 'string' ? body.question.slice(0, 220).trim() : ''
+      const deterministicAnswer = typeof body.deterministicAnswer === 'string'
+        ? body.deterministicAnswer.slice(0, 500).trim()
+        : ''
+      const metrics = typeof body.metrics === 'object' && body.metrics !== null
+        ? JSON.stringify(body.metrics).slice(0, 700)
+        : '{}'
+
+      if (!question || question.length < 3 || !deterministicAnswer) {
+        return new Response(
+          JSON.stringify({ success: true, answer: GUARDRAIL_WARNING, model }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+
+      const askPrompt =
+        `You are Artha's concise personal finance analyst.\n` +
+        `Strict rules:\n` +
+        `1. Write 1 to 2 direct sentences (max 50 words). Plain text only, no markdown, no emojis.\n` +
+        `2. Stay grounded strictly in the provided exact figures and add one brief practical observation.\n` +
+        `3. Do NOT give stock/crypto/tax/legal advice or generic textbook theory.\n` +
+        `4. If the user prompt is off-topic or unrelated to personal expenses/budgets/cashflow, reply ONLY with: ${GUARDRAIL_WARNING}\n\n` +
+        `User question: ${question}\n` +
+        `Verified on-device calculation: ${deterministicAnswer}\n` +
+        `Aggregated metrics (anonymized): ${metrics}`
+
+      const geminiRes = await fetch(geminiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: askPrompt }] }],
+          generationConfig: {
+            maxOutputTokens: 150,
+            temperature: 0.4,
+          },
+        }),
+      })
+
+      if (!geminiRes.ok) {
+        const errText = await geminiRes.text()
+        console.error(`[generate-insights:ask_artha] Gemini error (${geminiRes.status}):`, errText)
+        return new Response(
+          JSON.stringify({ success: true, answer: deterministicAnswer, fallback: true, model }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+
+      const geminiData = await geminiRes.json()
+      const answer = (geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '')
+        .replaceAll(/\n{2,}/g, ' ')
+        .trim()
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          answer: answer || deterministicAnswer,
+          model,
+        }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // ── Branch B: Legacy Monthly Single Insight Card Tip ─────────────────────
     // STRICT PRIVACY: Aggregate numbers ONLY. No raw notes, payees, or contact names.
     const topCategoryName = typeof body.topCategoryName === 'string' ? body.topCategoryName.slice(0, 50) : 'General'
     const healthScore = typeof body.healthScore === 'number' ? Math.round(body.healthScore) : 75
@@ -110,9 +175,6 @@ serve(async (req: Request) => {
     if (totalSpend !== null) {
       prompt += `Monthly spend: ₹${totalSpend.toFixed(0)}\n`
     }
-
-    // ── Invoke Google Gemini API ─────────────────────────────────────────────
-    const geminiEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`
 
     const payload = {
       contents: [
@@ -173,4 +235,3 @@ serve(async (req: Request) => {
     )
   }
 })
-

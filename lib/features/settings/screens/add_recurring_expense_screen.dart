@@ -2,30 +2,55 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/services/app_haptics.dart';
-import '../../../core/router/app_router.dart';
-import '../../categories/providers/category_provider.dart';
 
+import '../../../core/providers/currency_provider.dart';
+import '../../../core/router/app_router.dart';
+import '../../../core/services/app_haptics.dart';
 import '../../../core/services/recurring_processor_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../categories/providers/category_provider.dart';
 import '../models/recurring_expense.dart';
 import '../providers/recurring_expense_provider.dart';
 
 class AddRecurringExpenseScreen extends ConsumerStatefulWidget {
-  const AddRecurringExpenseScreen({super.key});
+  final RecurringExpense? existing;
+
+  const AddRecurringExpenseScreen({super.key, this.existing});
 
   @override
-  ConsumerState<AddRecurringExpenseScreen> createState() => _AddRecurringExpenseScreenState();
+  ConsumerState<AddRecurringExpenseScreen> createState() =>
+      _AddRecurringExpenseScreenState();
 }
 
-class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseScreen> {
+class _AddRecurringExpenseScreenState
+    extends ConsumerState<AddRecurringExpenseScreen> {
   final _nameCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
   String? _selectedCategoryId;
   String _frequency = 'monthly';
   DateTime _nextDate = DateTime.now().add(const Duration(days: 1));
+  bool _isActive = true;
   bool _isSaving = false;
+
+  bool get _isEditing => widget.existing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    if (e != null) {
+      _nameCtrl.text = e.name;
+      _amountCtrl.text = e.amount == e.amount.roundToDouble()
+          ? e.amount.toInt().toString()
+          : e.amount.toStringAsFixed(2);
+      _selectedCategoryId = e.categoryId;
+      _frequency = e.frequency;
+      _nextDate = e.nextDate;
+      _isActive = e.isActive;
+    }
+  }
 
   @override
   void dispose() {
@@ -36,10 +61,13 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
 
   Future<void> _pickDate() async {
     AppHaptics.lightImpact();
+    final firstAllowed = _isEditing ? DateTime(2020) : DateTime.now();
+    final initial =
+        _nextDate.isBefore(firstAllowed) ? firstAllowed : _nextDate;
     final date = await showDatePicker(
       context: context,
-      initialDate: _nextDate,
-      firstDate: DateTime.now(),
+      initialDate: initial,
+      firstDate: firstAllowed,
       lastDate: DateTime.now().add(const Duration(days: 365 * 10)),
     );
     if (date != null) {
@@ -67,23 +95,40 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
       final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
       if (userId == null) throw Exception('Not logged in');
 
-      final expense = RecurringExpense(
-        id: '',
-        userId: userId,
-        name: name,
-        categoryId: _selectedCategoryId,
-        amount: amount,
-        frequency: _frequency,
-        nextDate: _nextDate,
-        createdAt: DateTime.now(),
-      );
+      final repo = ref.read(recurringExpenseRepositoryProvider);
+      if (_isEditing) {
+        final updated = widget.existing!.copyWith(
+          name: name,
+          categoryId: _selectedCategoryId,
+          clearCategoryId: _selectedCategoryId == null,
+          amount: amount,
+          frequency: _frequency,
+          nextDate: _nextDate,
+          isActive: _isActive,
+        );
+        await repo.update(updated);
+      } else {
+        final expense = RecurringExpense(
+          id: '',
+          userId: userId,
+          name: name,
+          categoryId: _selectedCategoryId,
+          amount: amount,
+          frequency: _frequency,
+          nextDate: _nextDate,
+          isActive: _isActive,
+          createdAt: DateTime.now(),
+        );
+        await repo.insert(expense);
+      }
 
-      await ref.read(recurringExpenseRepositoryProvider).insert(expense);
       ref.invalidate(recurringExpensesProvider);
-      
-      // Process immediately to generate expenses if due
-      await ref.read(recurringProcessorProvider).processAll();
-      
+
+      // Process immediately to generate expenses if active and due
+      if (_isActive) {
+        await ref.read(recurringProcessorProvider).processAll();
+      }
+
       if (mounted) {
         if (context.canPop()) {
           context.pop();
@@ -93,7 +138,7 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
       }
     } catch (e) {
       if (mounted) _showSnack('Error: $e', isError: true);
-      setState(() => _isSaving = false);
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -101,16 +146,24 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),
-        backgroundColor: isError ? context.appColors.error : context.appColors.primaryContainer,
+        backgroundColor: isError
+            ? context.appColors.error
+            : context.appColors.primaryContainer,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final currencyCode = ref.watch(currencyProvider);
+    final currencySymbol = getCurrencySymbol(currencyCode);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Add Recurring Expense'),
+        title: Text(
+          _isEditing ? 'Edit Recurring Expense' : 'Add Recurring Expense',
+        ),
         leading: IconButton(
           tooltip: 'Close',
           icon: const Icon(Icons.close_rounded),
@@ -128,34 +181,37 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Name
             TextField(
               controller: _nameCtrl,
-              style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
-              decoration: const InputDecoration(labelText: 'Name (e.g. Netflix, Rent)'),
+              style: AppTextStyles.bodyLg(color: colors.onSurface),
+              decoration:
+                  const InputDecoration(labelText: 'Name (e.g. Netflix, Rent)'),
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Amount
             TextField(
               controller: _amountCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: AppTextStyles.headlineLg(color: context.appColors.onSurface),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              style: AppTextStyles.headlineLg(color: colors.onSurface),
               decoration: InputDecoration(
                 labelText: 'Amount',
-                prefixText: '\$ ',
-                prefixStyle: AppTextStyles.headlineLg(color: context.appColors.onSurfaceVariant),
+                prefixText: '$currencySymbol ',
+                prefixStyle:
+                    AppTextStyles.headlineLg(color: colors.onSurfaceVariant),
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Category
             DropdownButtonFormField<String?>(
               initialValue: _selectedCategoryId,
-              decoration: const InputDecoration(labelText: 'Category (Optional)'),
+              decoration:
+                  const InputDecoration(labelText: 'Category (Optional)'),
               items: [
                 const DropdownMenuItem(value: null, child: Text('None')),
-                ...ref.watch(categoryProvider).map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
+                ...ref
+                    .watch(categoryProvider)
+                    .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))),
               ],
               onChanged: (v) {
                 AppHaptics.selectionClick();
@@ -164,7 +220,6 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Frequency
             DropdownButtonFormField<String>(
               initialValue: _frequency,
               decoration: const InputDecoration(labelText: 'Frequency'),
@@ -173,13 +228,13 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
                 DropdownMenuItem(value: 'yearly', child: Text('Yearly')),
               ],
               onChanged: (v) {
+                if (v == null) return;
                 AppHaptics.selectionClick();
-                setState(() => _frequency = v!);
+                setState(() => _frequency = v);
               },
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Next Date
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Next Occurrence'),
@@ -187,19 +242,37 @@ class _AddRecurringExpenseScreenState extends ConsumerState<AddRecurringExpenseS
               trailing: const Icon(Icons.calendar_today_rounded),
               onTap: _pickDate,
             ),
-            const SizedBox(height: 32),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Active Schedule'),
+              subtitle: Text(
+                _isActive
+                    ? 'Auto-logs expense on due date'
+                    : 'Paused — no future auto-logs until resumed',
+                style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+              ),
+              value: _isActive,
+              onChanged: (val) {
+                AppHaptics.selectionClick();
+                setState(() => _isActive = val);
+              },
+            ),
+            const SizedBox(height: 28),
 
-            // Save
             ElevatedButton(
               onPressed: _isSaving ? null : _save,
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                backgroundColor: context.appColors.primaryContainer,
-                foregroundColor: context.appColors.onPrimaryContainer,
+                backgroundColor: colors.primaryContainer,
+                foregroundColor: colors.onPrimaryContainer,
               ),
               child: _isSaving
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Save'),
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(_isEditing ? 'Update Recurring' : 'Save'),
             ),
           ],
         ),
