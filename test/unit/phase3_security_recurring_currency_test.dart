@@ -149,6 +149,11 @@ void main() {
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(gradle.contains('maxOf(flutter.minSdkVersion, 21)'), isTrue);
 
+      final gradleWrapper =
+          File('android/gradle/wrapper/gradle-wrapper.properties')
+              .readAsStringSync();
+      expect(gradleWrapper.contains('gradle-9.3.1-all.zip'), isTrue);
+
       final proguard = File('android/app/proguard-rules.pro').readAsStringSync();
       expect(proguard.contains('com.google.mlkit'), isTrue);
 
