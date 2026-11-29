@@ -152,7 +152,14 @@ void main() {
       final gradleWrapper =
           File('android/gradle/wrapper/gradle-wrapper.properties')
               .readAsStringSync();
-      expect(gradleWrapper.contains('gradle-9.3.1-all.zip'), isTrue);
+      expect(gradleWrapper.contains('gradle-9.5.0-all.zip'), isTrue);
+
+      final settingsGradle =
+          File('android/settings.gradle.kts').readAsStringSync();
+      expect(
+        settingsGradle.contains('id("com.android.application") version "9.1.1"'),
+        isTrue,
+      );
 
       final proguard = File('android/app/proguard-rules.pro').readAsStringSync();
       expect(proguard.contains('com.google.mlkit'), isTrue);
