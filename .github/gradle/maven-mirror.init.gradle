@@ -21,6 +21,8 @@ gradle.beforeSettings { settings ->
             name = "GoogleMavenCentralMirror"
             url = uri(mirrorUrl)
         }
+        settings.pluginManagement.repositories.google()
+        settings.pluginManagement.repositories.gradlePluginPortal()
     }
     rewriteMavenCentralUrls(settings.pluginManagement.repositories)
 }
