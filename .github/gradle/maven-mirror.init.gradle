@@ -1,17 +1,12 @@
 // Shared CI Gradle init script to mitigate Maven Central HTTP 429 rate limits
-// on GitHub-hosted shared runners (including included builds like flutter_tools/gradle).
+// across settings/pluginManagement and included builds (e.g. flutter_tools/gradle)
+// without adding project-level repositories that violate FAIL_ON_PROJECT_REPOS.
 import org.gradle.api.artifacts.dsl.RepositoryHandler
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 
 def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
 
-def patchRepos = { RepositoryHandler repos ->
-    if (repos.findByName("GoogleMavenCentralMirror") == null) {
-        repos.maven {
-            name = "GoogleMavenCentralMirror"
-            url = uri(mirrorUrl)
-        }
-    }
+def rewriteMavenCentralUrls = { RepositoryHandler repos ->
     repos.all { repo ->
         if (repo instanceof MavenArtifactRepository &&
             repo.url.toString().contains("repo.maven.apache.org/maven2")) {
@@ -21,10 +16,20 @@ def patchRepos = { RepositoryHandler repos ->
 }
 
 gradle.beforeSettings { settings ->
-    patchRepos(settings.pluginManagement.repositories)
+    if (settings.pluginManagement.repositories.findByName("GoogleMavenCentralMirror") == null) {
+        settings.pluginManagement.repositories.maven {
+            name = "GoogleMavenCentralMirror"
+            url = uri(mirrorUrl)
+        }
+    }
+    rewriteMavenCentralUrls(settings.pluginManagement.repositories)
+}
+
+gradle.settingsEvaluated { settings ->
+    rewriteMavenCentralUrls(settings.pluginManagement.repositories)
+    rewriteMavenCentralUrls(settings.dependencyResolutionManagement.repositories)
 }
 
 gradle.allprojects { project ->
-    patchRepos(project.buildscript.repositories)
-    patchRepos(project.repositories)
+    rewriteMavenCentralUrls(project.buildscript.repositories)
 }
