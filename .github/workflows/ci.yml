@@ -156,6 +156,21 @@ jobs:
           channel: 'stable'
           cache: false
 
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/settings.gradle.kts', 'android/app/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Configure Gradle Maven Central Mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/maven-mirror.init.gradle ~/.gradle/init.d/maven-mirror.init.gradle
+
       - name: Setup Environment File
         run: cp .env.example .env
 
@@ -163,4 +178,9 @@ jobs:
         run: flutter pub get
 
       - name: Build Android Debug APK
-        run: flutter build apk --debug --no-tree-shake-icons
+        run: |
+          flutter build apk --debug --no-tree-shake-icons || {
+            echo "Transient Gradle/network error detected; retrying once in 15s..."
+            sleep 15
+            flutter build apk --debug --no-tree-shake-icons
+          }
