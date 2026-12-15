@@ -1,0 +1,196 @@
+name: Release Signed Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build_signed_android_apk:
+    name: Build & Verify Permanently Signed Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Free Disk Space on Ubuntu Runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/share/powershell /usr/local/lib/node_modules /usr/share/swift /opt/hostedtoolcache/CodeQL || true
+          sudo docker system prune -af --volumes || true
+          sudo apt-get clean || true
+          df -h /
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.x'
+          channel: 'stable'
+          cache: false
+
+      - name: Setup Production Environment (.env)
+        env:
+          DOTENV: ${{ secrets.DOTENV }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          if [ -n "$DOTENV" ]; then
+            echo "Using DOTENV secret..."
+            printf '%s\n' "$DOTENV" > .env
+          elif [ -n "$SUPABASE_URL" ]; then
+            echo "Using individual production secrets..."
+            printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" > .env
+            printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY" >> .env
+            printf 'SENTRY_DSN=%s\n' "$SENTRY_DSN" >> .env
+          else
+            echo "Using production Supabase defaults..."
+            cat <<'EOF' > .env
+          SUPABASE_URL=https://jlppdesrwqljrytggifp.supabase.co
+          SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInJlZiI6ImpscHBkZXNyd3FsanJ5dGdnaWZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MzMyNDgsImV4cCI6MjA5OTAwOTI0OH0.opyCbiP01phRwSWwfSSyIh0wQqDX26qUT8LgNA9x2iA
+          SENTRY_DSN="https://88ecdf2118df690b7f9e301cfeed9cce@o4511927368679424.ingest.us.sentry.io/4511927373004800"
+          EOF
+          fi
+
+      - name: Configure Permanent Android Release Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "FATAL: Missing Android release signing secrets."
+            echo "Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD, and ANDROID_KEY_ALIAS in GitHub Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/artha-release.jks
+          cat <<EOF > android/key.properties
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=artha-release.jks
+          EOF
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Permanently Signed Release APK
+        env:
+          ORG_GRADLE_PROJECT_requireReleaseSigning: 'true'
+        run: flutter build apk --release --no-tree-shake-icons
+
+      - name: Verify APK Signature & Generate Website Release Metadata
+        id: meta
+        run: |
+          APK_SRC="build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "FATAL: Built release APK not found at $APK_SRC"
+            exit 1
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "FATAL: apksigner binary not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+
+          VERIFY_OUTPUT=$("$APKSIGNER" verify --print-certs "$APK_SRC")
+          echo "$VERIFY_OUTPUT"
+          if echo "$VERIFY_OUTPUT" | grep -qi "Android Debug"; then
+            echo "FATAL: APK was signed with the Android Debug key instead of the permanent release keystore!"
+            exit 1
+          fi
+
+          CERT_SHA256=$(echo "$VERIFY_OUTPUT" | grep "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}')
+          FULL_VERSION=$(grep '^version:' pubspec.yaml | head -n 1 | awk '{print $2}' | tr -d '\r')
+          if [[ "$FULL_VERSION" == *"+"* ]]; then
+            VERSION_NAME="${FULL_VERSION%%+*}"
+            VERSION_CODE="${FULL_VERSION##*+}"
+          else
+            VERSION_NAME="$FULL_VERSION"
+            VERSION_CODE="1"
+          fi
+
+          AAPT2="$(dirname "$APKSIGNER")/aapt2"
+          MIN_SDK=$("$AAPT2" dump badging "$APK_SRC" 2>/dev/null | sed -n "s/.*sdkVersion:'\([0-9]*\)'.*/\1/p" | head -n 1)
+          MIN_SDK=${MIN_SDK:-24}
+
+          mkdir -p release_dist
+          VERSIONED_APK="release_dist/artha-v${VERSION_NAME}-release.apk"
+          LATEST_APK="release_dist/artha-release.apk"
+          cp "$APK_SRC" "$VERSIONED_APK"
+          cp "$APK_SRC" "$LATEST_APK"
+
+          APK_SHA256=$(sha256sum "$LATEST_APK" | awk '{print $1}')
+          APK_BYTES=$(stat -c%s "$LATEST_APK")
+          APK_MB=$(awk "BEGIN {printf \"%.2f\", $APK_BYTES / 1048576}")
+          BUILT_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          (cd release_dist && sha256sum "artha-v${VERSION_NAME}-release.apk" "artha-release.apk" > SHA256SUMS.txt)
+
+          cat <<EOF > release_dist/version.json
+          {
+            "appName": "Artha",
+            "applicationId": "com.artha.app",
+            "versionName": "${VERSION_NAME}",
+            "versionCode": ${VERSION_CODE},
+            "minAndroidSdk": ${MIN_SDK},
+            "sizeBytes": ${APK_BYTES},
+            "sizeLabel": "${APK_MB} MB",
+            "apkSha256": "${APK_SHA256}",
+            "signingCertSha256": "${CERT_SHA256}",
+            "downloadFileName": "artha-v${VERSION_NAME}-release.apk",
+            "releasedAt": "${BUILT_AT}"
+          }
+          EOF
+
+          cat <<SUMMARY >> "$GITHUB_STEP_SUMMARY"
+          ### Artha Android Signed Release (v${VERSION_NAME}+${VERSION_CODE})
+          - **Package ID**: \`com.artha.app\`
+          - **Min Android API**: \`API ${MIN_SDK}+\`
+          - **APK Size**: \`${APK_MB} MB\` (\`${APK_BYTES}\` bytes)
+          - **APK SHA-256**: \`${APK_SHA256}\`
+          - **Signing Cert SHA-256**: \`${CERT_SHA256}\`
+          SUMMARY
+
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Cleanup Keystore & Secrets from Runner
+        if: always()
+        run: rm -f android/key.properties android/app/artha-release.jks .env
+
+      - name: Upload Release APK & Metadata Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: artha-android-release
+          path: |
+            release_dist/artha-v*-release.apk
+            release_dist/artha-release.apk
+            release_dist/SHA256SUMS.txt
+            release_dist/version.json
+
+      - name: Publish GitHub Release (Tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Artha v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})"
+          generate_release_notes: true
+          files: |
+            release_dist/artha-v*-release.apk
+            release_dist/artha-release.apk
+            release_dist/SHA256SUMS.txt
+            release_dist/version.json

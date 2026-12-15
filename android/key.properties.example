@@ -1,0 +1,7 @@
+# Template for local Android permanent release signing.
+# Copy this file to android/key.properties (gitignored) and fill in your credentials.
+# Keep your .jks keystore file backed up securely outside the repository.
+storePassword=CHANGE_ME_STORE_PASSWORD
+keyPassword=CHANGE_ME_KEY_PASSWORD
+keyAlias=artha-release
+storeFile=artha-release.jks

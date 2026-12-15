@@ -148,6 +148,15 @@ void main() {
 
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(gradle.contains('maxOf(flutter.minSdkVersion, 21)'), isTrue);
+      expect(gradle.contains('key.properties'), isTrue);
+      expect(gradle.contains('requireReleaseSigning'), isTrue);
+      expect(File('android/key.properties.example').existsSync(), isTrue);
+
+      final releaseAndroidWorkflow =
+          File('.github/workflows/release_android.yml').readAsStringSync();
+      expect(releaseAndroidWorkflow.contains('apksigner'), isTrue);
+      expect(releaseAndroidWorkflow.contains('Android Debug'), isTrue);
+      expect(releaseAndroidWorkflow.contains('version.json'), isTrue);
 
       final gradleWrapper =
           File('android/gradle/wrapper/gradle-wrapper.properties')
