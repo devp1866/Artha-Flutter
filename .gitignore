@@ -71,6 +71,3 @@ build/
 **/ios/Flutter/flutter_export_environment.sh
 **/ios/Flutter/flutter_assets/
 **/ios/Runner/GeneratedPluginRegistrant.*
-
-AGENTS.md
-ANTIGRAVITY.md
