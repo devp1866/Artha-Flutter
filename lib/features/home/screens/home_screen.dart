@@ -15,6 +15,7 @@ import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
+import '../../expenses/screens/quick_add_sheet.dart';
 import '../../analytics/models/budget.dart';
 import '../../analytics/providers/budget_provider.dart';
 import '../../../core/providers/privacy_provider.dart';
@@ -28,6 +29,7 @@ import '../widgets/missed_days_banner.dart';
 import '../providers/home_layout_provider.dart';
 import '../../expenses/widgets/quick_preset_strip.dart';
 import '../../history/screens/widgets/transaction_action_sheet.dart';
+import '../../incomes/widgets/cash_flow_summary_card.dart';
 import '../../insights/screens/widgets/category_drilldown_sheet.dart';
 import '../../ledger/providers/ledger_provider.dart';
 import '../../../core/providers/user_provider.dart';
@@ -153,6 +155,14 @@ class HomeScreen extends ConsumerWidget {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.flash_on_rounded),
+            tooltip: 'Quick Add Expense',
+            onPressed: () {
+              AppHaptics.lightImpact();
+              QuickAddSheet.show(context);
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.tune_rounded),
             tooltip: 'Customize Home Layout',

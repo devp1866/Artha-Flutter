@@ -238,6 +238,100 @@ part of 'offline_cache_service.dart';
           drop = true;
         }
         break;
+
+      case OfflineAction.insertAccount:
+        if (incomingId != null &&
+            mId == incomingId &&
+            (m.action == OfflineAction.insertAccount ||
+                m.action == OfflineAction.updateAccount)) {
+          drop = true;
+        }
+        break;
+      case OfflineAction.updateAccount:
+        if (incomingId != null && mId == incomingId) {
+          if (m.action == OfflineAction.insertAccount) {
+            effective = OfflineMutation(
+              id: incoming.id,
+              userId: incoming.userId,
+              action: OfflineAction.insertAccount,
+              payload: Map<String, dynamic>.from(incoming.payload)
+                ..remove('base_updated_at'),
+              createdAt: m.createdAt,
+            );
+            drop = true;
+          } else if (m.action == OfflineAction.updateAccount) {
+            effective = OfflineMutation(
+              id: incoming.id,
+              userId: incoming.userId,
+              action: OfflineAction.updateAccount,
+              payload: preserveBaseUpdatedAt(m.payload, effective.payload),
+              createdAt: incoming.createdAt,
+            );
+            drop = true;
+          }
+        }
+        break;
+      case OfflineAction.archiveAccount:
+        if (incomingId != null && mId == incomingId) {
+          final isArchived = incoming.payload['is_archived'] as bool? ?? true;
+          if (m.action == OfflineAction.insertAccount ||
+              m.action == OfflineAction.updateAccount) {
+            effective = OfflineMutation(
+              id: incoming.id,
+              userId: incoming.userId,
+              action: m.action,
+              payload: Map<String, dynamic>.from(m.payload)
+                ..['is_archived'] = isArchived,
+              createdAt: m.createdAt,
+            );
+            drop = true;
+          } else if (m.action == OfflineAction.archiveAccount) {
+            drop = true;
+          }
+        }
+        break;
+
+      case OfflineAction.deleteIncome:
+        if (incomingId != null &&
+            mId == incomingId &&
+            (m.action == OfflineAction.insertIncome ||
+                m.action == OfflineAction.updateIncome ||
+                m.action == OfflineAction.deleteIncome)) {
+          drop = true;
+        }
+        break;
+      case OfflineAction.updateIncome:
+        if (incomingId != null && mId == incomingId) {
+          if (m.action == OfflineAction.insertIncome) {
+            effective = OfflineMutation(
+              id: incoming.id,
+              userId: incoming.userId,
+              action: OfflineAction.insertIncome,
+              payload: Map<String, dynamic>.from(incoming.payload)
+                ..remove('base_updated_at'),
+              createdAt: m.createdAt,
+            );
+            drop = true;
+          } else if (m.action == OfflineAction.updateIncome) {
+            effective = OfflineMutation(
+              id: incoming.id,
+              userId: incoming.userId,
+              action: OfflineAction.updateIncome,
+              payload: preserveBaseUpdatedAt(m.payload, effective.payload),
+              createdAt: incoming.createdAt,
+            );
+            drop = true;
+          }
+        }
+        break;
+      case OfflineAction.insertIncome:
+        if (incomingId != null &&
+            mId == incomingId &&
+            (m.action == OfflineAction.insertIncome ||
+                m.action == OfflineAction.updateIncome)) {
+          drop = true;
+        }
+        break;
     }
 
     if (drop) {

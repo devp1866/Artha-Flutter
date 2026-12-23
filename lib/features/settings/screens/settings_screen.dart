@@ -12,6 +12,7 @@ import '../../../core/providers/auto_logout_provider.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/providers/app_lock_provider.dart';
 import '../../../core/providers/currency_provider.dart';
+import '../../../core/providers/locale_provider.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/services/app_haptics.dart';
@@ -189,6 +190,47 @@ class SettingsScreen extends ConsumerWidget {
                     ref.read(oledModeProvider.notifier).setOled(val);
                   },
                 ),
+              _SettingsRow(
+                icon: Icons.account_balance_wallet_outlined,
+                title: 'Accounts & Payment Methods',
+                subtitle: 'Cash, UPI, Bank, Cards & monthly spend',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.accounts);
+                },
+              ),
+              _SettingsRow(
+                icon: Icons.trending_up_rounded,
+                title: 'Income & Cash Flow',
+                subtitle: 'Salary, freelance credits & safe daily spend',
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  context.push(AppRoutes.incomes);
+                },
+              ),
+              _SettingsRow(
+                icon: Icons.language_rounded,
+                title: 'Language',
+                trailing: DropdownButton<String>(
+                  value: ref.watch(localeProvider)?.languageCode ?? 'system',
+                  underline: const SizedBox.shrink(),
+                  isDense: true,
+                  items: const [
+                    DropdownMenuItem(value: 'system', child: Text('System')),
+                    DropdownMenuItem(value: 'en', child: Text('English')),
+                    DropdownMenuItem(value: 'hi', child: Text('हिन्दी')),
+                    DropdownMenuItem(value: 'gu', child: Text('ગુજરાતી')),
+                  ],
+                  onChanged: (code) {
+                    AppHaptics.selectionClick();
+                    if (code == null || code == 'system') {
+                      ref.read(localeProvider.notifier).setLocale(null);
+                    } else {
+                      ref.read(localeProvider.notifier).setLocale(Locale(code));
+                    }
+                  },
+                ),
+              ),
               _SettingsRow(
                 icon: Icons.notifications_active_outlined,
                 title: 'Notifications',

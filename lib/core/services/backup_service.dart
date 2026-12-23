@@ -25,8 +25,14 @@ import '../../features/settings/models/recurring_expense.dart';
 import '../../features/settings/providers/recurring_expense_provider.dart';
 import '../../features/subscriptions/models/subscription.dart';
 import '../../features/subscriptions/providers/subscription_provider.dart';
+import '../../features/accounts/models/account.dart';
+import '../../features/accounts/providers/account_provider.dart';
+import '../../features/accounts/repositories/account_repository.dart';
 import '../../features/analytics/models/budget.dart';
 import '../../features/analytics/providers/budget_provider.dart';
+import '../../features/incomes/models/income.dart';
+import '../../features/incomes/providers/income_provider.dart';
+import '../../features/incomes/repositories/income_repository.dart';
 
 final backupServiceProvider = Provider<BackupService>((ref) => BackupService(ref));
 
@@ -39,6 +45,8 @@ class BackupCounts {
   final int recurringExpenses;
   final int subscriptions;
   final int budgets;
+  final int accounts;
+  final int incomes;
 
   const BackupCounts({
     required this.expenses,
@@ -49,6 +57,8 @@ class BackupCounts {
     required this.recurringExpenses,
     required this.subscriptions,
     required this.budgets,
+    this.accounts = 0,
+    this.incomes = 0,
   });
 
   int get totalRecords =>
@@ -59,7 +69,9 @@ class BackupCounts {
       ledgerEntries +
       recurringExpenses +
       subscriptions +
-      budgets;
+      budgets +
+      accounts +
+      incomes;
 
   Map<String, int> toMap() => {
         'expenses': expenses,
@@ -70,6 +82,8 @@ class BackupCounts {
         'recurring_expenses': recurringExpenses,
         'subscriptions': subscriptions,
         'budgets': budgets,
+        'accounts': accounts,
+        'incomes': incomes,
       };
 
   factory BackupCounts.fromMap(Map<String, dynamic> map) => BackupCounts(
@@ -81,6 +95,8 @@ class BackupCounts {
         recurringExpenses: (map['recurring_expenses'] as num?)?.toInt() ?? 0,
         subscriptions: (map['subscriptions'] as num?)?.toInt() ?? 0,
         budgets: (map['budgets'] as num?)?.toInt() ?? 0,
+        accounts: (map['accounts'] as num?)?.toInt() ?? 0,
+        incomes: (map['incomes'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -96,6 +112,8 @@ class BackupPackage {
   final List<RecurringExpense> recurringExpenses;
   final List<Subscription> subscriptions;
   final List<Budget> budgets;
+  final List<Account> accounts;
+  final List<Income> incomes;
 
   const BackupPackage({
     required this.exportedAt,
@@ -109,6 +127,8 @@ class BackupPackage {
     required this.recurringExpenses,
     required this.subscriptions,
     required this.budgets,
+    this.accounts = const [],
+    this.incomes = const [],
   });
 }
 
@@ -160,8 +180,12 @@ class BackupService {
     final recurring = await recurringRepo.fetchAll(userId);
     final subscriptions = await subRepo.fetchAll(userId);
 
-    // 6. Gather Budgets
+    // 6. Gather Budgets, Accounts & Incomes
     final budgets = await budgetRepo.fetchAll(userId);
+    final accountRepo = _ref.read(accountRepositoryProvider);
+    final incomeRepo = _ref.read(incomeRepositoryProvider);
+    final accounts = await accountRepo.fetchAll(userId);
+    final incomes = await incomeRepo.fetchAll(userId: userId);
 
     final counts = BackupCounts(
       expenses: expenses.length,
@@ -172,6 +196,8 @@ class BackupService {
       recurringExpenses: recurring.length,
       subscriptions: subscriptions.length,
       budgets: budgets.length,
+      accounts: accounts.length,
+      incomes: incomes.length,
     );
 
     final now = DateTime.now();
@@ -191,6 +217,8 @@ class BackupService {
         'recurring_expenses': recurring.map((r) => r.toMap()).toList(),
         'subscriptions': subscriptions.map((s) => s.toMap()).toList(),
         'budgets': budgets.map((b) => b.toMap()).toList(),
+        'accounts': accounts.map((a) => a.toMap()).toList(),
+        'incomes': incomes.map((i) => i.toMap()).toList(),
       },
     };
 
@@ -310,6 +338,16 @@ class BackupService {
             .toList() ??
         [];
 
+    final accounts = (dataMap['accounts'] as List?)
+            ?.map((a) => Account.fromMap(Map<String, dynamic>.from(a as Map)))
+            .toList() ??
+        [];
+
+    final incomes = (dataMap['incomes'] as List?)
+            ?.map((i) => Income.fromMap(Map<String, dynamic>.from(i as Map)))
+            .toList() ??
+        [];
+
     final counts = rawCounts.isNotEmpty
         ? BackupCounts.fromMap(rawCounts)
         : BackupCounts(
@@ -321,6 +359,8 @@ class BackupService {
             recurringExpenses: recurring.length,
             subscriptions: subscriptions.length,
             budgets: budgets.length,
+            accounts: accounts.length,
+            incomes: incomes.length,
           );
 
     final exportedAtStr = decoded['exported_at'] as String?;
@@ -340,6 +380,8 @@ class BackupService {
       recurringExpenses: recurring,
       subscriptions: subscriptions,
       budgets: budgets,
+      accounts: accounts,
+      incomes: incomes,
     );
   }
 
@@ -466,6 +508,37 @@ class BackupService {
       }
     }
 
+    // 6b. Restore Accounts (keep deterministic ID mapping for expenses/incomes)
+    final accountRepo = _ref.read(accountRepositoryProvider);
+    final existingAccounts = await accountRepo.fetchAll(userId);
+    final Map<String, String> accountIdMap = {};
+    for (final a in package.accounts) {
+      final match = existingAccounts
+          .where((ea) => ea.name.toLowerCase() == a.name.toLowerCase())
+          .firstOrNull;
+      if (match != null) {
+        accountIdMap[a.id] = match.id;
+      } else {
+        final inserted = await accountRepo.insert(a.copyWith(userId: userId, id: ''));
+        accountIdMap[a.id] = inserted.id;
+      }
+    }
+
+    // 6c. Restore Incomes
+    final incomeRepo = _ref.read(incomeRepositoryProvider);
+    for (final inc in package.incomes) {
+      final remappedAccountId =
+          inc.accountId != null ? accountIdMap[inc.accountId] : null;
+      await incomeRepo.insert(
+        inc.copyWith(
+          id: '',
+          userId: userId,
+          accountId: remappedAccountId,
+          clearAccountId: remappedAccountId == null,
+        ),
+      );
+    }
+
     // 7. Restore Expenses (85% - 100%)
     onProgress?.call(0.85, 'Restoring ${package.expenses.length} expenses...');
     final remappedExpenses = package.expenses.map((e) {
@@ -476,6 +549,7 @@ class BackupService {
         amount: e.amount,
         date: e.date,
         note: e.note,
+        accountId: e.accountId != null ? accountIdMap[e.accountId] : null,
         createdAt: e.createdAt,
         tags: e.tags,
       );
@@ -489,6 +563,10 @@ class BackupService {
 
     // Invalidate Riverpod states
     _ref.read(expenseDataVersionProvider.notifier).state++;
+    _ref.read(incomeDataVersionProvider.notifier).state++;
+    _ref.invalidate(accountsProvider);
+    _ref.invalidate(allIncomesProvider);
+    _ref.invalidate(monthlyIncomesProvider);
     _ref.invalidate(allExpensesProvider);
     _ref.invalidate(monthlyExpensesProvider);
     _ref.invalidate(ledgerPeopleProvider);

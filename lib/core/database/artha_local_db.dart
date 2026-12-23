@@ -5,8 +5,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../../core/utils/money.dart';
+import '../../features/accounts/models/account.dart';
 import '../../features/categories/models/category.dart';
 import '../../features/expenses/models/expense.dart';
+import '../../features/incomes/models/income.dart';
 import '../../features/ledger/models/ledger_entry.dart';
 import '../../features/ledger/models/ledger_person.dart';
 import '../../features/settings/models/recurring_expense.dart';
@@ -19,11 +21,12 @@ part 'artha_local_db_mappers.dart';
 part 'artha_local_db_expenses_dao.dart';
 part 'artha_local_db_ledger_dao.dart';
 part 'artha_local_db_meta_dao.dart';
+part 'artha_local_db_accounts_dao.dart';
 
 /// Indexed SQLite local store for offline-first financial records, recurring
 /// schedules, subscriptions, sync queues, and dead-letter recovery.
 class ArthaLocalDb {
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static const String _dbFileName = 'artha_local.db';
 
   final Database _db;
@@ -141,4 +144,13 @@ class ArthaLocalDb {
 
   static Subscription subscriptionFromRow(Map<String, Object?> row) =>
       _subscriptionFromRow(row);
+
+  static Map<String, Object?> accountToRow(Account a) => _accountToRow(a);
+
+  static Account accountFromRow(Map<String, Object?> row) =>
+      _accountFromRow(row);
+
+  static Map<String, Object?> incomeToRow(Income i) => _incomeToRow(i);
+
+  static Income incomeFromRow(Map<String, Object?> row) => _incomeFromRow(row);
 }

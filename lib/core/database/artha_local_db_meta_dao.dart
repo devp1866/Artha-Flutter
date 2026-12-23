@@ -382,6 +382,8 @@ extension ArthaLocalDbMetaDao on ArthaLocalDb {
   Future<void> clearUserData(String userId) async {
     const userTables = [
       'expenses',
+      'incomes',
+      'accounts',
       'ledger_people',
       'ledger_entries',
       'custom_categories',

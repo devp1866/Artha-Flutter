@@ -11,6 +11,7 @@ class Expense {
   final DateTime date;
   final String? note;
   final String? importJobId;
+  final String? accountId;
   final DateTime createdAt;
   final String? updatedAt;
   final List<Tag> tags;
@@ -23,6 +24,7 @@ class Expense {
     required this.date,
     this.note,
     this.importJobId,
+    this.accountId,
     required this.createdAt,
     this.updatedAt,
     this.tags = const [],
@@ -37,6 +39,7 @@ class Expense {
       date: DateTime.parse(map['expense_date'] as String),
       note: map['note'] as String?,
       importJobId: map['import_job_id'] as String?,
+      accountId: map['account_id'] as String?,
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: map['updated_at'] as String?,
       tags: (map['tags'] as List?)?.map((t) => Tag.fromMap(t)).toList() ?? [],
@@ -51,6 +54,7 @@ class Expense {
       'expense_date': DateFormat('yyyy-MM-dd').format(date),
       'note': note,
       if (importJobId != null) 'import_job_id': importJobId,
+      if (accountId != null) 'account_id': accountId,
     };
     if (id.isNotEmpty) {
       map['id'] = id;
@@ -67,6 +71,7 @@ class Expense {
       'expense_date': date.toIso8601String(),
       'note': note,
       if (importJobId != null) 'import_job_id': importJobId,
+      if (accountId != null) 'account_id': accountId,
       'created_at': createdAt.toIso8601String(),
       if (updatedAt != null) 'updated_at': updatedAt,
       'tags': tags.map((t) => t.toMap()).toList(),
@@ -81,6 +86,8 @@ class Expense {
     DateTime? date,
     String? note,
     String? importJobId,
+    String? accountId,
+    bool clearAccountId = false,
     DateTime? createdAt,
     String? updatedAt,
     List<Tag>? tags,
@@ -93,6 +100,7 @@ class Expense {
       date: date ?? this.date,
       note: note ?? this.note,
       importJobId: importJobId ?? this.importJobId,
+      accountId: clearAccountId ? null : (accountId ?? this.accountId),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       tags: tags ?? this.tags,

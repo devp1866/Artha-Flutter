@@ -372,6 +372,61 @@ class SupabaseSyncRemoteAdapter implements SyncRemoteAdapter {
       case OfflineAction.deleteTag:
         await _client.from('tags').delete().eq('id', p['id'] as String);
         break;
+      case OfflineAction.insertAccount:
+        await _client.from('accounts').upsert({
+          if (p['id'] != null && (p['id'] as String).isNotEmpty) 'id': p['id'],
+          'user_id': p['user_id'],
+          'name': p['name'],
+          'type': p['type'],
+          'is_archived': p['is_archived'] ?? false,
+        });
+        break;
+      case OfflineAction.updateAccount:
+        await _checkRowBeforeUpdate(
+          table: 'accounts',
+          id: p['id'] as String,
+          baseUpdatedAt: p['base_updated_at'] as String?,
+        );
+        await _client.from('accounts').update({
+          'name': p['name'],
+          'type': p['type'],
+          'is_archived': p['is_archived'] ?? false,
+        }).eq('id', p['id'] as String);
+        break;
+      case OfflineAction.archiveAccount:
+        await _client
+            .from('accounts')
+            .update({'is_archived': p['is_archived'] as bool? ?? true})
+            .eq('id', p['id'] as String);
+        break;
+      case OfflineAction.insertIncome:
+        await _client.from('incomes').upsert({
+          if (p['id'] != null && (p['id'] as String).isNotEmpty) 'id': p['id'],
+          'user_id': p['user_id'],
+          'amount': Money.fromMap(p).toDecimalString(),
+          'source': p['source'],
+          'account_id': p['account_id'],
+          'income_date': (p['income_date'] as String).split('T').first,
+          'note': p['note'],
+        });
+        break;
+      case OfflineAction.updateIncome:
+        await _checkRowBeforeUpdate(
+          table: 'incomes',
+          id: p['id'] as String,
+          baseUpdatedAt: p['base_updated_at'] as String?,
+        );
+        await _client.from('incomes').update({
+          'amount': Money.fromMap(p).toDecimalString(),
+          'source': p['source'],
+          'account_id': p['account_id'],
+          'income_date': (p['income_date'] as String).split('T').first,
+          'note': p['note'],
+        }).eq('id', p['id'] as String);
+        break;
+      case OfflineAction.deleteIncome:
+        await _client.from('incomes').delete().eq('id', p['id'] as String);
+        break;
     }
   }
 
@@ -382,22 +437,43 @@ class SupabaseSyncRemoteAdapter implements SyncRemoteAdapter {
   }) async {
     final tagIds = extractTagIdsFromPayload(p);
     final baseUpdatedAt = p['base_updated_at'] as String?;
+    final accountId = p['account_id'] as String?;
 
     try {
-      final saved = await _client.rpc(
-        'save_expense_with_tags',
-        params: {
-          'p_id': p['id'],
-          'p_category_id': p['category_id'],
-          'p_amount': Money.fromMap(p).toDecimalString(),
-          'p_expense_date': (p['expense_date'] as String).split('T').first,
-          'p_note': p['note'],
-          'p_import_job_id': p['import_job_id'],
-          'p_tag_ids': tagIds,
-          'p_expected_updated_at': baseUpdatedAt,
-          'p_is_update': isUpdate,
-        },
-      );
+      dynamic saved;
+      try {
+        saved = await _client.rpc(
+          'save_expense_with_tags_v2',
+          params: {
+            'p_id': p['id'],
+            'p_category_id': p['category_id'],
+            'p_amount': Money.fromMap(p).toDecimalString(),
+            'p_expense_date': (p['expense_date'] as String).split('T').first,
+            'p_note': p['note'],
+            'p_import_job_id': p['import_job_id'],
+            'p_tag_ids': tagIds,
+            'p_expected_updated_at': baseUpdatedAt,
+            'p_is_update': isUpdate,
+            'p_account_id': accountId,
+          },
+        );
+      } catch (e) {
+        if (!isRpcMissingError(e)) rethrow;
+        saved = await _client.rpc(
+          'save_expense_with_tags',
+          params: {
+            'p_id': p['id'],
+            'p_category_id': p['category_id'],
+            'p_amount': Money.fromMap(p).toDecimalString(),
+            'p_expense_date': (p['expense_date'] as String).split('T').first,
+            'p_note': p['note'],
+            'p_import_job_id': p['import_job_id'],
+            'p_tag_ids': tagIds,
+            'p_expected_updated_at': baseUpdatedAt,
+            'p_is_update': isUpdate,
+          },
+        );
+      }
       final cache = _cacheService;
       if (saved is Map && cache != null) {
         final savedMap = Map<String, dynamic>.from(saved);

@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/utils/money.dart';
+import '../../demo/demo_mode_service.dart';
 import 'insight_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/insight_data.dart';
@@ -25,6 +26,7 @@ final geminiServiceProvider = Provider<GeminiService>((ref) {
 });
 
 final geminiTipProvider = FutureProvider.autoDispose.family<List<String>, DateTime>((ref, month) async {
+  if (ref.watch(demoModeActiveProvider)) return const [];
   final isOptedIn = ref.watch(aiInsightsOptInProvider);
   if (!isOptedIn) return const [];
 

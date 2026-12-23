@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   # Supabase — auth & database
   supabase_flutter: ^2.5.9
@@ -26,7 +28,7 @@ dependencies:
   flutter_dotenv: ^5.1.0
 
   # Date & currency formatting
-  intl: ^0.19.0
+  intl: ^0.20.3
 
   # Charts
   fl_chart: ^0.70.2
@@ -74,6 +76,7 @@ dev_dependencies:
   sqflite_common_ffi: ^2.4.7
 
 flutter:
+  generate: true
   uses-material-design: true
 
   assets:

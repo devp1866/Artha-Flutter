@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum HomeSectionId {
   heroSummary,
+  cashFlow,
   alerts,
   topCategories,
   quickPresets,
@@ -13,6 +14,8 @@ enum HomeSectionId {
     switch (this) {
       case HomeSectionId.heroSummary:
         return 'Monthly Overview Card';
+      case HomeSectionId.cashFlow:
+        return 'Cash Flow & Safe to Spend';
       case HomeSectionId.alerts:
         return 'Due Bills & Reminders';
       case HomeSectionId.topCategories:
@@ -28,6 +31,8 @@ enum HomeSectionId {
     switch (this) {
       case HomeSectionId.heroSummary:
         return 'Rotating monthly spend, budget & burn-rate card';
+      case HomeSectionId.cashFlow:
+        return 'Monthly income, balance, savings rate & safe daily spend';
       case HomeSectionId.alerts:
         return 'Upcoming recurring bills & missed-day nudges';
       case HomeSectionId.topCategories:
@@ -73,10 +78,17 @@ class HomeLayoutConfig {
 
   const HomeLayoutConfig({required this.sections});
 
-  factory HomeLayoutConfig.defaults() => HomeLayoutConfig(
-        sections: HomeSectionId.values
-            .map((id) => HomeSectionConfig(id: id, enabled: true))
-            .toList(),
+  /// Simpler default Home for new users: core cash flow, monthly overview, and
+  /// recent activity on; advanced cards opt-in via Customize Home.
+  factory HomeLayoutConfig.defaults() => const HomeLayoutConfig(
+        sections: [
+          HomeSectionConfig(id: HomeSectionId.heroSummary, enabled: true),
+          HomeSectionConfig(id: HomeSectionId.cashFlow, enabled: true),
+          HomeSectionConfig(id: HomeSectionId.recentActivity, enabled: true),
+          HomeSectionConfig(id: HomeSectionId.alerts, enabled: false),
+          HomeSectionConfig(id: HomeSectionId.topCategories, enabled: false),
+          HomeSectionConfig(id: HomeSectionId.quickPresets, enabled: false),
+        ],
       );
 
   bool isEnabled(HomeSectionId id) =>

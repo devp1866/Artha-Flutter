@@ -15,6 +15,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
+import '../../accounts/providers/account_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
@@ -183,6 +184,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         : [...current, id];
     ref.read(historyFiltersProvider.notifier).update(
           (f) => f.copyWith(tagIds: updated),
+        );
+  }
+
+  void _toggleAccount(String id) {
+    AppHaptics.selectionClick();
+    final current = ref.read(historyFiltersProvider).accountIds;
+    final updated = current.contains(id)
+        ? current.where((a) => a != id).toList()
+        : [...current, id];
+    ref.read(historyFiltersProvider.notifier).update(
+          (f) => f.copyWith(accountIds: updated),
         );
   }
 

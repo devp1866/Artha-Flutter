@@ -2,7 +2,7 @@
 -- Run with: pg_prove -U postgres -d postgres supabase/tests/database/rls_tenancy.test.sql
 
 BEGIN;
-SELECT plan(14);
+SELECT plan(21);
 
 -- Enable pgtap extension if not already enabled
 CREATE EXTENSION IF NOT EXISTS pgtap;
@@ -180,6 +180,69 @@ SELECT set_config(
 SELECT ok(
     (SELECT count(*)::int FROM public.expenses WHERE user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') > 0,
     'MFA-enrolled Tenant A can read own expenses at aal2'
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 9: Phase 5A & 5B accounts/incomes RLS, composite FK & aal2
+-- ─────────────────────────────────────────────────────────────────────────────
+RESET ROLE;
+SELECT row_level_security_is('public', 'accounts', 'on', 'RLS should be enabled on accounts');
+SELECT row_level_security_is('public', 'incomes', 'on', 'RLS should be enabled on incomes');
+
+INSERT INTO public.accounts (id, user_id, name, type)
+VALUES
+    ('11111111-1111-1111-1111-111111111111', :'tenant_a', 'Tenant A UPI', 'upi'),
+    ('22222222-2222-2222-2222-222222222222', :'tenant_b', 'Tenant B Bank', 'bank');
+
+INSERT INTO public.incomes (id, user_id, amount, source, account_id, income_date)
+VALUES
+    ('33333333-3333-3333-3333-333333333333', :'tenant_a', 50000.00, 'Salary', '11111111-1111-1111-1111-111111111111', '2026-12-01'),
+    ('44444444-4444-4444-4444-444444444444', :'tenant_b', 60000.00, 'Salary', '22222222-2222-2222-2222-222222222222', '2026-12-01');
+
+SELECT throws_ok(
+    $$
+        INSERT INTO public.expenses (user_id, category_id, amount, expense_date, account_id)
+        VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'food', 250.00, '2026-12-02', '22222222-2222-2222-2222-222222222222')
+    $$,
+    '23503', -- foreign_key_violation via composite (user_id, account_id)
+    NULL,
+    'Expense cannot reference another user''s account_id'
+);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+    'request.jwt.claims',
+    json_build_object('sub', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'role', 'authenticated', 'aal', 'aal1')::text,
+    true
+);
+
+SELECT is(
+    (SELECT count(*)::int FROM public.accounts WHERE user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
+    0,
+    'MFA-enrolled Tenant A cannot read accounts at aal1'
+);
+
+SELECT set_config(
+    'request.jwt.claims',
+    json_build_object('sub', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'role', 'authenticated', 'aal', 'aal2')::text,
+    true
+);
+
+SELECT is(
+    (SELECT count(*)::int FROM public.accounts WHERE user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
+    0,
+    'Tenant A cannot read Tenant B accounts'
+);
+
+SELECT is(
+    (SELECT count(*)::int FROM public.incomes WHERE user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
+    0,
+    'Tenant A cannot read Tenant B incomes'
+);
+
+SELECT ok(
+    (SELECT count(*)::int FROM public.incomes WHERE user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') > 0,
+    'MFA-enrolled Tenant A can read own incomes at aal2'
 );
 
 RESET ROLE;

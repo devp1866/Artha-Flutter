@@ -11,6 +11,7 @@ Future<void> _onCreateLocalSchema(Database db, int version) async {
       year_month TEXT NOT NULL,
       note TEXT,
       import_job_id TEXT,
+      account_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT,
       tags_json TEXT NOT NULL
@@ -23,6 +24,10 @@ Future<void> _onCreateLocalSchema(Database db, int version) async {
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_expenses_user_date '
     'ON expenses(user_id, expense_date DESC, created_at DESC)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_expenses_user_account '
+    'ON expenses(user_id, account_id, expense_date DESC)',
   );
 
   await db.execute('''
@@ -165,6 +170,49 @@ Future<void> _onCreateLocalSchema(Database db, int version) async {
       PRIMARY KEY (user_id, meta_key)
     )
   ''');
+
+  await _createAccountsAndIncomesTables(db);
+}
+
+Future<void> _createAccountsAndIncomesTables(Database db) async {
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT
+    )
+  ''');
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_accounts_user '
+    'ON accounts(user_id, is_archived, name)',
+  );
+
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS incomes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      source TEXT NOT NULL,
+      account_id TEXT,
+      income_date TEXT NOT NULL,
+      year_month TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT
+    )
+  ''');
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_incomes_user_month '
+    'ON incomes(user_id, year_month, income_date DESC, created_at DESC)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_incomes_user_date '
+    'ON incomes(user_id, income_date DESC, created_at DESC)',
+  );
 }
 
 Future<void> _onUpgradeLocalSchema(
@@ -178,6 +226,24 @@ Future<void> _onUpgradeLocalSchema(
   if (oldVersion < 3) {
     await _migrateV2AddUpdatedAt(db);
   }
+  if (oldVersion < 4) {
+    await _migrateV3AddAccountsAndIncomes(db);
+  }
+}
+
+/// Phase 5A & 5B additive schema upgrade: creates `accounts` & `incomes` and
+/// adds nullable `expenses.account_id` without modifying existing rows.
+Future<void> _migrateV3AddAccountsAndIncomes(Database db) async {
+  final cols = await db.rawQuery('PRAGMA table_info(expenses)');
+  final hasAccountId = cols.any((c) => c['name'] == 'account_id');
+  if (!hasAccountId) {
+    await db.execute('ALTER TABLE expenses ADD COLUMN account_id TEXT');
+  }
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_expenses_user_account '
+    'ON expenses(user_id, account_id, expense_date DESC)',
+  );
+  await _createAccountsAndIncomesTables(db);
 }
 
 /// Adds nullable `updated_at TEXT` columns for two-device conflict detection

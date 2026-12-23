@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../../features/accounts/models/account.dart';
 import '../../features/categories/models/category.dart';
 import '../../features/expenses/models/expense.dart';
+import '../../features/incomes/models/income.dart';
 import '../../features/ledger/models/ledger_entry.dart';
 import '../../features/ledger/models/ledger_person.dart';
 import '../../features/settings/models/recurring_expense.dart';
@@ -22,6 +24,7 @@ part 'offline_cache_ledger.dart';
 part 'offline_cache_catalog.dart';
 part 'offline_cache_coalesce.dart';
 part 'offline_cache_queue.dart';
+part 'offline_cache_accounts.dart';
 
 enum OfflineAction {
   insertExpense,
@@ -39,6 +42,12 @@ enum OfflineAction {
   deleteCategory,
   insertTag,
   deleteTag,
+  insertAccount,
+  updateAccount,
+  archiveAccount,
+  insertIncome,
+  updateIncome,
+  deleteIncome,
 }
 
 class OfflineMutation {
@@ -144,6 +153,9 @@ class OfflineCacheService {
   final Map<String, List<Tag>> _tags = {};
   final Map<String, List<RecurringExpense>> _recurringExpenses = {};
   final Map<String, List<Subscription>> _subscriptions = {};
+  final Map<String, List<Account>> _accounts = {};
+  final Map<String, Map<String, Income>> _incomesByUser = {};
+  final Set<String> _seededAllIncomes = {};
   final Map<String, Map<String, ({Money previousAmount, DateTime? changedAt})>>
       _subscriptionPriceChanges = {};
   final Map<String, DateTime> _lastSyncedAt = {};
@@ -232,6 +244,17 @@ class OfflineCacheService {
     _subscriptionPriceChanges[userId] =
         await db.getSubscriptionPriceChanges(userId);
 
+    final accounts = await db.getAccounts(userId);
+    if (meta['cached_accounts'] == '1' || accounts.isNotEmpty) {
+      _accounts[userId] = accounts;
+    }
+
+    final incomes = await db.getAllIncomes(userId);
+    _incomesByUser[userId] = {for (final i in incomes) i.id: i};
+    if (meta['cached_all_incomes'] == '1' || incomes.isNotEmpty) {
+      _seededAllIncomes.add(userId);
+    }
+
     final syncedStr = meta['last_synced_at'];
     if (syncedStr != null) {
       final parsed = DateTime.tryParse(syncedStr);
@@ -249,6 +272,9 @@ class OfflineCacheService {
     _tags.remove(userId);
     _recurringExpenses.remove(userId);
     _subscriptions.remove(userId);
+    _accounts.remove(userId);
+    _incomesByUser.remove(userId);
+    _seededAllIncomes.remove(userId);
     _subscriptionPriceChanges.remove(userId);
     _lastSyncedAt.remove(userId);
     _queueCache.removeWhere((m) => m.userId == userId);
@@ -270,6 +296,8 @@ class OfflineCacheService {
     await _prefs.remove(_ledgerEntriesKey(userId));
     await _prefs.remove(_customCategoriesKey(userId));
     await _prefs.remove(_tagsKey(userId));
+    await _prefs.remove(_accountsKey(userId));
+    await _prefs.remove(_incomesKey(userId));
     await _prefs.remove('cached_recurring_expenses_$userId');
     await _prefs.remove(_lastSyncedKey(userId));
     await clearMutations(userId);
@@ -306,6 +334,10 @@ class OfflineCacheService {
       'artha_cache_custom_categories_$userId';
 
   String _tagsKey(String userId) => 'artha_cache_tags_$userId';
+
+  String _accountsKey(String userId) => 'artha_cache_accounts_$userId';
+
+  String _incomesKey(String userId) => 'artha_cache_incomes_$userId';
 
   /// Computes the coalesced queue after appending [incoming] and returns both
   /// the next ordered queue and the IDs of any superseded mutations to delete.

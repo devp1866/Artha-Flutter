@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+import '../../core/services/share_inbox_service.dart';
 import '../../core/supabase/supabase_provider.dart';
+import '../../features/accounts/screens/accounts_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/sign_up_screen.dart';
 import '../../features/auth/screens/email_confirm_screen.dart';
+import '../../features/demo/demo_mode_service.dart';
+import '../../features/incomes/screens/incomes_screen.dart';
+import '../../features/share/screens/share_review_screen.dart';
 import '../../features/shell/main_shell.dart';
 import '../../features/home/screens/home_screen.dart';
 import '../../features/expenses/screens/add_expense_screen.dart';
@@ -71,6 +76,9 @@ abstract final class AppRoutes {
   static const String ledgerAddEntry = '/ledger/add-entry';
   static const String ledgerPersonDetail = '/ledger/person';
   static const String notificationSettings = '/settings/notifications';
+  static const String accounts = '/settings/accounts';
+  static const String incomes = '/incomes';
+  static const String shareReview = '/share-review';
 }
 
 // Global navigator key for deep linking from notifications
@@ -105,6 +113,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return AppRoutes.ledger;
         }
         return AppRoutes.home;
+      }
+
+      final isDemo = ref.read(demoModeActiveProvider);
+      if (isDemo) {
+        if (state.matchedLocation == AppRoutes.login ||
+            state.matchedLocation == AppRoutes.signUp) {
+          return AppRoutes.home;
+        }
+        return null;
       }
 
       final session = ref.read(supabaseClientProvider).auth.currentSession;
@@ -314,6 +331,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'notificationSettings',
         builder: (context, state) => const NotificationSettingsScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.accounts,
+        name: 'accounts',
+        builder: (context, state) => const AccountsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.incomes,
+        name: 'incomes',
+        builder: (context, state) => const IncomesScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.shareReview,
+        name: 'shareReview',
+        builder: (context, state) {
+          final item = state.extra as SharedInboxItem;
+          return ShareReviewScreen(item: item);
+        },
+      ),
 
       GoRoute(
         path: AppRoutes.categories,
@@ -412,6 +447,9 @@ class _AuthRouterNotifier extends ChangeNotifier {
       notifyListeners();
     });
     ref.listen<String?>(pendingDeepLinkProvider, (_, __) {
+      notifyListeners();
+    });
+    ref.listen<bool>(demoModeActiveProvider, (_, __) {
       notifyListeners();
     });
   }

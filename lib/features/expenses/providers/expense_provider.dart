@@ -9,6 +9,8 @@ import '../../../core/services/offline_cache_service.dart';
 import '../../../core/services/offline_sync_service.dart';
 import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../demo/demo_mode_service.dart';
+import '../../demo/demo_repositories.dart';
 import '../models/expense.dart';
 
 /// Thrown when the device has no internet connection.
@@ -545,6 +547,8 @@ class ExpenseRepository implements IExpenseRepository {
 final expenseDataVersionProvider = StateProvider<int>((ref) => 0);
 
 final expenseRepositoryProvider = Provider<IExpenseRepository>((ref) {
+  final demoDb = ref.watch(demoLocalDbProvider);
+  if (demoDb != null) return DemoExpenseRepository(demoDb);
   final client = ref.watch(supabaseClientProvider);
   final cache = ref.watch(offlineCacheServiceProvider);
   return ExpenseRepository(
@@ -567,8 +571,10 @@ final currentMonthProvider = StateProvider<DateTime>((ref) {
 final monthlyExpensesProvider =
     FutureProvider.autoDispose<List<Expense>>((ref) async {
   final repo = ref.watch(expenseRepositoryProvider);
-  final client = ref.watch(supabaseClientProvider);
-  final userId = client.auth.currentUser?.id;
+  final isDemo = ref.watch(demoModeActiveProvider);
+  final userId = isDemo
+      ? demoUserId
+      : ref.watch(supabaseClientProvider).auth.currentUser?.id;
   if (userId == null) return [];
 
   final month = ref.watch(currentMonthProvider);
@@ -588,8 +594,10 @@ class AllExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
   @override
   Future<List<Expense>> build() async {
     final repo = ref.watch(expenseRepositoryProvider);
-    final client = ref.watch(supabaseClientProvider);
-    final userId = client.auth.currentUser?.id;
+    final isDemo = ref.watch(demoModeActiveProvider);
+    final userId = isDemo
+        ? demoUserId
+        : ref.watch(supabaseClientProvider).auth.currentUser?.id;
     if (userId == null) return [];
 
     return repo.fetchAll(userId: userId);

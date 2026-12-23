@@ -222,6 +222,53 @@ extension _HistoryScreenFilters on _HistoryScreenState {
               );
             },
           ),
+          Consumer(
+            builder: (context, ref, _) {
+              final accounts = ref.watch(activeAccountsProvider);
+              if (accounts.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: AppSpacing.sm),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: accounts.map((a) {
+                        final isSelected = filters.accountIds.contains(a.id);
+                        return Padding(
+                          padding: const EdgeInsets.only(right: AppSpacing.sm),
+                          child: FilterChip(
+                            avatar: Icon(a.type.icon, size: 15),
+                            label: Text(a.name),
+                            selected: isSelected,
+                            onSelected: (_) => _toggleAccount(a.id),
+                            backgroundColor:
+                                context.appColors.surfaceContainerLowest,
+                            selectedColor: context.appColors.secondaryContainer
+                                .withValues(alpha: 0.3),
+                            checkmarkColor: context.appColors.secondary,
+                            labelStyle: AppTextStyles.labelCaps(
+                              color: isSelected
+                                  ? context.appColors.secondary
+                                  : context.appColors.onSurfaceVariant,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: AppRadius.pill,
+                            ),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? context.appColors.secondary
+                                  : context.appColors.outlineVariant,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );

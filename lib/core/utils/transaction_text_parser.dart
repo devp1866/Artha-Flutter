@@ -1,3 +1,5 @@
+import '../../features/expenses/models/expense.dart';
+import '../../features/incomes/models/income.dart';
 import 'money.dart';
 
 class ParsedTransactionAlert {
@@ -5,13 +7,145 @@ class ParsedTransactionAlert {
   final String? note;
   final String? categoryHint; // Keyword like 'food', 'transport', 'shopping'
   final bool isBankAlert;
+  final bool isCredit;
+  final bool isUpiScreenshot;
 
   const ParsedTransactionAlert({
     required this.amount,
     this.note,
     this.categoryHint,
     this.isBankAlert = false,
+    this.isCredit = false,
+    this.isUpiScreenshot = false,
   });
+}
+
+/// Returns `true` when [raw] looks like an OTP, login alert, or promotional
+/// spam message that Share-to-Artha must reject.
+bool isRejectedNonTransactionMessage(String raw) {
+  final lower = raw.trim().toLowerCase();
+  if (lower.isEmpty) return true;
+
+  final hasStrongDebitOrCredit = RegExp(
+    r'\b(debited|credited|spent|paid to|received from|withdrawn|payment successful|transaction successful|sent to|transferred)\b',
+  ).hasMatch(lower);
+
+  if (RegExp(
+    r'\b(otp|one[\s-]?time[\s-]?password|verification code|do not share|cvv|login code|auth code)\b',
+  ).hasMatch(lower) &&
+      !hasStrongDebitOrCredit) {
+    return true;
+  }
+
+  if (RegExp(
+    r'\b(pre[\s-]?approved|apply now|get instant loan|flat\s+\d+%|up to\s+\d+%\s+off|exclusive offer|limited period|coupon|promo code|cashback up to|win\s+rs|congratulations|unsubscribe|click here)\b',
+  ).hasMatch(lower) &&
+      !hasStrongDebitOrCredit) {
+    return true;
+  }
+
+  return false;
+}
+
+/// Parses shared bank SMS alerts, credit alerts, and UPI success screenshot
+/// OCR text (GPay, PhonePe, Paytm, BHIM). Always returns `null` for OTPs and
+/// promotional spam.
+ParsedTransactionAlert? parseSharedTransaction(String raw) {
+  final text = raw.trim();
+  if (text.isEmpty || text.length > 2000) return null;
+  if (isRejectedNonTransactionMessage(text)) return null;
+
+  final lower = text.toLowerCase();
+  final isUpiShot = RegExp(
+    r'\b(payment successful|transaction successful|paid to|money sent|upi transaction id|upi ref|utr|google pay|phonepe|paytm|bhim|completed)\b',
+  ).hasMatch(lower);
+
+  final hasCreditSignal = RegExp(
+    r'\b(credited|salary|received from|received rs|received inr|received ₹|deposited|refund|cashback credited|payment received)\b',
+  ).hasMatch(lower);
+
+  final hasDebitSignal = RegExp(
+    r'\b(debited|spent|paid to|paid rs|paid inr|paid ₹|withdrawn|charged|sent to|purchase|payment successful|money sent)\b',
+  ).hasMatch(lower);
+
+  final isCredit = hasCreditSignal && !RegExp(r'\b(debited|paid to|sent to|withdrawn|charged)\b').hasMatch(lower);
+  if (!hasCreditSignal && !hasDebitSignal && !isUpiShot) {
+    return parseTransactionText(text, requireAlertSignals: true);
+  }
+
+  // Extract amount (handles Rs., INR, ₹, and standalone decimal line on UPI shots)
+  Money? amount;
+  final currencyMatch = RegExp(
+    r'(?:rs\.?|inr|usd|eur|gbp|[₹$€£])\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (currencyMatch != null) {
+    amount = Money.tryParse(currencyMatch.group(1));
+  }
+
+  if (amount == null && isUpiShot) {
+    final standaloneAmount = RegExp(
+      r'(?:^|\n)\s*([0-9][0-9,]*\.[0-9]{2}|[1-9][0-9,]{0,7})\s*(?:\n|$)',
+    ).firstMatch(text);
+    if (standaloneAmount != null) {
+      amount = Money.tryParse(standaloneAmount.group(1));
+    }
+  }
+
+  if (amount == null ||
+      !amount.isPositive ||
+      amount > Money.fromMajor(100000000)) {
+    return null;
+  }
+
+  final merchant = _extractMerchant(text) ??
+      (isCredit && lower.contains('salary') ? 'Salary' : null);
+  final hint = isCredit ? null : _inferCategoryHint('${merchant ?? ''} $lower');
+
+  return ParsedTransactionAlert(
+    amount: amount,
+    note: merchant,
+    categoryHint: hint,
+    isBankAlert: true,
+    isCredit: isCredit,
+    isUpiScreenshot: isUpiShot,
+  );
+}
+
+/// Checks whether [amount] on [date] likely duplicates an existing expense
+/// recorded within ±1 calendar day.
+Expense? findLikelyDuplicateExpense({
+  required List<Expense> existing,
+  required Money amount,
+  required DateTime date,
+}) {
+  final target = DateTime(date.year, date.month, date.day);
+  for (final e in existing) {
+    if (e.amount != amount) continue;
+    final day = DateTime(e.date.year, e.date.month, e.date.day);
+    if (day.difference(target).inDays.abs() <= 1) {
+      return e;
+    }
+  }
+  return null;
+}
+
+/// Checks whether [amount] on [date] likely duplicates an existing income
+/// recorded within ±1 calendar day.
+Income? findLikelyDuplicateIncome({
+  required List<Income> existing,
+  required Money amount,
+  required DateTime date,
+}) {
+  final target = DateTime(date.year, date.month, date.day);
+  for (final i in existing) {
+    if (i.amount != amount) continue;
+    final day = DateTime(i.date.year, i.date.month, i.date.day);
+    if (day.difference(target).inDays.abs() <= 1) {
+      return i;
+    }
+  }
+  return null;
 }
 
 /// Industry-safe local parser for bank/UPI SMS transaction alerts and concise
@@ -105,7 +239,7 @@ String? _extractMerchant(String text) {
   // Look for patterns like "at Zomato", "to Swiggy", "VPA uber@axisbank", "for Coffee"
   final patterns = [
     RegExp(
-      r'\b(?:at|to|towards|merchant|info:?)\s+([A-Za-z0-9&._\-\s]{2,36}?)(?=\s+(?:on|via|from|ref|upi|avl|bal|using|by|with|not|for)\b|[.,;\n(]|$)',
+      r'\b(?:received from|paid to|sent to|from|at|to|towards|merchant|info:?)\s+([A-Za-z0-9&._\-\s]{2,36}?)(?=\s+(?:on|via|from|ref|upi|utr|avl|bal|using|by|with|not|for|completed|successful)\b|[.,;\n(]|$)',
       caseSensitive: false,
     ),
     RegExp(

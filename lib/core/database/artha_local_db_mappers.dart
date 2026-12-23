@@ -12,6 +12,7 @@ Map<String, Object?> _expenseToRow(Expense e) => {
       'year_month': _yearMonthOf(e.date),
       'note': e.note,
       'import_job_id': e.importJobId,
+      'account_id': e.accountId,
       'created_at': e.createdAt.toIso8601String(),
       'updated_at': e.updatedAt,
       'tags_json': jsonEncode(e.tags.map((t) => t.toMap()).toList()),
@@ -28,6 +29,7 @@ Expense _expenseFromRow(Map<String, Object?> row) {
     date: DateTime.parse(row['expense_date'] as String),
     note: row['note'] as String?,
     importJobId: row['import_job_id'] as String?,
+    accountId: row['account_id'] as String?,
     createdAt: DateTime.parse(row['created_at'] as String),
     updatedAt: row['updated_at'] as String?,
     tags: decodedTags
@@ -170,5 +172,50 @@ Subscription _subscriptionFromRow(Map<String, Object?> row) => Subscription(
       billingCycle: row['billing_cycle'] as String,
       nextRenewalDate: DateTime.parse(row['next_renewal_date'] as String),
       isActive: ((row['is_active'] as num?) ?? 1) == 1,
+      updatedAt: row['updated_at'] as String?,
+    );
+
+Map<String, Object?> _accountToRow(Account a) => {
+      'id': a.id,
+      'user_id': a.userId,
+      'name': a.name,
+      'type': a.type.name,
+      'is_archived': a.isArchived ? 1 : 0,
+      'created_at': a.createdAt.toIso8601String(),
+      'updated_at': a.updatedAt,
+    };
+
+Account _accountFromRow(Map<String, Object?> row) => Account(
+      id: row['id'] as String,
+      userId: row['user_id'] as String,
+      name: row['name'] as String,
+      type: AccountType.fromDbString(row['type'] as String?),
+      isArchived: ((row['is_archived'] as num?) ?? 0) == 1,
+      createdAt: DateTime.parse(row['created_at'] as String),
+      updatedAt: row['updated_at'] as String?,
+    );
+
+Map<String, Object?> _incomeToRow(Income i) => {
+      'id': i.id,
+      'user_id': i.userId,
+      'amount': i.amount.minorUnits,
+      'source': i.source,
+      'account_id': i.accountId,
+      'income_date': i.date.toIso8601String(),
+      'year_month': _yearMonthOf(i.date),
+      'note': i.note,
+      'created_at': i.createdAt.toIso8601String(),
+      'updated_at': i.updatedAt,
+    };
+
+Income _incomeFromRow(Map<String, Object?> row) => Income(
+      id: row['id'] as String,
+      userId: row['user_id'] as String,
+      amount: Money.fromMinorUnits((row['amount'] as num).toInt()),
+      source: row['source'] as String,
+      accountId: row['account_id'] as String?,
+      date: DateTime.parse(row['income_date'] as String),
+      note: row['note'] as String?,
+      createdAt: DateTime.parse(row['created_at'] as String),
       updatedAt: row['updated_at'] as String?,
     );

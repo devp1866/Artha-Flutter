@@ -20,6 +20,7 @@ class HistoryFilters {
   final DateTime? customDateTo;
   final List<String> categoryIds;
   final List<String> tagIds;
+  final List<String> accountIds;
   final String searchText; // empty = no text filter
   final int sortType; // 0: newest, 1: oldest, 2: amountHighToLow, 3: amountLowToHigh
 
@@ -29,6 +30,7 @@ class HistoryFilters {
     this.customDateTo,
     this.categoryIds = const [],
     this.tagIds = const [],
+    this.accountIds = const [],
     this.searchText = '',
     this.sortType = 0,
   });
@@ -39,6 +41,7 @@ class HistoryFilters {
     DateTime? customDateTo,
     List<String>? categoryIds,
     List<String>? tagIds,
+    List<String>? accountIds,
     String? searchText,
     int? sortType,
   }) {
@@ -48,6 +51,7 @@ class HistoryFilters {
       customDateTo: customDateTo ?? this.customDateTo,
       categoryIds: categoryIds ?? this.categoryIds,
       tagIds: tagIds ?? this.tagIds,
+      accountIds: accountIds ?? this.accountIds,
       searchText: searchText ?? this.searchText,
       sortType: sortType ?? this.sortType,
     );
@@ -79,6 +83,7 @@ class HistoryFilters {
       dateFilter != DateRangeFilterType.all ||
       categoryIds.isNotEmpty ||
       tagIds.isNotEmpty ||
+      accountIds.isNotEmpty ||
       searchText.isNotEmpty;
 
   @override
@@ -89,6 +94,7 @@ class HistoryFilters {
       other.customDateTo == customDateTo &&
       listEquals(other.categoryIds, categoryIds) &&
       listEquals(other.tagIds, tagIds) &&
+      listEquals(other.accountIds, accountIds) &&
       other.searchText == searchText &&
       other.sortType == sortType;
 
@@ -99,6 +105,7 @@ class HistoryFilters {
         customDateTo,
         Object.hashAll(categoryIds),
         Object.hashAll(tagIds),
+        Object.hashAll(accountIds),
         searchText,
         sortType,
       );
@@ -167,6 +174,11 @@ List<Expense> filterAndSortExpenses({
 
     if (filters.tagIds.isNotEmpty &&
         !e.tags.any((t) => filters.tagIds.contains(t.id))) {
+      return false;
+    }
+
+    if (filters.accountIds.isNotEmpty &&
+        (e.accountId == null || !filters.accountIds.contains(e.accountId))) {
       return false;
     }
 
