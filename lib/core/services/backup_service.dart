@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../errors/app_error.dart';
 import '../supabase/supabase_provider.dart';
 import '../services/offline_cache_service.dart';
 import '../utils/backup_crypto.dart';
@@ -385,7 +386,9 @@ class BackupService {
           iconData,
           colorData,
         );
-      } catch (_) {}
+      } catch (e, st) {
+        reportNonFatal(e, st, 'backup.restore.category');
+      }
     }
 
     // 2. Restore Tags (15% - 25%)
@@ -395,7 +398,9 @@ class BackupService {
       if (!existingTags.any((et) => et.name.toLowerCase() == t.name.toLowerCase())) {
         try {
           await tagNotifier.addTag(t.name);
-        } catch (_) {}
+        } catch (e, st) {
+          reportNonFatal(e, st, 'backup.restore.tag');
+        }
       }
     }
 
@@ -455,7 +460,10 @@ class BackupService {
     for (final b in package.budgets) {
       try {
         await budgetRepo.insertBudget(b.copyWith(userId: userId));
-      } catch (_) {}
+      } catch (e, st) {
+        // Duplicate budget scope is safe to ignore on idempotent restore.
+        reportNonFatal(e, st, 'backup.restore.budget');
+      }
     }
 
     // 7. Restore Expenses (85% - 100%)

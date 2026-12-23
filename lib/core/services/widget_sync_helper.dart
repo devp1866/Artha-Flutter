@@ -10,6 +10,7 @@ import '../categories/app_categories.dart';
 import '../providers/currency_provider.dart';
 import '../supabase/supabase_provider.dart';
 import '../utils/currency_formatter.dart';
+import '../errors/app_error.dart';
 import '../utils/money.dart';
 import 'widget_service.dart';
 
@@ -130,7 +131,7 @@ Future<void> refreshWidgetsFromRepo(dynamic ref) async {
       youOwe: totalPay,
       currencyCode: currency,
     );
-  } catch (_) {
-    // Non-critical widget refresh failure
+  } catch (e, st) {
+    reportNonFatal(e, st, 'widget_sync.refresh');
   }
 }

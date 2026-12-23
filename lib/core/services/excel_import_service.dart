@@ -12,6 +12,7 @@ import '../../features/expenses/providers/expense_provider.dart';
 import '../../features/settings/models/import_job.dart';
 import '../../features/settings/providers/import_job_provider.dart';
 import '../../features/categories/providers/category_provider.dart';
+import '../errors/app_error.dart';
 import '../supabase/supabase_provider.dart';
 import '../utils/money.dart';
 
@@ -79,7 +80,9 @@ class ExcelImportService {
           if (preview.length < 5) {
             preview.add(_createPreviewExpense(date, amount, categoryStr));
           }
-        } catch (_) {}
+        } catch (e, st) {
+          reportNonFatal(e, st, 'excel_import.preview.csv_row');
+        }
       }
       }
     } else {
@@ -116,7 +119,9 @@ class ExcelImportService {
             if (preview.length < 5) {
               preview.add(_createPreviewExpense(date, amount, categoryStr));
             }
-          } catch (_) {}
+          } catch (e, st) {
+            reportNonFatal(e, st, 'excel_import.preview.xlsx_row');
+          }
         }
       }
     }
@@ -184,7 +189,9 @@ class ExcelImportService {
             importJobId: jobId,
             createdAt: DateTime.now(),
           ));
-        } catch (_) {}
+        } catch (e, st) {
+          reportNonFatal(e, st, 'excel_import.run.csv_row');
+        }
         }
       }
     } else {
@@ -225,7 +232,9 @@ class ExcelImportService {
               importJobId: jobId,
               createdAt: DateTime.now(),
             ));
-          } catch (_) {}
+          } catch (e, st) {
+            reportNonFatal(e, st, 'excel_import.run.xlsx_row');
+          }
         }
       }
     }

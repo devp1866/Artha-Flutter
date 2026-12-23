@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/errors/app_error.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
@@ -29,7 +30,9 @@ class UpcomingBillsNotifier extends StateNotifier<AsyncValue<List<UpcomingBill>>
       final todayStr = DateTime.now().toIso8601String().split('T').first;
       final snoozed = prefs.getStringList('snoozed_bills_$todayStr') ?? [];
       _snoozedIds.addAll(snoozed);
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'upcoming_bills.load_snoozed');
+    }
     _compute();
   }
 
@@ -91,7 +94,9 @@ class UpcomingBillsNotifier extends StateNotifier<AsyncValue<List<UpcomingBill>>
       final prefs = await SharedPreferences.getInstance();
       final todayStr = DateTime.now().toIso8601String().split('T').first;
       await prefs.setStringList('snoozed_bills_$todayStr', _snoozedIds.toList());
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'upcoming_bills.save_snoozed');
+    }
     _compute();
   }
 

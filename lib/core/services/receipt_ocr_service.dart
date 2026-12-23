@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/errors/app_error.dart';
 import '../../core/utils/money.dart';
 import '../../core/utils/transaction_text_parser.dart';
 
@@ -628,7 +629,9 @@ class ReceiptOcrService {
         if (await f.exists()) {
           await f.delete();
         }
-      } catch (_) {}
+      } catch (e, st) {
+        reportNonFatal(e, st, 'receipt_ocr.cleanup_temp_file');
+      }
     }
   }
 }
