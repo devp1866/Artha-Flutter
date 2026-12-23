@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_paging.dart';
@@ -27,12 +28,13 @@ class SubscriptionPriceChange {
   bool get isIncrease => delta.isPositive;
 }
 
-class SubscriptionRepository {
+class SubscriptionRepository implements ISubscriptionRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
 
   SubscriptionRepository(this._client, [this._cache]);
 
+  @override
   Future<List<Subscription>> fetchAll(String userId) async {
     try {
       final items = await fetchAllPaged<Subscription>(
@@ -58,6 +60,7 @@ class SubscriptionRepository {
     }
   }
 
+  @override
   Future<Subscription> insert(Subscription sub) async {
     final row = await _client
         .from('subscriptions')
@@ -69,6 +72,7 @@ class SubscriptionRepository {
     return created;
   }
 
+  @override
   Future<Subscription> update(
     Subscription sub, {
     Money? previousAmount,
@@ -87,6 +91,7 @@ class SubscriptionRepository {
     return updated;
   }
 
+  @override
   Future<void> delete(String id, {String? userId}) async {
     final intId = id.hashCode & 0x7FFFFFFF;
     NotificationService().cancelReminder(intId);
@@ -103,7 +108,7 @@ class SubscriptionRepository {
   }
 }
 
-final subscriptionRepositoryProvider = Provider<SubscriptionRepository>((ref) {
+final subscriptionRepositoryProvider = Provider<ISubscriptionRepository>((ref) {
   return SubscriptionRepository(
     ref.watch(supabaseClientProvider),
     ref.watch(offlineCacheServiceProvider),

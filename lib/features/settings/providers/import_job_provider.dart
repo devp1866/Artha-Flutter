@@ -1,13 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/import_job.dart';
 
-class ImportJobRepository {
+class ImportJobRepository implements IImportJobRepository {
   final SupabaseClient _client;
   ImportJobRepository(this._client);
 
+  @override
   Future<List<ImportJob>> fetchAll(String userId) async {
     return fetchAllPaged<ImportJob>(
       idOf: (j) => j.id,
@@ -26,6 +28,7 @@ class ImportJobRepository {
     );
   }
 
+  @override
   Future<ImportJob> insert(ImportJob job) async {
     final row = await _client
         .from('import_jobs')
@@ -36,12 +39,13 @@ class ImportJobRepository {
   }
   
   /// Deleting the job will also cascade-delete all expenses linked to it via Supabase ON DELETE CASCADE
+  @override
   Future<void> delete(String id) async {
     await _client.from('import_jobs').delete().eq('id', id);
   }
 }
 
-final importJobRepositoryProvider = Provider<ImportJobRepository>((ref) {
+final importJobRepositoryProvider = Provider<IImportJobRepository>((ref) {
   return ImportJobRepository(ref.watch(supabaseClientProvider));
 });
 

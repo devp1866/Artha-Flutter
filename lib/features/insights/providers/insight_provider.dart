@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
 import '../../expenses/providers/expense_provider.dart';
@@ -9,7 +10,7 @@ import 'insight_repository.dart';
 import '../models/insight_data.dart';
 
 // Provides the repository to access insights_cache
-final insightRepositoryProvider = Provider<InsightRepository>((ref) {
+final insightRepositoryProvider = Provider<IInsightRepository>((ref) {
   final client = ref.watch(supabaseClientProvider);
   return InsightRepository(client);
 });
