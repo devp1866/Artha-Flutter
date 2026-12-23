@@ -147,7 +147,6 @@ class GeminiService {
           'overBudgetCategories': overBudgetCategories,
           'highestSpendDay': highestSpendDay,
           'totalSpend': totalSpend?.toChartDouble(),
-          'optIn': true,
         },
       );
 
@@ -225,7 +224,6 @@ class GeminiService {
               'question': question.trim(),
               'deterministicAnswer': deterministicAnswer,
               'metrics': metrics,
-              'optIn': true,
             },
           )
           .timeout(const Duration(seconds: 8));

@@ -117,6 +117,22 @@ serve(async (req: Request) => {
       )
     }
 
+    // Require aal2 when the user has a verified MFA factor
+    const hasVerifiedMfa = Array.isArray(user.factors) &&
+      user.factors.some((f: { status?: string }) => f?.status === 'verified')
+    if (hasVerifiedMfa) {
+      const aal = decodeJwtPayload(token)?.aal
+      if (aal !== 'aal2') {
+        return new Response(
+          JSON.stringify({
+            error: 'Two-factor verification required before deleting your account.',
+            code: 'MFA_REQUIRED',
+          }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+    }
+
     // Require recent login (within 10 minutes) before destructive account deletion
     const authTs = getLatestAuthTimestampSeconds(token, user.last_sign_in_at)
     const nowTs = Math.floor(Date.now() / 1000)
