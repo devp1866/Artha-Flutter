@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'core/bootstrap/startup_guard.dart';
+import 'core/errors/app_error.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
@@ -30,63 +32,109 @@ import 'core/services/sentry_service.dart';
 import 'core/services/widget_service.dart';
 import 'core/services/widget_sync_helper.dart';
 
+bool _supabaseInitialized = false;
+bool _sentryInitialized = false;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _bootstrapAndRun();
+}
 
+Future<void> _bootstrapAndRun() async {
   // Load .env file first
   try {
     await dotenv.load(fileName: '.env');
-  } catch (_) {
+  } catch (e, st) {
     // Fall back to dart-define if .env is not found
+    reportNonFatal(e, st, 'startup.dotenv');
   }
 
   // Clean up variables (dart-define-from-file leaves literal quotes in the string)
   final bool isEnvLoaded = dotenv.isInitialized;
-  final supabaseUrl = ((isEnvLoaded ? dotenv.env['SUPABASE_URL'] : null) ?? const String.fromEnvironment('SUPABASE_URL')).replaceAll('"', '').trim();
-  final supabaseAnonKey = ((isEnvLoaded ? dotenv.env['SUPABASE_ANON_KEY'] : null) ?? const String.fromEnvironment('SUPABASE_ANON_KEY')).replaceAll('"', '').trim();
-  final sentryDsn = ((isEnvLoaded ? dotenv.env['SENTRY_DSN'] : null) ?? const String.fromEnvironment('SENTRY_DSN')).replaceAll('"', '').trim();
+  final supabaseUrl = ((isEnvLoaded ? dotenv.env['SUPABASE_URL'] : null) ??
+          const String.fromEnvironment('SUPABASE_URL'))
+      .replaceAll('"', '')
+      .trim();
+  final supabaseAnonKey =
+      ((isEnvLoaded ? dotenv.env['SUPABASE_ANON_KEY'] : null) ??
+              const String.fromEnvironment('SUPABASE_ANON_KEY'))
+          .replaceAll('"', '')
+          .trim();
+  final sentryDsn = ((isEnvLoaded ? dotenv.env['SENTRY_DSN'] : null) ??
+          const String.fromEnvironment('SENTRY_DSN'))
+      .replaceAll('"', '')
+      .trim();
 
-  final prefs = await SharedPreferences.getInstance();
+  late final ({
+    SharedPreferences prefs,
+    ArthaLocalDb localDb,
+    OfflineCacheService offlineCache,
+  }) store;
 
-  // Store Supabase session in Keystore/Keychain, migrating existing session
-  // from SharedPreferences so users stay signed in across the upgrade.
-  final projectRef = Uri.tryParse(supabaseUrl)?.host.split('.').first ?? 'artha';
-  final sessionKey = 'sb-$projectRef-auth-token';
-  final secureSessionStorage = SecureSupabaseLocalStorage(
-    persistSessionKey: sessionKey,
-    legacyPrefs: prefs,
-  );
+  try {
+    store = await runStartupSequence(
+      supabaseUrl: supabaseUrl,
+      supabaseAnonKey: supabaseAnonKey,
+      initializeSupabase: () async {
+        if (_supabaseInitialized) return;
+        final prefs = await SharedPreferences.getInstance();
+        // Store Supabase session in Keystore/Keychain, migrating existing session
+        // from SharedPreferences so users stay signed in across the upgrade.
+        final projectRef =
+            Uri.tryParse(supabaseUrl)?.host.split('.').first ?? 'artha';
+        final sessionKey = 'sb-$projectRef-auth-token';
+        final secureSessionStorage = SecureSupabaseLocalStorage(
+          persistSessionKey: sessionKey,
+          legacyPrefs: prefs,
+        );
 
-  // Initialise Supabase
-  await Supabase.initialize(
-    url: supabaseUrl,
-    publishableKey: supabaseAnonKey,
-    authOptions: FlutterAuthClientOptions(
-      authFlowType: AuthFlowType.pkce, // recommended for mobile
-      localStorage: secureSessionStorage,
-    ),
-  );
-
-  // Initialize notifications
-  await NotificationService().init();
-
-  // Initialize entitlement service (scaffolding)
-  await EntitlementService().init(Supabase.instance.client);
-
-  // Open SQLCipher-encrypted local DB on Android/iOS with Keystore/Keychain key
-  final ArthaLocalDb localDb;
-  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-    final dbKey = await const SecureDatabaseKeyStore().getOrCreateKey();
-    localDb = await ArthaLocalDb.openEncrypted(password: dbKey);
-  } else {
-    localDb = await ArthaLocalDb.open();
+        await Supabase.initialize(
+          url: supabaseUrl,
+          publishableKey: supabaseAnonKey,
+          authOptions: FlutterAuthClientOptions(
+            authFlowType: AuthFlowType.pkce, // recommended for mobile
+            localStorage: secureSessionStorage,
+          ),
+        );
+        _supabaseInitialized = true;
+      },
+      initializeNotifications: () => NotificationService().init(),
+      initializeEntitlements: () =>
+          EntitlementService().init(Supabase.instance.client),
+      openLocalStore: () async {
+        final prefs = await SharedPreferences.getInstance();
+        // Open SQLCipher-encrypted local DB on Android/iOS with Keystore/Keychain key
+        final ArthaLocalDb localDb;
+        if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+          final dbKey = await const SecureDatabaseKeyStore().getOrCreateKey();
+          localDb = await ArthaLocalDb.openEncrypted(password: dbKey);
+        } else {
+          localDb = await ArthaLocalDb.open();
+        }
+        final offlineCache = OfflineCacheService(prefs, localDb);
+        await offlineCache.initAndWarm(
+          Supabase.instance.client.auth.currentUser?.id,
+        );
+        return (
+          prefs: prefs,
+          localDb: localDb,
+          offlineCache: offlineCache,
+        );
+      },
+      onNonFatal: reportNonFatal,
+    );
+  } on StartupFailure catch (failure) {
+    runApp(
+      StartupErrorApp(
+        failure: failure,
+        onRetry: _bootstrapAndRun,
+      ),
+    );
+    return;
   }
-  final offlineCache = OfflineCacheService(prefs, localDb);
-  await offlineCache.initAndWarm(
-    Supabase.instance.client.auth.currentUser?.id,
-  );
 
-  if (sentryDsn.isNotEmpty) {
+  if (sentryDsn.isNotEmpty && !_sentryInitialized) {
+    _sentryInitialized = true;
     await SentryFlutter.init(
       (options) {
         options.dsn = sentryDsn;
@@ -95,11 +143,11 @@ Future<void> main() async {
         // Never capture screenshots or view hierarchies (may show financial data)
         options.attachScreenshot = false;
       },
-      appRunner: () => _runApp(prefs, localDb, offlineCache),
+      appRunner: () => _runApp(store.prefs, store.localDb, store.offlineCache),
     );
   } else {
     // Sentry disabled — run app directly
-    _runApp(prefs, localDb, offlineCache);
+    _runApp(store.prefs, store.localDb, store.offlineCache);
   }
 }
 

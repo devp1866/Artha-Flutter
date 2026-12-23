@@ -148,7 +148,7 @@ void main() {
       expect(appFrameworkInfo.contains('MinimumOSVersion'), isFalse);
 
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
-      expect(gradle.contains('maxOf(flutter.minSdkVersion, 21)'), isTrue);
+      expect(gradle.contains('maxOf(flutter.minSdkVersion, 23)'), isTrue);
       expect(gradle.contains('key.properties'), isTrue);
       expect(gradle.contains('requireReleaseSigning'), isTrue);
       expect(File('android/key.properties.example').existsSync(), isTrue);
