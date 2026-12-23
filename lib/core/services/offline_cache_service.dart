@@ -65,6 +65,16 @@ class OfflineMutation {
       );
 }
 
+/// Thrown when persisting or updating the local offline mutation queue fails.
+class OfflineQueueException implements Exception {
+  final String message;
+  final Object? cause;
+  const OfflineQueueException(this.message, [this.cause]);
+
+  @override
+  String toString() => message;
+}
+
 class FailedMutation {
   final OfflineMutation mutation;
   final String errorMessage;
@@ -1508,38 +1518,320 @@ class OfflineCacheService {
     }
   }
 
+  /// Computes the coalesced queue after appending [incoming] and returns both
+  /// the next ordered queue and the IDs of any superseded mutations to delete.
+  static ({List<OfflineMutation> queue, List<String> removedIds})
+      coalesceQueue(
+    List<OfflineMutation> existing,
+    OfflineMutation incoming,
+  ) {
+    final removedIds = <String>[];
+    final next = <OfflineMutation>[];
+    var effective = incoming;
+
+    String? entityId(OfflineMutation m) => m.payload['id'] as String?;
+
+    bool sameUser(OfflineMutation m) => m.userId == incoming.userId;
+
+    Map<String, dynamic> preserveBaseUpdatedAt(
+      Map<String, dynamic> prev,
+      Map<String, dynamic> curr,
+    ) {
+      final merged = Map<String, dynamic>.from(curr);
+      if (prev.containsKey('base_updated_at') &&
+          prev['base_updated_at'] != null) {
+        merged['base_updated_at'] = prev['base_updated_at'];
+      } else if (prev.containsKey('updated_at') &&
+          prev['updated_at'] != null &&
+          !merged.containsKey('base_updated_at')) {
+        merged['base_updated_at'] = prev['updated_at'];
+      }
+      return merged;
+    }
+
+    final incomingId = entityId(incoming);
+    final incomingPersonId = incoming.payload['personId'] as String?;
+
+    for (final m in existing) {
+      if (!sameUser(m) || m.id == incoming.id) {
+        if (m.id == incoming.id) {
+          removedIds.add(m.id);
+          continue;
+        }
+        next.add(m);
+        continue;
+      }
+
+      final mId = entityId(m);
+      var drop = false;
+
+      switch (incoming.action) {
+        case OfflineAction.deleteExpense:
+          if (incomingId != null &&
+              mId == incomingId &&
+              (m.action == OfflineAction.insertExpense ||
+                  m.action == OfflineAction.updateExpense ||
+                  m.action == OfflineAction.deleteExpense)) {
+            drop = true;
+          }
+          break;
+        case OfflineAction.updateExpense:
+          if (incomingId != null && mId == incomingId) {
+            if (m.action == OfflineAction.insertExpense) {
+              effective = OfflineMutation(
+                id: incoming.id,
+                userId: incoming.userId,
+                action: OfflineAction.insertExpense,
+                payload: Map<String, dynamic>.from(incoming.payload)
+                  ..remove('base_updated_at'),
+                createdAt: m.createdAt,
+              );
+              drop = true;
+            } else if (m.action == OfflineAction.updateExpense) {
+              effective = OfflineMutation(
+                id: incoming.id,
+                userId: incoming.userId,
+                action: OfflineAction.updateExpense,
+                payload: preserveBaseUpdatedAt(m.payload, effective.payload),
+                createdAt: incoming.createdAt,
+              );
+              drop = true;
+            }
+          }
+          break;
+        case OfflineAction.insertExpense:
+          if (incomingId != null &&
+              mId == incomingId &&
+              (m.action == OfflineAction.insertExpense ||
+                  m.action == OfflineAction.updateExpense)) {
+            drop = true;
+          }
+          break;
+
+        case OfflineAction.deleteLedgerEntry:
+          if (incomingId != null &&
+              mId == incomingId &&
+              (m.action == OfflineAction.insertLedgerEntry ||
+                  m.action == OfflineAction.updateLedgerEntry ||
+                  m.action == OfflineAction.settleLedgerEntry ||
+                  m.action == OfflineAction.deleteLedgerEntry)) {
+            drop = true;
+          }
+          break;
+        case OfflineAction.updateLedgerEntry:
+          if (incomingId != null && mId == incomingId) {
+            if (m.action == OfflineAction.insertLedgerEntry) {
+              effective = OfflineMutation(
+                id: incoming.id,
+                userId: incoming.userId,
+                action: OfflineAction.insertLedgerEntry,
+                payload: Map<String, dynamic>.from(incoming.payload)
+                  ..remove('base_updated_at'),
+                createdAt: m.createdAt,
+              );
+              drop = true;
+            } else if (m.action == OfflineAction.updateLedgerEntry) {
+              effective = OfflineMutation(
+                id: incoming.id,
+                userId: incoming.userId,
+                action: OfflineAction.updateLedgerEntry,
+                payload: preserveBaseUpdatedAt(m.payload, effective.payload),
+                createdAt: incoming.createdAt,
+              );
+              drop = true;
+            } else if (m.action == OfflineAction.settleLedgerEntry) {
+              drop = true;
+            }
+          }
+          break;
+        case OfflineAction.settleLedgerEntry:
+          if (incomingId != null && mId == incomingId) {
+            final isSettled = incoming.payload['isSettled'] as bool? ?? true;
+            if (m.action == OfflineAction.insertLedgerEntry ||
+                m.action == OfflineAction.updateLedgerEntry) {
+              final mergedPayload = Map<String, dynamic>.from(m.payload)
+                ..['is_settled'] = isSettled;
+              effective = OfflineMutation(
+                id: incoming.id,
+                userId: incoming.userId,
+                action: m.action,
+                payload: mergedPayload,
+                createdAt: m.createdAt,
+              );
+              drop = true;
+            } else if (m.action == OfflineAction.settleLedgerEntry) {
+              effective = OfflineMutation(
+                id: incoming.id,
+                userId: incoming.userId,
+                action: OfflineAction.settleLedgerEntry,
+                payload: preserveBaseUpdatedAt(m.payload, effective.payload),
+                createdAt: incoming.createdAt,
+              );
+              drop = true;
+            }
+          }
+          break;
+        case OfflineAction.settleAllLedgerEntriesForPerson:
+          if (incomingPersonId != null &&
+              m.action == OfflineAction.settleAllLedgerEntriesForPerson &&
+              m.payload['personId'] == incomingPersonId) {
+            drop = true;
+          }
+          break;
+        case OfflineAction.insertLedgerEntry:
+          if (incomingId != null &&
+              mId == incomingId &&
+              (m.action == OfflineAction.insertLedgerEntry ||
+                  m.action == OfflineAction.updateLedgerEntry)) {
+            drop = true;
+          }
+          break;
+
+        case OfflineAction.deleteLedgerPerson:
+          if (incomingId != null &&
+              mId == incomingId &&
+              (m.action == OfflineAction.insertLedgerPerson ||
+                  m.action == OfflineAction.updateLedgerPerson ||
+                  m.action == OfflineAction.deleteLedgerPerson)) {
+            drop = true;
+          }
+          break;
+        case OfflineAction.updateLedgerPerson:
+          if (incomingId != null && mId == incomingId) {
+            if (m.action == OfflineAction.insertLedgerPerson) {
+              effective = OfflineMutation(
+                id: incoming.id,
+                userId: incoming.userId,
+                action: OfflineAction.insertLedgerPerson,
+                payload: Map<String, dynamic>.from(incoming.payload)
+                  ..remove('base_updated_at'),
+                createdAt: m.createdAt,
+              );
+              drop = true;
+            } else if (m.action == OfflineAction.updateLedgerPerson) {
+              effective = OfflineMutation(
+                id: incoming.id,
+                userId: incoming.userId,
+                action: OfflineAction.updateLedgerPerson,
+                payload: preserveBaseUpdatedAt(m.payload, effective.payload),
+                createdAt: incoming.createdAt,
+              );
+              drop = true;
+            }
+          }
+          break;
+        case OfflineAction.insertLedgerPerson:
+          if (incomingId != null &&
+              mId == incomingId &&
+              (m.action == OfflineAction.insertLedgerPerson ||
+                  m.action == OfflineAction.updateLedgerPerson)) {
+            drop = true;
+          }
+          break;
+
+        case OfflineAction.deleteCategory:
+          if (incomingId != null &&
+              mId == incomingId &&
+              (m.action == OfflineAction.insertCategory ||
+                  m.action == OfflineAction.deleteCategory)) {
+            drop = true;
+          }
+          break;
+        case OfflineAction.insertCategory:
+          if (incomingId != null &&
+              mId == incomingId &&
+              m.action == OfflineAction.insertCategory) {
+            drop = true;
+          }
+          break;
+
+        case OfflineAction.deleteTag:
+          if (incomingId != null &&
+              mId == incomingId &&
+              (m.action == OfflineAction.insertTag ||
+                  m.action == OfflineAction.deleteTag)) {
+            drop = true;
+          }
+          break;
+        case OfflineAction.insertTag:
+          if (incomingId != null &&
+              mId == incomingId &&
+              m.action == OfflineAction.insertTag) {
+            drop = true;
+          }
+          break;
+      }
+
+      if (drop) {
+        removedIds.add(m.id);
+      } else {
+        next.add(m);
+      }
+    }
+
+    next.add(effective);
+    next.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return (queue: next, removedIds: removedIds);
+  }
+
   Future<void> enqueueMutation(OfflineMutation mutation) async {
     try {
       final db = _db;
       if (db != null) {
-        _queueCache = [
-          ..._queueCache.where((m) => m.id != mutation.id),
-          mutation,
-        ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-        await db.insertQueueRow(
-          id: mutation.id,
-          userId: mutation.userId,
-          action: mutation.action.name,
-          payload: mutation.payload,
-          createdAt: mutation.createdAt,
+        final result = coalesceQueue(_queueCache, mutation);
+        final persisted = result.queue.firstWhere(
+          (m) => m.id == mutation.id,
+          orElse: () => mutation,
         );
+        await db.transaction((txn) async {
+          for (final oldId in result.removedIds) {
+            await txn.delete(
+              'offline_queue',
+              where: 'id = ?',
+              whereArgs: [oldId],
+            );
+          }
+          await txn.insert(
+            'offline_queue',
+            {
+              'id': persisted.id,
+              'user_id': persisted.userId,
+              'action': persisted.action.name,
+              'payload_json': jsonEncode(persisted.payload),
+              'created_at': persisted.createdAt.toIso8601String(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        });
+        _queueCache = result.queue;
         return;
       }
 
       final raw = _prefs.getString(_queueKey);
       final List<dynamic> current =
           (raw != null && raw.isNotEmpty) ? (jsonDecode(raw) as List) : [];
-      current.add(mutation.toMap());
-      await _prefs.setString(_queueKey, jsonEncode(current));
-    } catch (_) {}
+      final existing = current
+          .map((m) => OfflineMutation.fromMap(Map<String, dynamic>.from(m as Map)))
+          .toList();
+      final result = coalesceQueue(existing, mutation);
+      await _prefs.setString(
+        _queueKey,
+        jsonEncode(result.queue.map((m) => m.toMap()).toList()),
+      );
+    } catch (e) {
+      throw OfflineQueueException(
+        'Could not save your change to the offline queue. Please free device storage and try again.',
+        e,
+      );
+    }
   }
 
   Future<void> removeMutation(String mutationId) async {
     try {
       final db = _db;
       if (db != null) {
-        _queueCache = _queueCache.where((m) => m.id != mutationId).toList();
         await db.deleteQueueRow(mutationId);
+        _queueCache = _queueCache.where((m) => m.id != mutationId).toList();
         return;
       }
 
@@ -1548,15 +1840,17 @@ class OfflineCacheService {
       final List<dynamic> current = jsonDecode(raw) as List;
       current.removeWhere((m) => m['id'] == mutationId);
       await _prefs.setString(_queueKey, jsonEncode(current));
-    } catch (_) {}
+    } catch (e) {
+      throw OfflineQueueException('Could not update the offline sync queue.', e);
+    }
   }
 
   Future<void> clearMutations(String userId) async {
     try {
       final db = _db;
       if (db != null) {
-        _queueCache = _queueCache.where((m) => m.userId != userId).toList();
         await db.clearQueueForUser(userId);
+        _queueCache = _queueCache.where((m) => m.userId != userId).toList();
         return;
       }
 
@@ -1565,7 +1859,9 @@ class OfflineCacheService {
       final List<dynamic> current = jsonDecode(raw) as List;
       current.removeWhere((m) => m['userId'] == userId);
       await _prefs.setString(_queueKey, jsonEncode(current));
-    } catch (_) {}
+    } catch (e) {
+      throw OfflineQueueException('Could not clear the offline sync queue.', e);
+    }
   }
 
   int getPendingCount(String userId) {
@@ -1613,10 +1909,6 @@ class OfflineCacheService {
           errorMessage: errorMessage,
           failedAt: now,
         );
-        _failedCache = [
-          next,
-          ..._failedCache.where((f) => f.mutation.id != mutation.id),
-        ];
         await db.upsertFailedRow(
           id: mutation.id,
           userId: mutation.userId,
@@ -1626,6 +1918,10 @@ class OfflineCacheService {
           errorMessage: errorMessage,
           failedAt: now,
         );
+        _failedCache = [
+          next,
+          ..._failedCache.where((f) => f.mutation.id != mutation.id),
+        ];
         return;
       }
 
@@ -1644,17 +1940,22 @@ class OfflineCacheService {
         ).toMap(),
       );
       await _prefs.setString(_failedQueueKey, jsonEncode(current));
-    } catch (_) {}
+    } catch (e) {
+      throw OfflineQueueException(
+        'Could not record failed sync item locally.',
+        e,
+      );
+    }
   }
 
   Future<void> removeFailedMutation(String mutationId) async {
     try {
       final db = _db;
       if (db != null) {
+        await db.deleteFailedRow(mutationId);
         _failedCache = _failedCache
             .where((f) => f.mutation.id != mutationId)
             .toList();
-        await db.deleteFailedRow(mutationId);
         return;
       }
 
@@ -1666,7 +1967,12 @@ class OfflineCacheService {
         return mut != null && mut['id'] == mutationId;
       });
       await _prefs.setString(_failedQueueKey, jsonEncode(current));
-    } catch (_) {}
+    } catch (e) {
+      throw OfflineQueueException(
+        'Could not remove failed sync item locally.',
+        e,
+      );
+    }
   }
 
   DateTime? getLastSyncedAt(String userId) {

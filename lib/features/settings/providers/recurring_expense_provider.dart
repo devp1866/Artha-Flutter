@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/offline_cache_service.dart';
+import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/recurring_expense.dart';
 
@@ -12,16 +13,23 @@ class RecurringExpenseRepository {
 
   Future<List<RecurringExpense>> fetchAll(String userId) async {
     try {
-      final rows = await _client
-          .from('recurring_expenses')
-          .select()
-          .eq('user_id', userId)
-          .order('next_date', ascending: true)
-          .timeout(const Duration(seconds: 5));
-
-      final items = (rows as List)
-          .map((r) => RecurringExpense.fromMap(Map<String, dynamic>.from(r as Map)))
-          .toList();
+      final items = await fetchAllPaged<RecurringExpense>(
+        idOf: (r) => r.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('recurring_expenses')
+              .select()
+              .eq('user_id', userId)
+              .order('next_date', ascending: true)
+              .order('id', ascending: true)
+              .range(from, to)
+              .timeout(const Duration(seconds: 5));
+          return (rows as List)
+              .map((r) =>
+                  RecurringExpense.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
       await _cache?.cacheRecurringExpenses(userId, items);
       return items;
     } catch (_) {

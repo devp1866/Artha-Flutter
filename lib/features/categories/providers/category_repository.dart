@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/services/offline_cache_service.dart';
+import '../../../core/services/offline_sync_service.dart';
+import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/category.dart';
 
@@ -9,29 +14,45 @@ final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
   return CategoryRepository(
     ref.watch(supabaseClientProvider),
     ref.watch(offlineCacheServiceProvider),
+    () => ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations(),
+    (msg) => ref.read(offlineSyncServiceProvider.notifier).reportError(msg),
   );
 });
 
 class CategoryRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
+  final Future<int> Function()? _onScheduleSync;
+  final void Function(String message)? _onQueueError;
 
-  CategoryRepository(this._client, [this._cache]);
+  CategoryRepository(
+    this._client, [
+    this._cache,
+    this._onScheduleSync,
+    this._onQueueError,
+  ]);
 
   Future<List<CustomCategory>> fetchAll(String userId) async {
     final cached = _cache?.getCachedCustomCategories(userId);
 
     try {
-      final rows = await _client
-          .from('categories')
-          .select()
-          .eq('user_id', userId)
-          .timeout(const Duration(seconds: 6));
-
-      final remote =
-          (rows as List).map((r) => CustomCategory.fromMap(r)).toList();
+      final remote = await fetchAllPaged<CustomCategory>(
+        idOf: (c) => c.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('categories')
+              .select()
+              .eq('user_id', userId)
+              .order('name', ascending: true)
+              .order('id', ascending: true)
+              .range(from, to)
+              .timeout(const Duration(seconds: 6));
+          return (rows as List)
+              .map((r) => CustomCategory.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
       final merged = _mergePendingCategories(userId, remote);
-
       await _cache?.cacheCustomCategories(userId, merged);
       return merged;
     } catch (_) {
@@ -73,106 +94,69 @@ class CategoryRepository {
     return list;
   }
 
-  Future<CustomCategory> upsert(CustomCategory category) async {
-    return saveCategory(category);
-  }
+  Future<CustomCategory> upsert(CustomCategory category) =>
+      saveCategory(category);
 
-  /// Inserts or updates a category and returns it.
+  /// Local-first save: writes locally + enqueues mutation + triggers background sync.
   Future<CustomCategory> saveCategory(CustomCategory category) async {
+    final existingLocal = _cache
+        ?.getCachedCustomCategories(category.userId)
+        ?.where((c) =>
+            (category.id.isNotEmpty && c.id == category.id) ||
+            c.name.toLowerCase() == category.name.toLowerCase())
+        .firstOrNull;
     final effectiveCategory = category.id.isEmpty
-        ? category.copyWith(id: const Uuid().v4())
+        ? category.copyWith(id: existingLocal?.id ?? const Uuid().v4())
         : category;
 
-    // 1. Optimistic write to local cache immediately (0ms UI latency)
-    await _cache?.saveLocalCustomCategory(effectiveCategory);
-
-    try {
-      final existing = await _client
-          .from('categories')
-          .select()
-          .eq('user_id', effectiveCategory.userId)
-          .ilike('name', effectiveCategory.name)
-          .limit(1)
-          .timeout(const Duration(seconds: 5));
-
-      if (existing.isNotEmpty) {
-        final row = await _client
-            .from('categories')
-            .update({
-              'icon': effectiveCategory.icon,
-              'color': effectiveCategory.color,
-            })
-            .eq('id', existing.first['id'])
-            .select()
-            .single()
-            .timeout(const Duration(seconds: 5));
-
-        final saved = CustomCategory.fromMap(row);
-        await _cache?.saveLocalCustomCategory(saved);
-        return saved;
-      } else {
-        final row = await _client
-            .from('categories')
-            .insert(effectiveCategory.toInsertMap())
-            .select()
-            .single()
-            .timeout(const Duration(seconds: 5));
-
-        final saved = CustomCategory.fromMap(row);
-        await _cache?.saveLocalCustomCategory(saved);
-        return saved;
-      }
-    } on PostgrestException catch (e) {
-      if (e.code == '42501' || e.message.toLowerCase().contains('rls')) {
-        throw Exception(
-            'Permission denied: Please ensure Row Level Security (RLS) policies for INSERT/UPDATE are configured for the categories table.');
-      }
-      // Re-queue offline mutation
-      await _enqueueCategoryMutation(effectiveCategory);
-      return effectiveCategory;
-    } catch (_) {
-      // Offline fallback
-      await _enqueueCategoryMutation(effectiveCategory);
-      return effectiveCategory;
+    final cache = _cache;
+    if (cache == null) {
+      throw const OfflineQueueException(
+        'Offline storage is unavailable. Your category was not saved.',
+      );
     }
-  }
-
-  Future<void> _enqueueCategoryMutation(CustomCategory category) async {
-    await _cache?.enqueueMutation(OfflineMutation(
-      id: const Uuid().v4(),
-      userId: category.userId,
-      action: OfflineAction.insertCategory,
-      payload: category.toMap(),
-      createdAt: DateTime.now(),
-    ));
-  }
-
-  /// Deletes a custom category and reassigns all its expenses to 'other'.
-  Future<void> deleteCategory(String categoryId, String userId) async {
-    // 1. Optimistic removal from local cache
-    await _cache?.removeLocalCustomCategory(categoryId, userId);
 
     try {
-      await _client
-          .from('expenses')
-          .update({'category_id': 'other'})
-          .eq('user_id', userId)
-          .eq('category_id', categoryId)
-          .timeout(const Duration(seconds: 5));
+      await cache.saveLocalCustomCategory(effectiveCategory);
+      await cache.enqueueMutation(OfflineMutation(
+        id: const Uuid().v4(),
+        userId: effectiveCategory.userId,
+        action: OfflineAction.insertCategory,
+        payload: effectiveCategory.toMap(),
+        createdAt: DateTime.now(),
+      ));
+    } on OfflineQueueException catch (e) {
+      _onQueueError?.call(e.message);
+      rethrow;
+    }
 
-      await _client
-          .from('categories')
-          .delete()
-          .eq('id', categoryId)
-          .timeout(const Duration(seconds: 5));
-    } catch (_) {
-      await _cache?.enqueueMutation(OfflineMutation(
+    unawaited(_onScheduleSync?.call());
+    return effectiveCategory;
+  }
+
+  /// Local-first delete: removes locally + enqueues delete that supersedes pending inserts.
+  Future<void> deleteCategory(String categoryId, String userId) async {
+    final cache = _cache;
+    if (cache == null) {
+      throw const OfflineQueueException(
+        'Offline storage is unavailable. Your change was not saved.',
+      );
+    }
+
+    try {
+      await cache.removeLocalCustomCategory(categoryId, userId);
+      await cache.enqueueMutation(OfflineMutation(
         id: const Uuid().v4(),
         userId: userId,
         action: OfflineAction.deleteCategory,
         payload: {'id': categoryId, 'userId': userId},
         createdAt: DateTime.now(),
       ));
+    } on OfflineQueueException catch (e) {
+      _onQueueError?.call(e.message);
+      rethrow;
     }
+
+    unawaited(_onScheduleSync?.call());
   }
 }

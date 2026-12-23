@@ -1,29 +1,49 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/services/offline_cache_service.dart';
+import '../../../core/services/offline_sync_service.dart';
+import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/tag.dart';
 
 class TagRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
-  TagRepository(this._client, [this._cache]);
+  final Future<int> Function()? _onScheduleSync;
+  final void Function(String message)? _onQueueError;
+
+  TagRepository(
+    this._client, [
+    this._cache,
+    this._onScheduleSync,
+    this._onQueueError,
+  ]);
 
   Future<List<Tag>> fetchAll(String userId) async {
     final cached = _cache?.getCachedTags(userId);
 
     try {
-      final rows = await _client
-          .from('tags')
-          .select()
-          .eq('user_id', userId)
-          .order('name', ascending: true)
-          .timeout(const Duration(seconds: 6));
-
-      final remote = (rows as List).map((r) => Tag.fromMap(r)).toList();
+      final remote = await fetchAllPaged<Tag>(
+        idOf: (t) => t.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('tags')
+              .select()
+              .eq('user_id', userId)
+              .order('name', ascending: true)
+              .order('id', ascending: true)
+              .range(from, to)
+              .timeout(const Duration(seconds: 6));
+          return (rows as List)
+              .map((r) => Tag.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
       final merged = _mergePendingTags(userId, remote);
-
       await _cache?.cacheTags(userId, merged);
       return merged;
     } catch (_) {
@@ -63,58 +83,70 @@ class TagRepository {
     return list;
   }
 
+  /// Local-first insert: persists locally + enqueues mutation + triggers sync.
   Future<Tag> insert(Tag tag) async {
     final effectiveTag =
         tag.id.isEmpty ? tag.copyWith(id: const Uuid().v4()) : tag;
 
-    await _cache?.saveLocalTag(effectiveTag);
+    final cache = _cache;
+    if (cache == null) {
+      throw const OfflineQueueException(
+        'Offline storage is unavailable. Your tag was not saved.',
+      );
+    }
 
     try {
-      final row = await _client
-          .from('tags')
-          .insert(effectiveTag.toInsertMap())
-          .select()
-          .single()
-          .timeout(const Duration(seconds: 5));
-
-      final saved = Tag.fromMap(row);
-      await _cache?.saveLocalTag(saved);
-      return saved;
-    } catch (_) {
-      await _cache?.enqueueMutation(OfflineMutation(
+      await cache.saveLocalTag(effectiveTag);
+      await cache.enqueueMutation(OfflineMutation(
         id: const Uuid().v4(),
         userId: effectiveTag.userId,
         action: OfflineAction.insertTag,
         payload: effectiveTag.toMap(),
         createdAt: DateTime.now(),
       ));
-      return effectiveTag;
+    } on OfflineQueueException catch (e) {
+      _onQueueError?.call(e.message);
+      rethrow;
     }
+
+    unawaited(_onScheduleSync?.call());
+    return effectiveTag;
   }
 
+  /// Local-first delete: removes locally + enqueues delete superseding inserts.
   Future<void> delete(String tagId, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
-    if (uid != null) {
-      await _cache?.removeLocalTag(tagId, uid);
-    }
-
-    try {
+    if (uid == null) {
       await _client
           .from('tags')
           .delete()
           .eq('id', tagId)
           .timeout(const Duration(seconds: 5));
-    } catch (_) {
-      if (uid != null) {
-        await _cache?.enqueueMutation(OfflineMutation(
-          id: const Uuid().v4(),
-          userId: uid,
-          action: OfflineAction.deleteTag,
-          payload: {'id': tagId},
-          createdAt: DateTime.now(),
-        ));
-      }
+      return;
     }
+
+    final cache = _cache;
+    if (cache == null) {
+      throw const OfflineQueueException(
+        'Offline storage is unavailable. Your change was not saved.',
+      );
+    }
+
+    try {
+      await cache.removeLocalTag(tagId, uid);
+      await cache.enqueueMutation(OfflineMutation(
+        id: const Uuid().v4(),
+        userId: uid,
+        action: OfflineAction.deleteTag,
+        payload: {'id': tagId},
+        createdAt: DateTime.now(),
+      ));
+    } on OfflineQueueException catch (e) {
+      _onQueueError?.call(e.message);
+      rethrow;
+    }
+
+    unawaited(_onScheduleSync?.call());
   }
 }
 
@@ -122,6 +154,8 @@ final tagRepositoryProvider = Provider<TagRepository>((ref) {
   return TagRepository(
     ref.watch(supabaseClientProvider),
     ref.watch(offlineCacheServiceProvider),
+    () => ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations(),
+    (msg) => ref.read(offlineSyncServiceProvider.notifier).reportError(msg),
   );
 });
 
@@ -144,10 +178,11 @@ class TagsNotifier extends AsyncNotifier<List<Tag>> {
     final client = ref.read(supabaseClientProvider);
     final userId = client.auth.currentUser!.id;
     final repo = ref.read(tagRepositoryProvider);
-    
-    // Check if tag already exists in memory
+
     if (state.value != null) {
-      final existing = state.value!.where((t) => t.name.toLowerCase() == name.toLowerCase()).toList();
+      final existing = state.value!
+          .where((t) => t.name.toLowerCase() == name.toLowerCase())
+          .toList();
       if (existing.isNotEmpty) return existing.first;
     }
 
@@ -162,7 +197,7 @@ class TagsNotifier extends AsyncNotifier<List<Tag>> {
     } else {
       ref.invalidateSelf();
     }
-    
+
     return savedTag;
   }
 

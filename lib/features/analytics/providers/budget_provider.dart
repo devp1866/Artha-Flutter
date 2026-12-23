@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/money.dart';
 import '../../expenses/models/expense.dart';
@@ -20,24 +21,43 @@ class BudgetRepository {
     required int year,
     required int month,
   }) async {
-    final rows = await _client
-        .from('budgets')
-        .select()
-        .eq('user_id', userId)
-        .eq('year', year)
-        .eq('month', month);
-
-    return (rows as List).map((r) => Budget.fromMap(r)).toList();
+    return fetchAllPaged<Budget>(
+      idOf: (b) => b.id,
+      fetchPage: (from, to) async {
+        final rows = await _client
+            .from('budgets')
+            .select()
+            .eq('user_id', userId)
+            .eq('year', year)
+            .eq('month', month)
+            .order('id', ascending: true)
+            .range(from, to);
+        return (rows as List)
+            .map((r) => Budget.fromMap(Map<String, dynamic>.from(r as Map)))
+            .toList();
+      },
+    );
   }
 
   Future<List<Budget>> fetchAll(String userId) async {
     try {
-      final rows = await _client
-          .from('budgets')
-          .select()
-          .eq('user_id', userId)
-          .timeout(const Duration(seconds: 8));
-      return (rows as List).map((r) => Budget.fromMap(r)).toList();
+      return await fetchAllPaged<Budget>(
+        idOf: (b) => b.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('budgets')
+              .select()
+              .eq('user_id', userId)
+              .order('year', ascending: false)
+              .order('month', ascending: false)
+              .order('id', ascending: true)
+              .range(from, to)
+              .timeout(const Duration(seconds: 8));
+          return (rows as List)
+              .map((r) => Budget.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
     } catch (_) {
       return [];
     }

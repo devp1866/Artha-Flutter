@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/offline_cache_service.dart';
+import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/money.dart';
 import '../../expenses/models/expense.dart';
@@ -34,16 +35,22 @@ class SubscriptionRepository {
 
   Future<List<Subscription>> fetchAll(String userId) async {
     try {
-      final rows = await _client
-          .from('subscriptions')
-          .select()
-          .eq('user_id', userId)
-          .order('next_renewal_date', ascending: true)
-          .timeout(const Duration(seconds: 5));
-
-      final items = (rows as List)
-          .map((r) => Subscription.fromMap(Map<String, dynamic>.from(r as Map)))
-          .toList();
+      final items = await fetchAllPaged<Subscription>(
+        idOf: (s) => s.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('subscriptions')
+              .select()
+              .eq('user_id', userId)
+              .order('next_renewal_date', ascending: true)
+              .order('id', ascending: true)
+              .range(from, to)
+              .timeout(const Duration(seconds: 5));
+          return (rows as List)
+              .map((r) => Subscription.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
       await _cache?.cacheSubscriptions(userId, items);
       return items;
     } catch (_) {

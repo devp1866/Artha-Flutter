@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/services/offline_cache_service.dart';
+import '../../../core/services/offline_sync_service.dart';
+import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/expense.dart';
 
@@ -9,7 +14,8 @@ import '../models/expense.dart';
 class OfflineException implements Exception {
   const OfflineException();
   @override
-  String toString() => 'No internet connection. Please check your network and try again.';
+  String toString() =>
+      'No internet connection. Please check your network and try again.';
 }
 
 // =============================================================================
@@ -19,10 +25,17 @@ class OfflineException implements Exception {
 class ExpenseRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
+  final Future<int> Function()? _onScheduleSync;
+  final void Function(String message)? _onQueueError;
 
-  ExpenseRepository(this._client, [this._cache]);
+  ExpenseRepository(
+    this._client, [
+    this._cache,
+    this._onScheduleSync,
+    this._onQueueError,
+  ]);
 
-  /// Fetch all expenses for [userId] in the given [month].
+  /// Fetch all expenses for [userId] in the given [month] using `.range()` paging.
   Future<List<Expense>> fetchMonth({
     required String userId,
     required DateTime month,
@@ -33,30 +46,40 @@ class ExpenseRepository {
       final start = DateTime(month.year, month.month, 1);
       final end = DateTime(month.year, month.month + 1, 1);
 
-      dynamic rows;
-      try {
-        rows = await _client
-            .from('expenses')
-            .select('*, tags(*)')
-            .eq('user_id', userId)
-            .gte('expense_date', _fmt(start))
-            .lt('expense_date', _fmt(end))
-            .order('expense_date', ascending: false)
-            .timeout(const Duration(seconds: 8));
-      } catch (_) {
-        rows = await _client
-            .from('expenses')
-            .select()
-            .eq('user_id', userId)
-            .gte('expense_date', _fmt(start))
-            .lt('expense_date', _fmt(end))
-            .order('expense_date', ascending: false)
-            .timeout(const Duration(seconds: 8));
-      }
+      final remote = await fetchAllPaged<Expense>(
+        idOf: (e) => e.id,
+        fetchPage: (from, to) async {
+          dynamic rows;
+          try {
+            rows = await _client
+                .from('expenses')
+                .select('*, tags(*)')
+                .eq('user_id', userId)
+                .gte('expense_date', _fmt(start))
+                .lt('expense_date', _fmt(end))
+                .order('expense_date', ascending: false)
+                .order('id', ascending: false)
+                .range(from, to)
+                .timeout(const Duration(seconds: 8));
+          } catch (_) {
+            rows = await _client
+                .from('expenses')
+                .select()
+                .eq('user_id', userId)
+                .gte('expense_date', _fmt(start))
+                .lt('expense_date', _fmt(end))
+                .order('expense_date', ascending: false)
+                .order('id', ascending: false)
+                .range(from, to)
+                .timeout(const Duration(seconds: 8));
+          }
+          return (rows as List)
+              .map((r) => Expense.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
 
-      final remote = (rows as List).map((r) => Expense.fromMap(r)).toList();
       final merged = _mergePendingExpenses(userId, remote, month: month);
-
       await _cache?.cacheMonthlyExpenses(userId, month, merged);
       return merged;
     } catch (_) {
@@ -67,32 +90,41 @@ class ExpenseRepository {
     }
   }
 
-  /// Fetch all expenses for [userId], grouped-by-month summary.
-  /// Returns a map of `yyyy-MM` â†’ total amount.
+  /// Fetch all expenses for [userId] across every PostgREST page (no 1,000-row cap).
   Future<List<Expense>> fetchAll({required String userId}) async {
     final cached = _cache?.getCachedAllExpenses(userId);
 
     try {
-      dynamic rows;
-      try {
-        rows = await _client
-            .from('expenses')
-            .select('*, tags(*)')
-            .eq('user_id', userId)
-            .order('expense_date', ascending: false)
-            .timeout(const Duration(seconds: 8));
-      } catch (_) {
-        rows = await _client
-            .from('expenses')
-            .select()
-            .eq('user_id', userId)
-            .order('expense_date', ascending: false)
-            .timeout(const Duration(seconds: 8));
-      }
+      final remote = await fetchAllPaged<Expense>(
+        idOf: (e) => e.id,
+        fetchPage: (from, to) async {
+          dynamic rows;
+          try {
+            rows = await _client
+                .from('expenses')
+                .select('*, tags(*)')
+                .eq('user_id', userId)
+                .order('expense_date', ascending: false)
+                .order('id', ascending: false)
+                .range(from, to)
+                .timeout(const Duration(seconds: 8));
+          } catch (_) {
+            rows = await _client
+                .from('expenses')
+                .select()
+                .eq('user_id', userId)
+                .order('expense_date', ascending: false)
+                .order('id', ascending: false)
+                .range(from, to)
+                .timeout(const Duration(seconds: 8));
+          }
+          return (rows as List)
+              .map((r) => Expense.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
 
-      final remote = (rows as List).map((r) => Expense.fromMap(r)).toList();
       final merged = _mergePendingExpenses(userId, remote);
-
       await _cache?.cacheAllExpenses(userId, merged);
       return merged;
     } catch (_) {
@@ -133,6 +165,10 @@ class ExpenseRepository {
         final idx = list.indexWhere((e) => e.id == expense.id);
         if (idx >= 0) {
           list[idx] = expense;
+        } else if (month == null ||
+            (expense.date.year == month.year &&
+                expense.date.month == month.month)) {
+          list.insert(0, expense);
         }
       } else if (m.action == OfflineAction.deleteExpense) {
         final id = m.payload['id'] as String;
@@ -140,37 +176,49 @@ class ExpenseRepository {
       }
     }
 
-    list.sort((a, b) => b.date.compareTo(a.date));
+    list.sort((a, b) {
+      final dCmp = b.date.compareTo(a.date);
+      return dCmp != 0 ? dCmp : b.id.compareTo(a.id);
+    });
     return list;
   }
 
-  /// Fetch expenses for [userId] within a date range (inclusive).
-  /// Use instead of [fetchAll] when you only need a limited time window.
+  /// Fetch expenses for [userId] within an inclusive date range (paged).
   Future<List<Expense>> fetchForRange({
     required String userId,
     required DateTime from,
     required DateTime to,
   }) async {
-    dynamic rows;
-    try {
-      rows = await _client
-          .from('expenses')
-          .select('*, tags(*)')
-          .eq('user_id', userId)
-          .gte('expense_date', _fmt(from))
-          .lte('expense_date', _fmt(to))
-          .order('expense_date', ascending: false);
-    } catch (_) {
-      rows = await _client
-          .from('expenses')
-          .select()
-          .eq('user_id', userId)
-          .gte('expense_date', _fmt(from))
-          .lte('expense_date', _fmt(to))
-          .order('expense_date', ascending: false);
-    }
-
-    return (rows as List).map((r) => Expense.fromMap(r)).toList();
+    return fetchAllPaged<Expense>(
+      idOf: (e) => e.id,
+      fetchPage: (rangeFrom, rangeTo) async {
+        dynamic rows;
+        try {
+          rows = await _client
+              .from('expenses')
+              .select('*, tags(*)')
+              .eq('user_id', userId)
+              .gte('expense_date', _fmt(from))
+              .lte('expense_date', _fmt(to))
+              .order('expense_date', ascending: false)
+              .order('id', ascending: false)
+              .range(rangeFrom, rangeTo);
+        } catch (_) {
+          rows = await _client
+              .from('expenses')
+              .select()
+              .eq('user_id', userId)
+              .gte('expense_date', _fmt(from))
+              .lte('expense_date', _fmt(to))
+              .order('expense_date', ascending: false)
+              .order('id', ascending: false)
+              .range(rangeFrom, rangeTo);
+        }
+        return (rows as List)
+            .map((r) => Expense.fromMap(Map<String, dynamic>.from(r as Map)))
+            .toList();
+      },
+    );
   }
 
   /// Fetch a single page of expenses with optional server-side filters.
@@ -183,7 +231,7 @@ class ExpenseRepository {
     DateTime? dateTo,
     List<String>? categoryIds,
     List<String>? tagIds,
-    String? searchText, // searches note via ilike
+    String? searchText,
     int sortType = 0, // 0: newest, 1: oldest, 2: amountHighToLow, 3: amountLowToHigh
   }) async {
     final from = page * pageSize;
@@ -198,7 +246,6 @@ class ExpenseRepository {
       query = query.gte('expense_date', _fmt(dateFrom));
     }
     if (dateTo != null) {
-      // inclusive: add 1 day and use lt
       final exclusiveEnd = dateTo.add(const Duration(days: 1));
       query = query.lt('expense_date', _fmt(exclusiveEnd));
     }
@@ -213,19 +260,23 @@ class ExpenseRepository {
     if (sortType == 1) {
       transformQuery = query
           .order('expense_date', ascending: true)
-          .order('created_at', ascending: true);
+          .order('created_at', ascending: true)
+          .order('id', ascending: true);
     } else if (sortType == 2) {
       transformQuery = query
           .order('amount', ascending: false)
-          .order('expense_date', ascending: false);
+          .order('expense_date', ascending: false)
+          .order('id', ascending: false);
     } else if (sortType == 3) {
       transformQuery = query
           .order('amount', ascending: true)
-          .order('expense_date', ascending: false);
+          .order('expense_date', ascending: false)
+          .order('id', ascending: false);
     } else {
       transformQuery = query
           .order('expense_date', ascending: false)
-          .order('created_at', ascending: false);
+          .order('created_at', ascending: false)
+          .order('id', ascending: false);
     }
 
     try {
@@ -239,7 +290,9 @@ class ExpenseRepository {
             .from('expenses')
             .select()
             .eq('user_id', userId);
-        if (dateFrom != null) fallbackFilter = fallbackFilter.gte('expense_date', _fmt(dateFrom));
+        if (dateFrom != null) {
+          fallbackFilter = fallbackFilter.gte('expense_date', _fmt(dateFrom));
+        }
         if (dateTo != null) {
           final exclusiveEnd = dateTo.add(const Duration(days: 1));
           fallbackFilter = fallbackFilter.lt('expense_date', _fmt(exclusiveEnd));
@@ -254,26 +307,33 @@ class ExpenseRepository {
         if (sortType == 1) {
           fallbackTransform = fallbackFilter
               .order('expense_date', ascending: true)
-              .order('created_at', ascending: true);
+              .order('created_at', ascending: true)
+              .order('id', ascending: true);
         } else if (sortType == 2) {
           fallbackTransform = fallbackFilter
               .order('amount', ascending: false)
-              .order('expense_date', ascending: false);
+              .order('expense_date', ascending: false)
+              .order('id', ascending: false);
         } else if (sortType == 3) {
           fallbackTransform = fallbackFilter
               .order('amount', ascending: true)
-              .order('expense_date', ascending: false);
+              .order('expense_date', ascending: false)
+              .order('id', ascending: false);
         } else {
           fallbackTransform = fallbackFilter
               .order('expense_date', ascending: false)
-              .order('created_at', ascending: false);
+              .order('created_at', ascending: false)
+              .order('id', ascending: false);
         }
-        rows = await fallbackTransform.range(from, to).timeout(const Duration(seconds: 6));
+        rows = await fallbackTransform
+            .range(from, to)
+            .timeout(const Duration(seconds: 6));
       }
 
-      var expenses = (rows as List).map((r) => Expense.fromMap(r)).toList();
+      var expenses = (rows as List)
+          .map((r) => Expense.fromMap(Map<String, dynamic>.from(r as Map)))
+          .toList();
 
-      // Tag filter is post-fetch because tags are a nested join
       if (tagIds != null && tagIds.isNotEmpty) {
         expenses = expenses
             .where((e) => e.tags.any((t) => tagIds.contains(t.id)))
@@ -281,7 +341,6 @@ class ExpenseRepository {
         return expenses;
       }
 
-      // Overlay any locally queued mutations & keep initial page cache seeded
       if (page == 0 &&
           dateFrom == null &&
           dateTo == null &&
@@ -299,10 +358,11 @@ class ExpenseRepository {
 
       return expenses;
     } catch (_) {
-      // Offline fallback: query via indexed SQLite cache when available
       final cache = _cache;
       final pending = cache?.getPendingMutations(userId) ?? const [];
-      if (pending.isEmpty && (tagIds == null || tagIds.isEmpty) && cache != null) {
+      if (pending.isEmpty &&
+          (tagIds == null || tagIds.isEmpty) &&
+          cache != null) {
         return cache.queryExpensesPageAsync(
           userId: userId,
           page: page,
@@ -331,8 +391,9 @@ class ExpenseRepository {
             filtered.where((e) => categoryIds.contains(e.categoryId)).toList();
       }
       if (tagIds != null && tagIds.isNotEmpty) {
-        filtered =
-            filtered.where((e) => e.tags.any((t) => tagIds.contains(t.id))).toList();
+        filtered = filtered
+            .where((e) => e.tags.any((t) => tagIds.contains(t.id)))
+            .toList();
       }
       if (searchText != null && searchText.isNotEmpty) {
         final q = searchText.toLowerCase();
@@ -341,7 +402,6 @@ class ExpenseRepository {
             .toList();
       }
 
-      // Sort
       if (sortType == 1) {
         filtered.sort((a, b) => a.date.compareTo(b.date));
       } else if (sortType == 2) {
@@ -358,176 +418,111 @@ class ExpenseRepository {
     }
   }
 
-  /// Insert a new expense. Returns the created row or optimistically stored offline row.
+  /// Local-first insert: persists locally + enqueues mutation immediately, then
+  /// syncs in the background so UI never blocks on network latency.
   Future<Expense> insert(Expense expense) async {
     final effectiveExpense = expense.id.isEmpty
         ? expense.copyWith(id: const Uuid().v4())
         : expense;
 
-    // 1. Optimistically write to local cache immediately (0ms UI latency)
-    await _cache?.saveLocalExpense(effectiveExpense);
-
-    try {
-      final row = await _client
-          .from('expenses')
-          .insert(effectiveExpense.toInsertMap())
-          .select('*, tags(*)')
-          .single()
-          .timeout(const Duration(seconds: 6));
-
-      final createdExpense = Expense.fromMap(row);
-
-      if (effectiveExpense.tags.isNotEmpty) {
-        final tagInserts = effectiveExpense.tags.map((t) => {
-              'user_id': createdExpense.userId,
-              'expense_id': createdExpense.id,
-              'tag_id': t.id,
-            }).toList();
-        await _client.from('expense_tags').insert(tagInserts);
-      }
-
-      final result = createdExpense.copyWith(tags: effectiveExpense.tags);
-      await _cache?.saveLocalExpense(result);
-      return result;
-    } catch (_) {
-      // Offline fallback: Queue mutation to sync once back online
-      await _cache?.enqueueMutation(OfflineMutation(
+    await _persistAndQueue(
+      localWrite: () => _cache?.saveLocalExpense(effectiveExpense),
+      mutation: OfflineMutation(
         id: const Uuid().v4(),
         userId: effectiveExpense.userId,
         action: OfflineAction.insertExpense,
         payload: effectiveExpense.toMap(),
         createdAt: DateTime.now(),
-      ));
-
-      return effectiveExpense;
-    }
+      ),
+    );
+    return effectiveExpense;
   }
 
-  /// Bulk insert a list of expenses efficiently in batches
+  /// Bulk insert a list of expenses efficiently in batches.
   Future<void> bulkInsert(List<Expense> expenses) async {
-    // Supabase standard bulk insert limit is generally around 1000-2000 per request, but 500 is very safe for mobile payloads
     const batchSize = 500;
-    
     for (var i = 0; i < expenses.length; i += batchSize) {
-      final end = (i + batchSize < expenses.length) ? i + batchSize : expenses.length;
+      final end =
+          (i + batchSize < expenses.length) ? i + batchSize : expenses.length;
       final batch = expenses.sublist(i, end);
-      
       final insertData = batch.map((e) => e.toInsertMap()).toList();
       await _client.from('expenses').insert(insertData);
     }
   }
 
-  /// Helper to clean up orphaned tags
-  Future<void> _cleanupOrphanedTags(List<String> tagIds) async {
-    for (final tagId in tagIds) {
-      final res = await _client
-          .from('expense_tags')
-          .select('expense_id')
-          .eq('tag_id', tagId)
-          .limit(1);
-      if (res.isEmpty) {
-        await _client.from('tags').delete().eq('id', tagId);
-      }
-    }
-  }
-
-  /// Update an existing expense.
+  /// Local-first update: preserves `base_updated_at` for two-device conflict
+  /// checks and replaces tags atomically during background sync.
   Future<Expense> update(Expense expense) async {
-    await _cache?.saveLocalExpense(expense);
+    final baseUpdatedAt = expense.updatedAt ??
+        _cache
+            ?.getAllLocallyCachedExpenses(expense.userId)
+            .where((e) => e.id == expense.id)
+            .firstOrNull
+            ?.updatedAt;
 
-    try {
-      final oldRow = await _client
-          .from('expenses')
-          .select('tags(id)')
-          .eq('id', expense.id)
-          .maybeSingle()
-          .timeout(const Duration(seconds: 5));
-      final oldTagIds = (oldRow?['tags'] as List?)
-              ?.map((t) => t['id'] as String)
-              .toList() ??
-          [];
+    final payload = Map<String, dynamic>.from(expense.toMap());
+    if (baseUpdatedAt != null) {
+      payload['base_updated_at'] = baseUpdatedAt;
+    }
 
-      final row = await _client
-          .from('expenses')
-          .update({
-            'category_id': expense.categoryId,
-            'amount': expense.amount.toDecimalString(),
-            'expense_date': _fmt(expense.date),
-            'note': expense.note,
-          })
-          .eq('id', expense.id)
-          .select('*, tags(*)')
-          .single()
-          .timeout(const Duration(seconds: 6));
-
-      // Re-sync tags
-      await _client.from('expense_tags').delete().eq('expense_id', expense.id);
-      if (expense.tags.isNotEmpty) {
-        final tagInserts = expense.tags.map((t) => {
-              'user_id': expense.userId,
-              'expense_id': expense.id,
-              'tag_id': t.id,
-            }).toList();
-        await _client.from('expense_tags').insert(tagInserts);
-      }
-
-      // Check for orphaned tags
-      final newTagIds = expense.tags.map((t) => t.id).toSet();
-      final removedTagIds =
-          oldTagIds.where((id) => !newTagIds.contains(id)).toList();
-      if (removedTagIds.isNotEmpty) {
-        await _cleanupOrphanedTags(removedTagIds);
-      }
-
-      final updated = Expense.fromMap(row).copyWith(tags: expense.tags);
-      await _cache?.saveLocalExpense(updated);
-      return updated;
-    } catch (_) {
-      await _cache?.enqueueMutation(OfflineMutation(
+    await _persistAndQueue(
+      localWrite: () => _cache?.saveLocalExpense(expense),
+      mutation: OfflineMutation(
         id: const Uuid().v4(),
         userId: expense.userId,
         action: OfflineAction.updateExpense,
-        payload: expense.toMap(),
+        payload: payload,
         createdAt: DateTime.now(),
-      ));
-      return expense;
-    }
+      ),
+    );
+    return expense;
   }
 
-  /// Delete an expense by id.
+  /// Local-first delete: immediately removes locally and enqueues a delete
+  /// mutation that supersedes any pending insert/update for the same [id].
   Future<void> delete(String id, {String? userId}) async {
-    if (userId != null) {
-      await _cache?.removeLocalExpense(id, userId);
+    final uid = userId ?? _client.auth.currentUser?.id;
+    if (uid == null) {
+      await _client
+          .from('expenses')
+          .delete()
+          .eq('id', id)
+          .timeout(const Duration(seconds: 6));
+      return;
+    }
+
+    await _persistAndQueue(
+      localWrite: () => _cache?.removeLocalExpense(id, uid),
+      mutation: OfflineMutation(
+        id: const Uuid().v4(),
+        userId: uid,
+        action: OfflineAction.deleteExpense,
+        payload: {'id': id},
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> _persistAndQueue({
+    required Future<void>? Function() localWrite,
+    required OfflineMutation mutation,
+  }) async {
+    final cache = _cache;
+    if (cache == null) {
+      throw const OfflineQueueException(
+        'Offline storage is unavailable. Your change was not saved.',
+      );
     }
 
     try {
-      final oldRow = await _client
-          .from('expenses')
-          .select('tags(id)')
-          .eq('id', id)
-          .maybeSingle()
-          .timeout(const Duration(seconds: 5));
-      final oldTagIds = (oldRow?['tags'] as List?)
-              ?.map((t) => t['id'] as String)
-              .toList() ??
-          [];
-
-      await _client.from('expenses').delete().eq('id', id).timeout(const Duration(seconds: 6));
-
-      if (oldTagIds.isNotEmpty) {
-        await _cleanupOrphanedTags(oldTagIds);
-      }
-    } catch (_) {
-      if (userId != null) {
-        await _cache?.enqueueMutation(OfflineMutation(
-          id: const Uuid().v4(),
-          userId: userId,
-          action: OfflineAction.deleteExpense,
-          payload: {'id': id},
-          createdAt: DateTime.now(),
-        ));
-      }
+      await localWrite();
+      await cache.enqueueMutation(mutation);
+    } on OfflineQueueException catch (e) {
+      _onQueueError?.call(e.message);
+      rethrow;
     }
+
+    unawaited(_onScheduleSync?.call());
   }
 
   String _fmt(DateTime d) =>
@@ -543,7 +538,12 @@ final expenseDataVersionProvider = StateProvider<int>((ref) => 0);
 final expenseRepositoryProvider = Provider<ExpenseRepository>((ref) {
   final client = ref.watch(supabaseClientProvider);
   final cache = ref.watch(offlineCacheServiceProvider);
-  return ExpenseRepository(client, cache);
+  return ExpenseRepository(
+    client,
+    cache,
+    () => ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations(),
+    (msg) => ref.read(offlineSyncServiceProvider.notifier).reportError(msg),
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -596,7 +596,6 @@ class AllExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
   void addOptimistically(Expense expense) {
     if (state.value == null) return;
     final newList = List<Expense>.from(state.value!);
-    // Find index to maintain sorting by date desc
     int index = newList.indexWhere((e) => e.date.isBefore(expense.date));
     if (index == -1) index = newList.length;
     newList.insert(index, expense);
