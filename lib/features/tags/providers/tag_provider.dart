@@ -4,13 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/services/offline_sync_service.dart';
 import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/tag.dart';
 
-class TagRepository {
+class TagRepository implements ITagRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
   final Future<int> Function()? _onScheduleSync;
@@ -23,6 +24,7 @@ class TagRepository {
     this._onQueueError,
   ]);
 
+  @override
   Future<List<Tag>> fetchAll(String userId) async {
     final cached = _cache?.getCachedTags(userId);
 
@@ -84,6 +86,7 @@ class TagRepository {
   }
 
   /// Local-first insert: persists locally + enqueues mutation + triggers sync.
+  @override
   Future<Tag> insert(Tag tag) async {
     final effectiveTag =
         tag.id.isEmpty ? tag.copyWith(id: const Uuid().v4()) : tag;
@@ -114,6 +117,7 @@ class TagRepository {
   }
 
   /// Local-first delete: removes locally + enqueues delete superseding inserts.
+  @override
   Future<void> delete(String tagId, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
     if (uid == null) {
@@ -150,7 +154,7 @@ class TagRepository {
   }
 }
 
-final tagRepositoryProvider = Provider<TagRepository>((ref) {
+final tagRepositoryProvider = Provider<ITagRepository>((ref) {
   return TagRepository(
     ref.watch(supabaseClientProvider),
     ref.watch(offlineCacheServiceProvider),

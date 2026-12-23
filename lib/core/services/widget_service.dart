@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
+import '../errors/app_error.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/money.dart';
 
@@ -56,7 +57,9 @@ class WidgetService {
       if (!kIsWeb && Platform.isIOS) {
         try {
           await _nativeChannel.invokeMethod('syncAll', {'data': _cachedData});
-        } catch (_) {}
+        } catch (e, st) {
+          reportNonFatal(e, st, 'widget_service.ios_sync');
+        }
       }
 
       // 2. Persist ONLY updated keys so existing SharedPreferences keys stay intact
@@ -64,7 +67,9 @@ class WidgetService {
       for (final entry in delta.entries) {
         try {
           await HomeWidget.saveWidgetData<String>(entry.key, entry.value);
-        } catch (_) {}
+        } catch (e, st) {
+          reportNonFatal(e, st, 'widget_service.save_key');
+        }
       }
 
       // 3. Reload all Android Home Screen Widgets
@@ -82,11 +87,13 @@ class WidgetService {
               androidName: shortName,
               qualifiedAndroidName: fqName,
             );
-          } catch (_) {}
+          } catch (e, st) {
+            reportNonFatal(e, st, 'widget_service.android_update');
+          }
         }
       }
-    } catch (_) {
-      // Non-critical background failure
+    } catch (e, st) {
+      reportNonFatal(e, st, 'widget_service.flush');
     }
   }
 
@@ -114,7 +121,9 @@ class WidgetService {
         _keyLedgerPayFormatted: formattedPay,
         _keyLedgerNet: netBalance.toDecimalString(),
       });
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'widget_service.update_ledger');
+    }
   }
 
   /// Updates the home screen widgets with the latest spend and budget figures.
@@ -175,7 +184,9 @@ class WidgetService {
       }
 
       await _flush(delta);
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'widget_service.update_monthly_total');
+    }
   }
 
   /// Updates the Spending by Category analytics widget.
@@ -203,7 +214,9 @@ class WidgetService {
       delta[_keyCatItemsJson] = jsonEncode(topCategories.take(4).toList());
 
       await _flush(delta);
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'widget_service.update_category');
+    }
   }
 
   /// Clears all persisted home-screen widget data on explicit sign-out so no
@@ -247,8 +260,8 @@ class WidgetService {
 
       // Listen to runtime widget clicks while app is in background/foreground
       HomeWidget.widgetClicked.listen(onCallback);
-    } catch (_) {
-      // Ignore if no widget installed
+    } catch (e, st) {
+      reportNonFatal(e, st, 'widget_service.init');
     }
   }
 }

@@ -8,6 +8,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/providers/currency_provider.dart';
+import '../../../core/utils/money.dart';
+import '../../analytics/models/budget.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../analytics/providers/budget_provider.dart';
@@ -39,8 +41,8 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
       _showSnack('Please enter an amount', isError: true);
       return;
     }
-    final amount = double.tryParse(amountText);
-    if (amount == null || amount <= 0) {
+    final amount = Money.tryParse(amountText);
+    if (amount == null || !amount.isPositive) {
       _showSnack('Please enter a valid amount', isError: true);
       return;
     }
@@ -50,14 +52,16 @@ class _AddBudgetScreenState extends ConsumerState<AddBudgetScreen> {
       final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
       if (userId == null) throw Exception('Not logged in');
 
-      // Manual insert to supabase since we didn't add insert to BudgetRepository yet
-      await ref.read(supabaseClientProvider).from('budgets').insert({
-        'user_id': userId,
-        'year': _selectedYear,
-        'month': _selectedMonth,
-        'category_id': _selectedCategoryId,
-        'amount': amount,
-      });
+      await ref.read(budgetRepositoryProvider).insertBudget(
+            Budget(
+              id: '',
+              userId: userId,
+              year: _selectedYear,
+              month: _selectedMonth,
+              categoryId: _selectedCategoryId,
+              amount: amount,
+            ),
+          );
 
       ref.invalidate(monthlyBudgetsProvider);
       ref.invalidate(homeBudgetsProvider);

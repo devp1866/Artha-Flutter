@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/errors/app_error.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/money.dart';
 
@@ -72,7 +73,9 @@ class SplitReimbursementNotifier
       if (mounted) {
         state = parsed;
       }
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'split_reimbursement.load');
+    }
   }
 
   Future<void> _persist() async {

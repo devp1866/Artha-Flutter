@@ -4,13 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/services/offline_sync_service.dart';
 import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/category.dart';
 
-final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
+final categoryRepositoryProvider = Provider<ICategoryRepository>((ref) {
   return CategoryRepository(
     ref.watch(supabaseClientProvider),
     ref.watch(offlineCacheServiceProvider),
@@ -19,7 +20,7 @@ final categoryRepositoryProvider = Provider<CategoryRepository>((ref) {
   );
 });
 
-class CategoryRepository {
+class CategoryRepository implements ICategoryRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
   final Future<int> Function()? _onScheduleSync;
@@ -32,6 +33,7 @@ class CategoryRepository {
     this._onQueueError,
   ]);
 
+  @override
   Future<List<CustomCategory>> fetchAll(String userId) async {
     final cached = _cache?.getCachedCustomCategories(userId);
 
@@ -94,10 +96,12 @@ class CategoryRepository {
     return list;
   }
 
+  @override
   Future<CustomCategory> upsert(CustomCategory category) =>
       saveCategory(category);
 
   /// Local-first save: writes locally + enqueues mutation + triggers background sync.
+  @override
   Future<CustomCategory> saveCategory(CustomCategory category) async {
     final existingLocal = _cache
         ?.getCachedCustomCategories(category.userId)
@@ -135,6 +139,7 @@ class CategoryRepository {
   }
 
   /// Local-first delete: removes locally + enqueues delete that supersedes pending inserts.
+  @override
   Future<void> deleteCategory(String categoryId, String userId) async {
     final cache = _cache;
     if (cache == null) {

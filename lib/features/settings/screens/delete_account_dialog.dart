@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/errors/app_error.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/theme/app_theme.dart';
@@ -57,7 +58,9 @@ class _DeleteAccountDialogState extends ConsumerState<DeleteAccountDialog> {
     try {
       final factors = await client.auth.mfa.listFactors();
       hasTotp = factors.totp.any((f) => f.status.name == 'verified');
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'delete_account.list_mfa_factors');
+    }
 
     if (mounted) {
       setState(() {

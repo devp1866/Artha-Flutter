@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/services/offline_sync_service.dart';
 import '../../../core/supabase/supabase_paging.dart';
@@ -22,7 +23,7 @@ class OfflineException implements Exception {
 // Repository
 // =============================================================================
 
-class ExpenseRepository {
+class ExpenseRepository implements IExpenseRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
   final Future<int> Function()? _onScheduleSync;
@@ -36,6 +37,7 @@ class ExpenseRepository {
   ]);
 
   /// Fetch all expenses for [userId] in the given [month] using `.range()` paging.
+  @override
   Future<List<Expense>> fetchMonth({
     required String userId,
     required DateTime month,
@@ -91,6 +93,7 @@ class ExpenseRepository {
   }
 
   /// Fetch all expenses for [userId] across every PostgREST page (no 1,000-row cap).
+  @override
   Future<List<Expense>> fetchAll({required String userId}) async {
     final cached = _cache?.getCachedAllExpenses(userId);
 
@@ -184,6 +187,7 @@ class ExpenseRepository {
   }
 
   /// Fetch expenses for [userId] within an inclusive date range (paged).
+  @override
   Future<List<Expense>> fetchForRange({
     required String userId,
     required DateTime from,
@@ -223,6 +227,7 @@ class ExpenseRepository {
 
   /// Fetch a single page of expenses with optional server-side filters.
   /// [page] is 0-indexed. Returns empty list when no more data.
+  @override
   Future<List<Expense>> fetchPage({
     required String userId,
     required int page,
@@ -420,6 +425,7 @@ class ExpenseRepository {
 
   /// Local-first insert: persists locally + enqueues mutation immediately, then
   /// syncs in the background so UI never blocks on network latency.
+  @override
   Future<Expense> insert(Expense expense) async {
     final effectiveExpense = expense.id.isEmpty
         ? expense.copyWith(id: const Uuid().v4())
@@ -439,6 +445,7 @@ class ExpenseRepository {
   }
 
   /// Bulk insert a list of expenses efficiently in batches.
+  @override
   Future<void> bulkInsert(List<Expense> expenses) async {
     const batchSize = 500;
     for (var i = 0; i < expenses.length; i += batchSize) {
@@ -452,6 +459,7 @@ class ExpenseRepository {
 
   /// Local-first update: preserves `base_updated_at` for two-device conflict
   /// checks and replaces tags atomically during background sync.
+  @override
   Future<Expense> update(Expense expense) async {
     final baseUpdatedAt = expense.updatedAt ??
         _cache
@@ -480,6 +488,7 @@ class ExpenseRepository {
 
   /// Local-first delete: immediately removes locally and enqueues a delete
   /// mutation that supersedes any pending insert/update for the same [id].
+  @override
   Future<void> delete(String id, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
     if (uid == null) {
@@ -535,7 +544,7 @@ class ExpenseRepository {
 
 final expenseDataVersionProvider = StateProvider<int>((ref) => 0);
 
-final expenseRepositoryProvider = Provider<ExpenseRepository>((ref) {
+final expenseRepositoryProvider = Provider<IExpenseRepository>((ref) {
   final client = ref.watch(supabaseClientProvider);
   final cache = ref.watch(offlineCacheServiceProvider);
   return ExpenseRepository(

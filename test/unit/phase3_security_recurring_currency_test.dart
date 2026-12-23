@@ -189,7 +189,7 @@ void main() {
 
     test('expense mutation callers bump expenseDataVersionProvider for live History refresh', () {
       for (final filePath in [
-        'lib/features/expenses/screens/add_expense_screen.dart',
+        'lib/features/expenses/screens/add_expense_save.dart',
         'lib/features/history/screens/catch_up_screen.dart',
         'lib/features/expenses/providers/expense_preset_provider.dart',
         'lib/core/services/recurring_processor_service.dart',

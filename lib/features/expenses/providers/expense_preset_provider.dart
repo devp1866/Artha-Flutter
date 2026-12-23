@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/errors/app_error.dart';
 import '../../../core/utils/money.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../tags/providers/tag_provider.dart';
@@ -147,7 +148,9 @@ class ExpensePresetsNotifier extends StateNotifier<List<ExpensePreset>> {
       final prefs = await SharedPreferences.getInstance();
       final encoded = jsonEncode(_customPresets.map((p) => p.toMap()).toList());
       await prefs.setString(_prefsKey, encoded);
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'expense_presets.persist');
+    }
   }
 
   /// Instant 1-tap logging of an expense from a preset

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/money.dart';
@@ -12,10 +13,11 @@ import '../models/budget.dart';
 // Repository
 // =============================================================================
 
-class BudgetRepository {
+class BudgetRepository implements IBudgetRepository {
   final SupabaseClient _client;
   BudgetRepository(this._client);
 
+  @override
   Future<List<Budget>> fetchForMonth({
     required String userId,
     required int year,
@@ -39,6 +41,7 @@ class BudgetRepository {
     );
   }
 
+  @override
   Future<List<Budget>> fetchAll(String userId) async {
     try {
       return await fetchAllPaged<Budget>(
@@ -63,10 +66,12 @@ class BudgetRepository {
     }
   }
 
+  @override
   Future<void> insertBudget(Budget b) async {
     await _client.from('budgets').insert(b.toInsertMap());
   }
 
+  @override
   Future<void> updateBudget(Budget b) async {
     await _client
         .from('budgets')
@@ -74,12 +79,14 @@ class BudgetRepository {
         .eq('id', b.id);
   }
 
+  @override
   Future<void> deleteBudget(String id) async {
     await _client.from('budgets').delete().eq('id', id);
   }
 
   /// Copies non-overlapping budgets from [fromYear]/[fromMonth] into
   /// [toYear]/[toMonth] and returns how many budgets were inserted.
+  @override
   Future<int> copyBudgetsFromMonth({
     required String userId,
     required int fromYear,
@@ -127,7 +134,7 @@ class BudgetRepository {
 // Providers
 // =============================================================================
 
-final budgetRepositoryProvider = Provider<BudgetRepository>((ref) {
+final budgetRepositoryProvider = Provider<IBudgetRepository>((ref) {
   return BudgetRepository(ref.watch(supabaseClientProvider));
 });
 

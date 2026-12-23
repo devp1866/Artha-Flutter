@@ -6,21 +6,23 @@ import '../../features/expenses/providers/expense_provider.dart';
 import '../../features/settings/providers/recurring_expense_provider.dart';
 import '../../features/subscriptions/providers/subscription_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../errors/app_error.dart';
+import '../repositories/repository_interfaces.dart';
 import '../supabase/supabase_provider.dart';
 import 'notification_service.dart';
 
 class RecurringProcessorService {
   final SupabaseClient _client;
-  final ExpenseRepository _expenseRepo;
-  final SubscriptionRepository _subRepo;
-  final RecurringExpenseRepository _recurringRepo;
+  final IExpenseRepository _expenseRepo;
+  final ISubscriptionRepository _subRepo;
+  final IRecurringExpenseRepository _recurringRepo;
   final Ref _ref;
 
   RecurringProcessorService({
     required SupabaseClient client,
-    required ExpenseRepository expenseRepo,
-    required SubscriptionRepository subRepo,
-    required RecurringExpenseRepository recurringRepo,
+    required IExpenseRepository expenseRepo,
+    required ISubscriptionRepository subRepo,
+    required IRecurringExpenseRepository recurringRepo,
     required Ref ref,
   })  : _client = client,
         _expenseRepo = expenseRepo,
@@ -130,8 +132,8 @@ class RecurringProcessorService {
         _ref.invalidate(allExpensesProvider);
         _ref.invalidate(homeBudgetsProvider);
       }
-    } catch (e) {
-      // Background processor errors handled silently in production
+    } catch (e, st) {
+      reportNonFatal(e, st, 'recurring_processor.process_all');
     }
   }
 

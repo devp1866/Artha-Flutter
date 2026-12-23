@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/services/offline_sync_service.dart';
 import '../../../core/supabase/supabase_paging.dart';
@@ -45,7 +46,7 @@ class UnsettledEntryInfo {
 // ─────────────────────────────────────────────
 // Repository
 // ─────────────────────────────────────────────
-class LedgerRepository {
+class LedgerRepository implements ILedgerRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
   final Future<int> Function()? _onScheduleSync;
@@ -59,6 +60,7 @@ class LedgerRepository {
   ]);
 
   // People ──────────────────────────────────
+  @override
   Future<List<LedgerPerson>> fetchPeople(String userId) async {
     final cached = _cache?.getCachedLedgerPeople(userId);
     try {
@@ -125,6 +127,7 @@ class LedgerRepository {
     return list;
   }
 
+  @override
   Future<LedgerPerson> insertPerson(LedgerPerson person) async {
     final effectivePerson =
         person.id.isEmpty ? person.copyWith(id: newLedgerId()) : person;
@@ -142,6 +145,7 @@ class LedgerRepository {
     return effectivePerson;
   }
 
+  @override
   Future<void> updatePerson(LedgerPerson person) async {
     final baseUpdatedAt = person.updatedAt ??
         _cache
@@ -166,6 +170,7 @@ class LedgerRepository {
     );
   }
 
+  @override
   Future<void> deletePerson(String id, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
     if (uid == null) {
@@ -190,6 +195,7 @@ class LedgerRepository {
   }
 
   // Entries ─────────────────────────────────
+  @override
   Future<List<LedgerEntry>> fetchEntriesForPerson(String personId) async {
     final uid = _client.auth.currentUser?.id;
     final cached = uid != null
@@ -231,6 +237,7 @@ class LedgerRepository {
     }
   }
 
+  @override
   Future<List<LedgerEntry>> fetchAllActiveEntries(String userId) async {
     final cached = _cache
         ?.getCachedLedgerEntries(userId)
@@ -264,6 +271,7 @@ class LedgerRepository {
   }
 
   /// Fetch ALL entries (settled + unsettled) for a user across all pages.
+  @override
   Future<List<LedgerEntry>> fetchAllEntries(String userId) async {
     final cached = _cache?.getCachedLedgerEntries(userId);
     try {
@@ -367,6 +375,7 @@ class LedgerRepository {
     return list;
   }
 
+  @override
   Future<LedgerEntry> insertEntry(LedgerEntry entry) async {
     final effectiveEntry =
         entry.id.isEmpty ? entry.copyWith(id: newLedgerId()) : entry;
@@ -384,6 +393,7 @@ class LedgerRepository {
     return effectiveEntry;
   }
 
+  @override
   Future<void> updateEntry(LedgerEntry entry) async {
     final baseUpdatedAt = entry.updatedAt ??
         _cache
@@ -408,6 +418,7 @@ class LedgerRepository {
     );
   }
 
+  @override
   Future<void> settleEntry(
     String id, {
     bool isSettled = true,
@@ -446,6 +457,7 @@ class LedgerRepository {
     );
   }
 
+  @override
   Future<void> settleAllForPerson(String personId, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
     if (uid == null) {
@@ -471,6 +483,7 @@ class LedgerRepository {
     );
   }
 
+  @override
   Future<void> deleteEntry(String id, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
     if (uid == null) {
@@ -494,6 +507,7 @@ class LedgerRepository {
     );
   }
 
+  @override
   Future<void> resetLedger() async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return;
@@ -504,6 +518,7 @@ class LedgerRepository {
   }
 
   // Reminders ───────────────────────────────
+  @override
   Future<List<LedgerReminder>> fetchReminders(String userId) async {
     return fetchAllPaged<LedgerReminder>(
       idOf: (r) => r.id,
@@ -522,10 +537,12 @@ class LedgerRepository {
     );
   }
 
+  @override
   Future<void> insertReminder(LedgerReminder reminder) async {
     await _client.from('ledger_reminders').insert(reminder.toInsertMap());
   }
 
+  @override
   Future<void> markReminderDone(String id) async {
     await _client
         .from('ledger_reminders')
@@ -533,6 +550,7 @@ class LedgerRepository {
         .eq('id', id);
   }
 
+  @override
   Future<void> deleteReminder(String id) async {
     await _client.from('ledger_reminders').delete().eq('id', id);
   }
@@ -563,7 +581,7 @@ class LedgerRepository {
 // ─────────────────────────────────────────────
 // Providers
 // ─────────────────────────────────────────────
-final ledgerRepositoryProvider = Provider<LedgerRepository>((ref) {
+final ledgerRepositoryProvider = Provider<ILedgerRepository>((ref) {
   return LedgerRepository(
     ref.watch(supabaseClientProvider),
     ref.watch(offlineCacheServiceProvider),

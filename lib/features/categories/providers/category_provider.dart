@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/categories/app_categories.dart';
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/services/sentry_service.dart';
@@ -16,7 +17,7 @@ final categoryProvider = StateNotifierProvider<CategoryNotifier, List<AppCategor
 
 class CategoryNotifier extends StateNotifier<List<AppCategory>> {
   final String? _userId;
-  final CategoryRepository _repo;
+  final ICategoryRepository _repo;
   final OfflineCacheService? _cache;
   List<CustomCategory> _customCategories = [];
 

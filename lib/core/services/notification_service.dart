@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
 import '../../features/settings/providers/notification_settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../errors/app_error.dart';
 import '../supabase/supabase_paging.dart';
 import '../supabase/supabase_provider.dart';
 import '../utils/currency_formatter.dart';
@@ -83,7 +84,9 @@ class NotificationService {
           return;
         }
       }
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'notifications.configure_timezone');
+    }
   }
 
   Future<void> _zonedScheduleSafe(
@@ -171,7 +174,9 @@ class NotificationService {
         final granted = await androidImpl.requestNotificationsPermission();
         return granted ?? false;
       }
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'notifications.request_permissions');
+    }
     return true;
   }
 
@@ -182,7 +187,9 @@ class NotificationService {
       if (androidImpl != null) {
         return (await androidImpl.areNotificationsEnabled()) ?? false;
       }
-    } catch (_) {}
+    } catch (e, st) {
+      reportNonFatal(e, st, 'notifications.check_enabled');
+    }
     return true;
   }
 
@@ -905,7 +912,9 @@ class NotificationService {
           if (catRows != null) {
             topCatName = catRows['name'] as String;
           }
-        } catch (_) {}
+        } catch (e, st) {
+          reportNonFatal(e, st, 'notifications.weekly_digest_category');
+        }
       } else {
         topCatName = topCatId![0].toUpperCase() + topCatId!.substring(1);
       }

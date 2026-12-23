@@ -34,8 +34,31 @@ jobs:
       - name: Static Analysis
         run: flutter analyze --fatal-infos
 
-      - name: Run Unit Tests
-        run: flutter test test/unit/
+      - name: Run Unit and Widget Tests
+        run: flutter test test/unit/ test/widget_test.dart
+
+  supabase_db_tests:
+    name: Supabase pgTAP RLS Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start Local Supabase Stack
+        run: supabase start
+
+      - name: Run pgTAP Database Tests
+        run: supabase test db
+
+      - name: Stop Local Supabase Stack
+        if: always()
+        run: supabase stop
 
   ios_pa_checks:
     name: iOS Privacy, Podfile & AppStore Preflight Checks

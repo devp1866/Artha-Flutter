@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/errors/app_error.dart';
 import '../../../core/providers/auto_logout_provider.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/providers/app_lock_provider.dart';
@@ -227,7 +228,9 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                         );
                       }
-                    } catch (_) {}
+                    } catch (e, st) {
+                      reportNonFatal(e, st, 'settings.check_biometrics');
+                    }
                   }
                   await ref.read(biometricEnabledProvider.notifier).toggle(val);
                 },

@@ -1,21 +1,18 @@
 import 'dart:math';
 
 
+import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/utils/money.dart';
 import '../../analytics/models/budget.dart';
-import '../../analytics/providers/budget_provider.dart';
 import '../../expenses/models/expense.dart';
-import '../../expenses/providers/expense_provider.dart';
 import '../../subscriptions/models/subscription.dart';
-import '../../subscriptions/providers/subscription_provider.dart';
 import '../models/insight_data.dart';
-import 'insight_repository.dart';
 
 class InsightComputationService {
-  final InsightRepository _insightRepo;
-  final ExpenseRepository _expenseRepo;
-  final BudgetRepository _budgetRepo;
-  final SubscriptionRepository _subRepo;
+  final IInsightRepository _insightRepo;
+  final IExpenseRepository _expenseRepo;
+  final IBudgetRepository _budgetRepo;
+  final ISubscriptionRepository _subRepo;
 
   InsightComputationService(this._insightRepo, this._expenseRepo, this._budgetRepo, this._subRepo);
 
