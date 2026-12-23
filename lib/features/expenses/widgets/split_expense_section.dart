@@ -5,13 +5,14 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../ledger/models/ledger_person.dart';
 import '../../ledger/providers/ledger_provider.dart';
 import '../models/expense_split.dart';
 
 class SplitExpenseSection extends ConsumerStatefulWidget {
-  final double totalBill;
+  final Money totalBill;
   final ExpenseSplitData splitData;
   final ValueChanged<ExpenseSplitData> onSplitChanged;
 
@@ -59,10 +60,10 @@ class _SplitExpenseSectionState extends ConsumerState<SplitExpenseSection> {
     super.dispose();
   }
 
-  TextEditingController _getControllerForPerson(String personId, double amount) {
+  TextEditingController _getControllerForPerson(String personId, Money amount) {
     if (!_customControllers.containsKey(personId)) {
       _customControllers[personId] = TextEditingController(
-        text: amount > 0 ? amount.toStringAsFixed(2) : '',
+        text: amount.isPositive ? amount.toDecimalString() : '',
       );
     }
     return _customControllers[personId]!;
@@ -94,7 +95,7 @@ class _SplitExpenseSectionState extends ConsumerState<SplitExpenseSection> {
       current.add(SplitParticipant(
         personId: person.id,
         personName: person.name,
-        amount: 0.0,
+        amount: Money.zero,
       ));
     }
 
@@ -128,7 +129,7 @@ class _SplitExpenseSectionState extends ConsumerState<SplitExpenseSection> {
       // Sync text controllers
       for (final p in widget.splitData.participants) {
         final ctrl = _getControllerForPerson(p.personId, p.amount);
-        ctrl.text = p.amount > 0 ? p.amount.toStringAsFixed(2) : '';
+        ctrl.text = p.amount.isPositive ? p.amount.toDecimalString() : '';
       }
       final updated = ExpenseSplitData.computeCustomSplit(
         isSplitEnabled: widget.splitData.isSplitEnabled,
@@ -140,7 +141,7 @@ class _SplitExpenseSectionState extends ConsumerState<SplitExpenseSection> {
   }
 
   void _onCustomAmountChanged(String personId, String text) {
-    final parsed = double.tryParse(text.trim()) ?? 0.0;
+    final parsed = Money.tryParse(text) ?? Money.zero;
     final current = widget.splitData.participants.map((p) {
       if (p.personId == personId) {
         return p.copyWith(amount: parsed);
@@ -480,7 +481,7 @@ class _SplitExpenseSectionState extends ConsumerState<SplitExpenseSection> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${formatCurrency((totalBill / (participants.length + 1)).clamp(0, double.infinity), currency)} per person',
+                              '${formatCurrency((totalBill.isPositive ? totalBill.divideByInt(participants.length + 1) : Money.zero), currency)} per person',
                               style: AppTextStyles.labelCaps(color: context.appColors.primary),
                             ),
                           ],
@@ -611,7 +612,7 @@ class _SplitExpenseSectionState extends ConsumerState<SplitExpenseSection> {
                           style: AppTextStyles.titleMd(color: context.appColors.onSurface),
                         ),
                         Text(
-                          formatCurrency(myShare.clamp(0, double.infinity), currency),
+                          formatCurrency(myShare.isNegative ? Money.zero : myShare, currency),
                           style: AppTextStyles.titleMd(
                             color: friendsTotal > totalBill
                                 ? context.appColors.error

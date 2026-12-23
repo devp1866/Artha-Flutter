@@ -96,20 +96,20 @@ class MonthlyRecapBanner extends ConsumerWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 6, vertical: 1),
                               decoration: BoxDecoration(
-                                color: (recap.budgetDelta! >= 0
+                                color: (!recap.budgetDelta!.isNegative
                                         ? const Color(0xFF10B981)
                                         : colors.error)
                                     .withValues(alpha: 0.15),
                                 borderRadius: AppRadius.pill,
                               ),
                               child: Text(
-                                recap.budgetDelta! >= 0
+                                !recap.budgetDelta!.isNegative
                                     ? 'Under Budget'
                                     : 'Over Budget',
                                 style: TextStyle(
                                   fontSize: 9,
                                   fontWeight: FontWeight.w700,
-                                  color: recap.budgetDelta! >= 0
+                                  color: !recap.budgetDelta!.isNegative
                                       ? const Color(0xFF10B981)
                                       : colors.error,
                                 ),
@@ -324,13 +324,13 @@ class _MonthlyRecapSheetState extends ConsumerState<MonthlyRecapSheet> {
                         children: [
                           if (recap.budgetDelta != null)
                             _HighlightPill(
-                              icon: recap.budgetDelta! >= 0
+                              icon: !recap.budgetDelta!.isNegative
                                   ? Icons.check_circle_outline_rounded
                                   : Icons.warning_amber_rounded,
-                              label: recap.budgetDelta! >= 0
+                              label: !recap.budgetDelta!.isNegative
                                   ? '${formatCurrency(recap.budgetDelta!, currencyCode)} under budget'
                                   : '${formatCurrency(-recap.budgetDelta!, currencyCode)} over budget',
-                              color: recap.budgetDelta! >= 0
+                              color: !recap.budgetDelta!.isNegative
                                   ? const Color(0xFF10B981)
                                   : colors.error,
                             ),
@@ -368,13 +368,13 @@ class _MonthlyRecapSheetState extends ConsumerState<MonthlyRecapSheet> {
                         if (moverCat != null && mover != null)
                           Expanded(
                             child: _MetricTile(
-                              label: mover.delta > 0
+                              label: mover.delta.isPositive
                                   ? 'BIGGEST INCREASE'
                                   : 'BIGGEST DROP',
                               value: moverCat.name,
                               subvalue:
-                                  '${mover.delta >= 0 ? '+' : '-'}${formatCurrency(mover.delta.abs(), currencyCode)}',
-                              accent: mover.delta > 0
+                                  '${!mover.delta.isNegative ? '+' : '-'}${formatCurrency(mover.delta.abs(), currencyCode)}',
+                              accent: mover.delta.isPositive
                                   ? const Color(0xFFF59E0B)
                                   : const Color(0xFF10B981),
                             ),

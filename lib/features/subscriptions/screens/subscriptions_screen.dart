@@ -7,6 +7,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/shimmer_box.dart';
@@ -62,7 +63,7 @@ class SubscriptionsScreen extends ConsumerWidget {
           final inactiveSubs = subs.where((s) => !s.isActive).toList();
 
           final totalMonthlyCost =
-              activeSubs.fold(0.0, (sum, s) => sum + s.monthlyCost);
+              Money.sum(activeSubs.map((s) => s.monthlyCost));
 
           final upcomingWeek = activeSubs.where((s) {
             final renewal = DateTime(
@@ -76,7 +77,7 @@ class SubscriptionsScreen extends ConsumerWidget {
             ..sort((a, b) => a.nextRenewalDate.compareTo(b.nextRenewalDate));
 
           final upcomingTotal =
-              upcomingWeek.fold<double>(0.0, (sum, s) => sum + s.amount);
+              Money.sum(upcomingWeek.map((s) => s.amount));
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(
@@ -113,7 +114,7 @@ class SubscriptionsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${formatCurrency(totalMonthlyCost * 12, currencyCode)} / year across ${activeSubs.length} active',
+                      '${formatCurrency(totalMonthlyCost.multiplyByInt(12), currencyCode)} / year across ${activeSubs.length} active',
                       style: AppTextStyles.bodySm(
                         color: context.appColors.onSurfaceVariant,
                       ),
@@ -178,7 +179,7 @@ class SubscriptionsScreen extends ConsumerWidget {
 
 class _UpcomingWeekCard extends StatelessWidget {
   final List<Subscription> upcoming;
-  final double totalDue;
+  final Money totalDue;
   final String currencyCode;
   final DateTime today;
 
@@ -330,10 +331,10 @@ class _SubscriptionCard extends StatelessWidget {
       renewalText = 'Renews in $daysUntil days';
     }
 
-    double annualCost = subscription.amount;
-    if (subscription.billingCycle == 'monthly') annualCost *= 12;
-    if (subscription.billingCycle == 'weekly') annualCost *= 52;
-    if (subscription.billingCycle == 'daily') annualCost *= 365;
+    Money annualCost = subscription.amount;
+    if (subscription.billingCycle == 'monthly') annualCost = annualCost.multiplyByInt(12);
+    if (subscription.billingCycle == 'weekly') annualCost = annualCost.multiplyByInt(52);
+    if (subscription.billingCycle == 'daily') annualCost = annualCost.multiplyByInt(365);
 
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/money.dart';
 import '../models/ledger_entry.dart';
 import '../models/ledger_person.dart';
 import '../providers/ledger_provider.dart';
@@ -40,7 +41,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
     if (widget.existingEntry != null) {
       final e = widget.existingEntry!;
       _direction = e.direction;
-      _amountCtrl.text = e.amount.toString();
+      _amountCtrl.text = e.amount.toInputString();
       _noteCtrl.text = e.note ?? '';
       _date = e.date;
       _isSettled = e.isSettled;
@@ -77,11 +78,11 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
     if (picked != null) setState(() => _date = picked);
   }
 
-  void _addAmountPreset(double amountToAdd) {
+  void _addAmountPreset(Money amountToAdd) {
     AppHaptics.selectionClick();
-    final current = double.tryParse(_amountCtrl.text.trim()) ?? 0;
+    final current = Money.tryParse(_amountCtrl.text) ?? Money.zero;
     final total = current + amountToAdd;
-    _amountCtrl.text = total.toStringAsFixed(total % 1 == 0 ? 0 : 2);
+    _amountCtrl.text = total.toInputString();
     setState(() {});
   }
 
@@ -126,7 +127,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
       if (widget.existingEntry != null) {
         savedEntry = widget.existingEntry!.copyWith(
           personId: personId,
-          amount: double.parse(_amountCtrl.text.trim()),
+          amount: Money.parse(_amountCtrl.text.trim()),
           direction: _direction,
           note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
           date: _date,
@@ -138,7 +139,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
           id: '',
           userId: userId,
           personId: personId,
-          amount: double.parse(_amountCtrl.text.trim()),
+          amount: Money.parse(_amountCtrl.text.trim()),
           direction: _direction,
           note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
           date: _date,
@@ -165,13 +166,15 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
       final allEntries = await repo.fetchEntriesForPerson(personId);
       final activeEntries = allEntries.where((e) => !e.isSettled).toList();
 
-      double netBalance = 0;
+      Money netBalance = Money.zero;
       for (final e in activeEntries) {
-        final sign = e.direction == LedgerDirection.owedToMe ? 1.0 : -1.0;
-        netBalance += sign * e.amount;
+        final delta = e.direction == LedgerDirection.owedToMe
+            ? e.amount
+            : -e.amount;
+        netBalance += delta;
       }
 
-      if (activeEntries.isNotEmpty && netBalance.abs() < 0.01) {
+      if (activeEntries.isNotEmpty && netBalance.isZero) {
         if (mounted) {
           final shouldSettle = await showDialog<bool>(
             context: context,
@@ -385,7 +388,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
                         padding: const EdgeInsets.only(right: AppSpacing.xs),
                         child: ActionChip(
                           label: Text('+₹$amt'),
-                          onPressed: () => _addAmountPreset(amt.toDouble()),
+                          onPressed: () => _addAmountPreset(Money.fromMajor(amt)),
                         ),
                       );
                     }).toList(),

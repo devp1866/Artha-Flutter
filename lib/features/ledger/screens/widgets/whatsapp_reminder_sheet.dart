@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/services/app_haptics.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/money.dart';
 import '../../models/ledger_entry.dart';
 
 enum ReminderTone {
@@ -18,7 +19,7 @@ enum ReminderTone {
 class WhatsAppReminderSheet extends StatefulWidget {
   final String personName;
   final String? initialPhone;
-  final double netBalance;
+  final Money netBalance;
   final List<LedgerEntry> unsettledEntries;
   final String currencyCode;
   final ValueChanged<String>? onPhoneSaved;
@@ -37,7 +38,7 @@ class WhatsAppReminderSheet extends StatefulWidget {
     required BuildContext context,
     required String personName,
     String? phone,
-    required double netBalance,
+    required Money netBalance,
     required List<LedgerEntry> unsettledEntries,
     required String currencyCode,
     ValueChanged<String>? onPhoneSaved,
@@ -88,7 +89,7 @@ class _WhatsAppReminderSheetState extends State<WhatsAppReminderSheet> {
 
   String _generateMessage(ReminderTone tone) {
     final absAmount = formatCurrency(widget.netBalance.abs(), widget.currencyCode);
-    final isDebtor = widget.netBalance > 0; // they owe user
+    final isDebtor = widget.netBalance.isPositive; // they owe user
     final recentNote = widget.unsettledEntries.isNotEmpty &&
             widget.unsettledEntries.first.note != null &&
             widget.unsettledEntries.first.note!.isNotEmpty

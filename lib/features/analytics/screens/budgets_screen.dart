@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/widgets/month_year_picker.dart';
@@ -83,9 +84,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final expenses = expensesAsync.valueOrNull ?? <Expense>[];
     final currencyCode = ref.watch(currencyProvider);
     final autoRenew = ref.watch(autoRenewBudgetsProvider);
-    final subsTotal = (ref.watch(subscriptionsProvider).valueOrNull ?? [])
-        .where((s) => s.isActive)
-        .fold<double>(0, (sum, s) => sum + s.monthlyCost);
+    final subsTotal = Money.sum(
+      (ref.watch(subscriptionsProvider).valueOrNull ?? [])
+          .where((s) => s.isActive)
+          .map((s) => s.monthlyCost),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -253,11 +256,12 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               isCurrentMonth ? (lastDayOfMonth - now.day).clamp(1, 31) : lastDayOfMonth;
 
           Widget? safeToSpendHeader;
-          if (overall != null && overall.amount > 0) {
-            final totalSpent = expenses.fold(0.0, (s, e) => s + e.amount);
+          if (overall != null && overall.amount.isPositive) {
+            final totalSpent = Money.sum(expenses.map((e) => e.amount));
+            final rawRemaining = overall.amount - totalSpent;
             final remainingBudget =
-                (overall.amount - totalSpent).clamp(0.0, double.infinity);
-            final safePerDay = remainingBudget / daysRemaining;
+                rawRemaining.isNegative ? Money.zero : rawRemaining;
+            final safePerDay = remainingBudget.divideByInt(daysRemaining);
 
             safeToSpendHeader = Container(
               margin: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -266,7 +270,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 color: colors.surfaceContainerLow,
                 borderRadius: AppRadius.lgAll,
                 border: Border.all(
-                  color: safePerDay > 0
+                  color: safePerDay.isPositive
                       ? colors.secondaryContainer.withValues(alpha: 0.3)
                       : colors.error.withValues(alpha: 0.3),
                 ),
@@ -277,7 +281,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: (safePerDay > 0
+                      color: (safePerDay.isPositive
                               ? colors.secondaryContainer
                               : colors.error)
                           .withValues(alpha: 0.12),
@@ -285,7 +289,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     ),
                     child: Icon(
                       Icons.shield_outlined,
-                      color: safePerDay > 0
+                      color: safePerDay.isPositive
                           ? colors.secondaryContainer
                           : colors.error,
                       size: 22,
@@ -305,7 +309,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                         Text(
                           '${formatCurrency(safePerDay, currencyCode)} / day',
                           style: AppTextStyles.titleMd(
-                            color: safePerDay > 0
+                            color: safePerDay.isPositive
                                 ? colors.secondaryContainer
                                 : colors.error,
                           ).copyWith(fontWeight: FontWeight.bold),
@@ -369,7 +373,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
           final headerOffset = 1 + (safeToSpendHeader != null ? 1 : 0);
           final itemCount =
-              budgets.length + (subsTotal > 0 ? 1 : 0) + headerOffset;
+              budgets.length + (subsTotal.isPositive ? 1 : 0) + headerOffset;
 
           return ListView.separated(
             padding: const EdgeInsets.all(AppSpacing.md),
@@ -387,8 +391,8 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
               // Subscriptions card at the end
               if (budgetIndex == budgets.length) {
-                final pct = overall != null && overall.amount > 0
-                    ? subsTotal / overall.amount
+                final pct = overall != null && overall.amount.isPositive
+                    ? subsTotal.ratioTo(overall.amount)
                     : null;
                 return Container(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -447,15 +451,19 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               final catColor = cat?.color ?? colors.primary;
 
               // Compute actual spending for this budget
-              final spent = expenses
-                  .where((e) =>
-                      budget.categoryId == null ||
-                      e.categoryId == budget.categoryId)
-                  .fold(0.0, (sum, e) => sum + e.amount);
-              final progress =
-                  budget.amount > 0 ? (spent / budget.amount).clamp(0.0, 1.0) : 0.0;
-              final percent =
-                  budget.amount > 0 ? (spent / budget.amount * 100).round() : 0;
+              final spent = Money.sum(
+                expenses
+                    .where((e) =>
+                        budget.categoryId == null ||
+                        e.categoryId == budget.categoryId)
+                    .map((e) => e.amount),
+              );
+              final progress = budget.amount.isPositive
+                  ? spent.ratioTo(budget.amount).clamp(0.0, 1.0)
+                  : 0.0;
+              final percent = budget.amount.isPositive
+                  ? (spent.ratioTo(budget.amount) * 100).round()
+                  : 0;
               final remaining = budget.amount - spent;
 
               // Color stages: Teal (<70%), Amber (70-90%), Coral (>90%)
@@ -558,7 +566,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                                                 color: colors.onSurface)),
                                       ),
                                       if (budget.categoryId == null &&
-                                          subsTotal > 0) ...[
+                                          subsTotal.isPositive) ...[
                                         const SizedBox(width: 6),
                                         Text('📱 Auto',
                                             style: AppTextStyles.bodySm(
@@ -586,7 +594,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  remaining >= 0
+                                  !remaining.isNegative
                                       ? '${formatCurrency(remaining, currencyCode)} left'
                                       : '${formatCurrency(remaining.abs(), currencyCode)} over',
                                   style: TextStyle(
@@ -619,7 +627,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                               budget: budget.amount,
                               month: month,
                             );
-                            if (pace == null || pace.dailyRate <= 0) {
+                            if (pace == null || !pace.dailyRate.isPositive) {
                               return const SizedBox.shrink();
                             }
                             final Color paceColor;

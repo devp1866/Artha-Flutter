@@ -6,16 +6,17 @@ import '../../../../core/providers/privacy_provider.dart';
 import '../../../../core/services/app_haptics.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/info_tooltip_button.dart';
 import '../../../expenses/models/expense.dart';
 
 /// Computes the true average spend per calendar occurrence for each weekday
 /// (1 = Monday .. 7 = Sunday) across [expenses] inside the active window.
-Map<int, double> computeAverageSpendByWeekday(
+Map<int, Money> computeAverageSpendByWeekday(
   List<Expense> expenses, {
   int? trailingMonths,
 }) {
-  final result = {for (var i = 1; i <= 7; i++) i: 0.0};
+  final result = {for (var i = 1; i <= 7; i++) i: Money.zero};
   if (expenses.isEmpty) return result;
 
   final now = DateTime.now();
@@ -31,12 +32,12 @@ Map<int, double> computeAverageSpendByWeekday(
   }
   final windowEnd = DateTime(now.year, now.month, now.day);
 
-  final Map<int, double> totalByDay = {for (var i = 1; i <= 7; i++) i: 0.0};
+  final Map<int, Money> totalByDay = {for (var i = 1; i <= 7; i++) i: Money.zero};
   for (final exp in expenses) {
     final d = DateTime(exp.date.year, exp.date.month, exp.date.day);
     if (!d.isBefore(windowStart) && !d.isAfter(windowEnd)) {
       totalByDay[exp.date.weekday] =
-          (totalByDay[exp.date.weekday] ?? 0.0) + exp.amount;
+          (totalByDay[exp.date.weekday] ?? Money.zero) + exp.amount;
     }
   }
 
@@ -50,7 +51,7 @@ Map<int, double> computeAverageSpendByWeekday(
 
   for (int w = 1; w <= 7; w++) {
     final occ = occurrencesByDay[w] ?? 0;
-    result[w] = occ > 0 ? (totalByDay[w]! / occ) : 0.0;
+    result[w] = occ > 0 ? totalByDay[w]!.divideByInt(occ) : Money.zero;
   }
   return result;
 }
@@ -77,9 +78,9 @@ class _WeeklyHeatmapState extends ConsumerState<WeeklyHeatmap> {
     );
 
     final maxSpend = avgByDay.values.isEmpty
-        ? 1.0
+        ? Money.one
         : avgByDay.values.reduce((a, b) => a > b ? a : b);
-    final safeMax = maxSpend == 0.0 ? 1.0 : maxSpend;
+    final safeMax = maxSpend.isZero ? Money.one : maxSpend;
 
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const options = [(3, '3M'), (6, '6M'), (null, 'All')];
@@ -166,11 +167,11 @@ class _WeeklyHeatmapState extends ConsumerState<WeeklyHeatmap> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: List.generate(7, (index) {
               final weekday = index + 1;
-              final avgSpend = avgByDay[weekday] ?? 0.0;
-              final intensity = (avgSpend / safeMax).clamp(0.0, 1.0);
+              final avgSpend = avgByDay[weekday] ?? Money.zero;
+              final intensity = avgSpend.ratioTo(safeMax).clamp(0.0, 1.0);
 
               final baseColor = context.appColors.primary;
-              final cellColor = avgSpend == 0.0
+              final cellColor = avgSpend.isZero
                   ? context.appColors.outlineVariant.withValues(alpha: 0.2)
                   : baseColor.withValues(alpha: 0.2 + (0.8 * intensity));
 

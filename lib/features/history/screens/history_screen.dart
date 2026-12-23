@@ -16,6 +16,7 @@ import '../../../core/providers/currency_provider.dart';
 import '../../../core/providers/privacy_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import 'widgets/transaction_action_sheet.dart';
@@ -904,7 +905,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final sorted = map.keys.toList()..sort((a, b) => b.compareTo(a));
     return sorted.map((key) {
       final monthExpenses = map[key]!;
-      final total = monthExpenses.fold(0.0, (s, e) => s + e.amount);
+      final total = Money.sum(monthExpenses.map((e) => e.amount));
       final dt = DateFormat('yyyy-MM').parse(key);
       final label = DateFormat('MMMM yyyy').format(dt);
       return _MonthGroup(label: label, expenses: monthExpenses, total: total);
@@ -915,7 +916,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 class _MonthGroup {
   final String label;
   final List<Expense> expenses;
-  final double total;
+  final Money total;
   const _MonthGroup({required this.label, required this.expenses, required this.total});
 }
 

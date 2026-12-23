@@ -13,6 +13,7 @@ import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../models/ledger_entry.dart';
@@ -59,7 +60,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         .where((e) => e.person.id == info.person.id)
         .map((e) => e.entry)
         .toList();
-    double net = 0;
+    Money net = Money.zero;
     for (final e in personEntries) {
       net += e.direction == LedgerDirection.owedToMe ? e.amount : -e.amount;
     }
@@ -68,7 +69,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
       context: context,
       personName: info.person.name,
       phone: storedPhone,
-      netBalance: net > 0 ? net : info.entry.amount,
+      netBalance: net.isPositive ? net : info.entry.amount,
       unsettledEntries: personEntries.isNotEmpty ? personEntries : [info.entry],
       currencyCode: currencyCode,
       onPhoneSaved: (phone) async {
@@ -224,8 +225,8 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
             return const _AllSettledEmptyView();
           }
 
-          double totalToCollect = 0;
-          double totalToPay = 0;
+          Money totalToCollect = Money.zero;
+          Money totalToPay = Money.zero;
           int collectCount = 0;
           int payCount = 0;
 
@@ -523,11 +524,11 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
 // =============================================================================
 
 class _RemindersHeroSummary extends StatelessWidget {
-  final double totalToCollect;
-  final double totalToPay;
+  final Money totalToCollect;
+  final Money totalToPay;
   final int collectCount;
   final int payCount;
-  final double netBalance;
+  final Money netBalance;
   final String currencyCode;
   final bool isMasked;
 
@@ -544,13 +545,14 @@ class _RemindersHeroSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final isNetPositive = netBalance >= 0;
+    final isNetPositive = !netBalance.isNegative;
     final gross = totalToCollect + totalToPay;
-    final collectRatio =
-        gross > 0 ? (totalToCollect / gross).clamp(0.05, 0.95) : 0.5;
+    final collectRatio = gross.isPositive
+        ? totalToCollect.ratioTo(gross).clamp(0.05, 0.95)
+        : 0.5;
 
-    final netDisplay = netBalance == 0
-        ? formatCurrency(0, currencyCode, isMasked: isMasked)
+    final netDisplay = netBalance.isZero
+        ? formatCurrency(Money.zero, currencyCode, isMasked: isMasked)
         : '${isNetPositive ? '+' : '-'}${formatCurrency(netBalance.abs(), currencyCode, isMasked: isMasked)}';
 
     return Container(

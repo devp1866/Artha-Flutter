@@ -7,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/services/app_haptics.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/money.dart';
 import '../../../expenses/models/expense.dart';
 import '../../../history/providers/history_paginated_provider.dart';
 
@@ -22,17 +23,17 @@ class TagBreakdownSection extends ConsumerWidget {
     final colors = context.appColors;
     final currencyCode = ref.watch(currencyProvider);
 
-    final totals = <String, double>{};
+    final totals = <String, Money>{};
     final names = <String, String>{};
     for (final e in expenses) {
       for (final t in e.tags) {
-        totals[t.id] = (totals[t.id] ?? 0) + e.amount;
+        totals[t.id] = (totals[t.id] ?? Money.zero) + e.amount;
         names[t.id] = t.name;
       }
     }
     final top = totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final top5 = top.take(5).toList();
-    final maxVal = top5.isEmpty ? 1.0 : top5.first.value;
+    final maxVal = top5.isEmpty ? Money.one : top5.first.value;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -59,7 +60,7 @@ class TagBreakdownSection extends ConsumerWidget {
             )
           else
             ...top5.map((entry) {
-              final fraction = (entry.value / maxVal).clamp(0.0, 1.0);
+              final fraction = entry.value.ratioTo(maxVal).clamp(0.0, 1.0);
               return InkWell(
                 borderRadius: AppRadius.smAll,
                 onTap: () {

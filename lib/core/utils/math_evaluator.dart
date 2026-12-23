@@ -14,7 +14,7 @@ class _ExprDecimal {
 
   static _ExprDecimal parse(String raw) {
     var sanitized = raw.trim().replaceAll(',', '');
-    if (sanitized.isEmpty) throw FormatException('Empty expression token');
+    if (sanitized.isEmpty) throw const FormatException('Empty expression token');
 
     var isNegative = false;
     if (sanitized.startsWith('-')) {

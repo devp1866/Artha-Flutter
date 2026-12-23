@@ -7,9 +7,10 @@ import '../../../core/services/app_haptics.dart';
 import '../../../core/services/receipt_ocr_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 
 class ReceiptScanReviewResult {
-  final double amount;
+  final Money amount;
   final String? note;
   final DateTime date;
   final String categoryId;
@@ -207,11 +208,7 @@ class _ReceiptReviewSheetBodyState extends State<_ReceiptReviewSheetBody> {
     super.initState();
     final initialAmount = widget.parsed.totalAmount;
     _amountCtrl = TextEditingController(
-      text: initialAmount == null
-          ? ''
-          : (initialAmount == initialAmount.roundToDouble()
-              ? initialAmount.toInt().toString()
-              : initialAmount.toStringAsFixed(2)),
+      text: initialAmount == null ? '' : initialAmount.toInputString(),
     );
     _noteCtrl = TextEditingController(text: widget.parsed.merchantName ?? '');
     _date = widget.parsed.date ?? DateTime.now();
@@ -241,12 +238,10 @@ class _ReceiptReviewSheetBodyState extends State<_ReceiptReviewSheetBody> {
     super.dispose();
   }
 
-  void _selectCandidate(double val) {
+  void _selectCandidate(Money val) {
     AppHaptics.selectionClick();
     setState(() {
-      _amountCtrl.text = val == val.roundToDouble()
-          ? val.toInt().toString()
-          : val.toStringAsFixed(2);
+      _amountCtrl.text = val.toInputString();
     });
   }
 
@@ -263,8 +258,8 @@ class _ReceiptReviewSheetBodyState extends State<_ReceiptReviewSheetBody> {
   }
 
   void _apply() {
-    final val = double.tryParse(_amountCtrl.text.trim().replaceAll(',', ''));
-    if (val == null || val <= 0) {
+    final val = Money.tryParse(_amountCtrl.text);
+    if (val == null || !val.isPositive) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter or select a valid amount.')),
       );

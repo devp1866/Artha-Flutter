@@ -242,7 +242,7 @@ class InsightComputationService {
     }
 
     int highestDow = 1;
-    Money maxAvg = Money.fromMinorUnits(-1);
+    Money maxAvg = const Money.fromMinorUnits(-1);
     final perDayAvgs = <String, Money>{};
     final dowNames = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 

@@ -334,7 +334,7 @@ abstract final class ReceiptOcrParser {
     if (subtotal != null && taxSum.isPositive) {
       final expected = subtotal + taxSum;
       for (final amt in scores.keys.toList()) {
-        if ((amt - expected).abs() <= Money.fromMinorUnits(150)) {
+        if ((amt - expected).abs() <= const Money.fromMinorUnits(150)) {
           scores[amt] = scores[amt]! + 65.0;
         }
       }

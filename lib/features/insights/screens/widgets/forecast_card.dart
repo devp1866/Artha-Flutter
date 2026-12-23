@@ -106,7 +106,7 @@ class ForecastCard extends ConsumerWidget {
                       style: AppTextStyles.bodyLg(
                           color: context.appColors.onSurface),
                     ),
-                    if (forecast.subscriptionCost > 0)
+                    if (forecast.subscriptionCost.isPositive)
                       Text(
                         'incl. ${formatCurrency(forecast.subscriptionCost, currencyCode, isMasked: isMasked)} subscriptions',
                         style: AppTextStyles.bodySm(

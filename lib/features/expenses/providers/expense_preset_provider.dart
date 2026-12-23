@@ -96,7 +96,7 @@ class ExpensePresetsNotifier extends StateNotifier<List<ExpensePreset>> {
       // Ensure not duplicate of an existing custom preset
       final isDup = _customPresets.any((p) =>
           p.title.toLowerCase() == title.toLowerCase() &&
-          (p.amount - sample.amount).abs() < Money.fromMinorUnits(10));
+          (p.amount - sample.amount).abs() < const Money.fromMinorUnits(10));
 
       if (!isDup) {
         analyticalSuggestions.add(ExpensePreset(

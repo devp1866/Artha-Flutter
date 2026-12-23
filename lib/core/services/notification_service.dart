@@ -854,7 +854,7 @@ class NotificationService {
 
     // Find top category id
     String? topCatId;
-    Money maxCatTotal = Money.fromMinorUnits(-1);
+    Money maxCatTotal = const Money.fromMinorUnits(-1);
     categoryTotals.forEach((key, val) {
       if (val > maxCatTotal) {
         maxCatTotal = val;

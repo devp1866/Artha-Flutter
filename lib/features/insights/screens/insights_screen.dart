@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/services/entitlement_service.dart';
 import '../../../core/services/report_service.dart';
@@ -294,15 +295,15 @@ class InsightsScreen extends ConsumerWidget {
                                       monthlyReimbursementsTotalProvider(
                                           selectedMonth),
                                     );
-                                    if (reimbursed <= 0) {
+                                    if (!reimbursed.isPositive) {
                                       return const SizedBox.shrink();
                                     }
-                                    final grossSpent = periodExpenses.fold<double>(
-                                      0.0,
-                                      (s, e) => s + e.amount,
+                                    final grossSpent = Money.sum(
+                                      periodExpenses.map((e) => e.amount),
                                     );
-                                    final netSpent = (grossSpent - reimbursed)
-                                        .clamp(0.0, double.infinity);
+                                    final rawNet = grossSpent - reimbursed;
+                                    final netSpent =
+                                        rawNet.isNegative ? Money.zero : rawNet;
                                     final currencyCode =
                                         ref.watch(currencyProvider);
                                     final colors = context.appColors;
@@ -561,14 +562,14 @@ class InsightsScreen extends ConsumerWidget {
 
     final currencyCode = ref.read(currencyProvider);
     final budgets = ref.read(monthlyBudgetsProvider).valueOrNull ?? const [];
-    final overallBudget = budgets
-        .where((b) => b.categoryId == null)
-        .fold<double>(0.0, (s, b) => s + b.amount);
+    final overallBudget = Money.sum(
+      budgets.where((b) => b.categoryId == null).map((b) => b.amount),
+    );
 
     final ledgerPeople =
         ref.read(ledgerPeopleProvider).valueOrNull ?? const [];
     final activeLedger = ledgerPeople
-        .where((pb) => pb.netBalance.abs() > 0.01)
+        .where((pb) => !pb.netBalance.isZero)
         .map((pb) => (name: pb.person.name, netBalance: pb.netBalance))
         .toList();
 
@@ -578,7 +579,7 @@ class InsightsScreen extends ConsumerWidget {
       isMonth ? '$monthLabel Report' : 'All-Time Statement',
       ref,
       currencyCode: currencyCode,
-      budgetTotal: isMonth && overallBudget > 0 ? overallBudget : null,
+      budgetTotal: isMonth && overallBudget.isPositive ? overallBudget : null,
       ledgerSummary: activeLedger,
     );
   }
@@ -588,9 +589,11 @@ class InsightsScreen extends ConsumerWidget {
     final result = <MonthTotal>[];
     for (int i = count - 1; i >= 0; i--) {
       final m = DateTime(now.year, now.month - i);
-      final total = all
-          .where((e) => e.date.year == m.year && e.date.month == m.month)
-          .fold(0.0, (s, e) => s + e.amount);
+      final total = Money.sum(
+        all
+            .where((e) => e.date.year == m.year && e.date.month == m.month)
+            .map((e) => e.amount),
+      );
       result.add(MonthTotal(month: m, total: total));
     }
     return result;
