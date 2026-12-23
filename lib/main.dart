@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9,6 +11,7 @@ import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/database/artha_local_db.dart';
+import 'core/security/secure_storage_service.dart';
 import 'core/services/offline_cache_service.dart';
 import 'features/auth/widgets/biometric_lock_overlay.dart';
 import 'features/auth/widgets/app_switcher_privacy_veil.dart';
@@ -37,12 +40,24 @@ Future<void> main() async {
   final supabaseAnonKey = ((isEnvLoaded ? dotenv.env['SUPABASE_ANON_KEY'] : null) ?? const String.fromEnvironment('SUPABASE_ANON_KEY')).replaceAll('"', '').trim();
   final sentryDsn = ((isEnvLoaded ? dotenv.env['SENTRY_DSN'] : null) ?? const String.fromEnvironment('SENTRY_DSN')).replaceAll('"', '').trim();
 
+  final prefs = await SharedPreferences.getInstance();
+
+  // Store Supabase session in Keystore/Keychain, migrating existing session
+  // from SharedPreferences so users stay signed in across the upgrade.
+  final projectRef = Uri.tryParse(supabaseUrl)?.host.split('.').first ?? 'artha';
+  final sessionKey = 'sb-$projectRef-auth-token';
+  final secureSessionStorage = SecureSupabaseLocalStorage(
+    persistSessionKey: sessionKey,
+    legacyPrefs: prefs,
+  );
+
   // Initialise Supabase
   await Supabase.initialize(
     url: supabaseUrl,
     publishableKey: supabaseAnonKey,
-    authOptions: const FlutterAuthClientOptions(
+    authOptions: FlutterAuthClientOptions(
       authFlowType: AuthFlowType.pkce, // recommended for mobile
+      localStorage: secureSessionStorage,
     ),
   );
 
@@ -52,8 +67,14 @@ Future<void> main() async {
   // Initialize entitlement service (scaffolding)
   await EntitlementService().init(Supabase.instance.client);
 
-  final prefs = await SharedPreferences.getInstance();
-  final localDb = await ArthaLocalDb.open();
+  // Open SQLCipher-encrypted local DB on Android/iOS with Keystore/Keychain key
+  final ArthaLocalDb localDb;
+  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+    final dbKey = await const SecureDatabaseKeyStore().getOrCreateKey();
+    localDb = await ArthaLocalDb.openEncrypted(password: dbKey);
+  } else {
+    localDb = await ArthaLocalDb.open();
+  }
   final offlineCache = OfflineCacheService(prefs, localDb);
   await offlineCache.initAndWarm(
     Supabase.instance.client.auth.currentUser?.id,
