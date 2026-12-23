@@ -18,6 +18,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/transaction_text_parser.dart';
+import '../../accounts/providers/account_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
@@ -54,6 +55,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   final _customCategoryCtrl = TextEditingController();
   late String _selectedCategoryId;
   late DateTime _selectedDate;
+  String? _selectedAccountId;
   final List<Tag> _selectedTags = [];
   bool _isSaving = false;
   bool _isScanningReceipt = false;
@@ -72,6 +74,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       _noteCtrl.text = widget.existing!.note ?? '';
       _selectedCategoryId = widget.existing!.categoryId;
       _selectedDate = widget.existing!.date;
+      _selectedAccountId = widget.existing!.accountId;
       _selectedTags.addAll(widget.existing!.tags);
       if (ref.read(categoryProvider).every((c) => c.id != _selectedCategoryId)) {
         _customCategoryCtrl.text = _selectedCategoryId;
@@ -80,6 +83,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     } else {
       _selectedCategoryId = ref.read(categoryProvider).first.id;
       _selectedDate = DateTime.now();
+      _selectedAccountId = ref.read(lastUsedAccountIdProvider);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _checkClipboardForAlert();
       });
@@ -315,6 +319,43 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.stackGap),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final accounts = ref.watch(activeAccountsProvider);
+                      if (accounts.isEmpty) return const SizedBox.shrink();
+                      final effectiveAccount =
+                          accounts.any((a) => a.id == _selectedAccountId)
+                              ? _selectedAccountId
+                              : null;
+                      return Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: AppSpacing.stackGap),
+                        child: DropdownButtonFormField<String?>(
+                          initialValue: effectiveAccount,
+                          decoration: const InputDecoration(
+                            labelText: 'Paid via (optional)',
+                            prefixIcon:
+                                Icon(Icons.account_balance_wallet_outlined),
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: null,
+                              child: Text('Not specified'),
+                            ),
+                            ...accounts.map(
+                              (a) => DropdownMenuItem(
+                                value: a.id,
+                                child: Text('${a.name} (${a.type.label})'),
+                              ),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            setState(() => _selectedAccountId = v);
+                          },
+                        ),
+                      );
+                    },
+                  ),
                   _TagsSection(
                     selectedTags: _selectedTags,
                     onTagsChanged: (tags) => setState(() {

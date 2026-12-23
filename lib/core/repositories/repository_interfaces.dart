@@ -1,6 +1,8 @@
+import '../../features/accounts/models/account.dart';
 import '../../features/analytics/models/budget.dart';
 import '../../features/categories/models/category.dart';
 import '../../features/expenses/models/expense.dart';
+import '../../features/incomes/models/income.dart';
 import '../../features/insights/models/insight_data.dart';
 import '../../features/ledger/models/ledger_entry.dart';
 import '../../features/ledger/models/ledger_person.dart';
@@ -125,4 +127,23 @@ abstract interface class IInsightRepository {
   Future<InsightData?> fetchInsight(String userId, DateTime month);
   Future<List<InsightData>> fetchRecentInsights(String userId, int count);
   Future<void> upsertInsight(InsightData data);
+}
+
+abstract interface class IAccountRepository {
+  Future<List<Account>> fetchAll(String userId);
+  Future<List<Account>> ensureDefaultAccounts(String userId);
+  Future<Account> insert(Account account);
+  Future<Account> update(Account account);
+  Future<void> setArchived(String id, {required String userId, required bool isArchived});
+}
+
+abstract interface class IIncomeRepository {
+  Future<List<Income>> fetchMonth({
+    required String userId,
+    required DateTime month,
+  });
+  Future<List<Income>> fetchAll({required String userId});
+  Future<Income> insert(Income income);
+  Future<Income> update(Income income);
+  Future<void> delete(String id, {String? userId});
 }

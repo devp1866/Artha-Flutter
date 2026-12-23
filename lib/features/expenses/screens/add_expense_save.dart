@@ -120,6 +120,8 @@ extension _AddExpenseSave on _AddExpenseScreenState {
             amount: effectiveAmount,
             date: _selectedDate,
             note: finalNote,
+            accountId: _selectedAccountId,
+            clearAccountId: _selectedAccountId == null,
             tags: finalTags,
           ),
         );
@@ -132,9 +134,18 @@ extension _AddExpenseSave on _AddExpenseScreenState {
             amount: effectiveAmount,
             date: _selectedDate,
             note: finalNote,
+            accountId: _selectedAccountId,
             createdAt: DateTime.now(),
             tags: finalTags,
           ),
+        );
+      }
+
+      if (_selectedAccountId != null) {
+        unawaited(
+          ref
+              .read(lastUsedAccountIdProvider.notifier)
+              .setLastUsed(_selectedAccountId),
         );
       }
 
