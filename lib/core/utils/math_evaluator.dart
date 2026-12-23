@@ -1,38 +1,116 @@
-import 'currency_decimal.dart';
+import 'money.dart';
 
-/// A safe mathematical expression evaluator designed for fintech and expense apps.
-/// Evaluates expressions supporting +, -, *, /, ×, ÷ with standard operator precedence
-/// using [CurrencyDecimal] to eliminate IEEE-754 binary floating-point drift.
+/// Exact fixed-point arithmetic used internally during multi-step expression
+/// evaluation so intermediate operations (`*`, `/`) keep 4 decimal places
+/// before rounding once to integer minor units ([Money]).
+class _ExprDecimal {
+  static const int _scale = 10000;
+  static final BigInt _scaleBig = BigInt.from(_scale);
+  static final BigInt _halfScale = BigInt.from(_scale ~/ 2);
+  static final BigInt _paiseFactor = BigInt.from(100);
+
+  final BigInt _scaled;
+  const _ExprDecimal._(this._scaled);
+
+  static _ExprDecimal parse(String raw) {
+    var sanitized = raw.trim().replaceAll(',', '');
+    if (sanitized.isEmpty) throw FormatException('Empty expression token');
+
+    var isNegative = false;
+    if (sanitized.startsWith('-')) {
+      isNegative = true;
+      sanitized = sanitized.substring(1);
+    } else if (sanitized.startsWith('+')) {
+      sanitized = sanitized.substring(1);
+    }
+    if (sanitized.isEmpty || sanitized == '.') {
+      throw FormatException('Invalid numeric token: "$raw"');
+    }
+
+    final parts = sanitized.split('.');
+    if (parts.length > 2) {
+      throw FormatException('Invalid numeric token: "$raw"');
+    }
+    final wholeStr = parts[0];
+    final fracStr = parts.length == 2 ? parts[1] : '';
+    if (wholeStr.isNotEmpty && !RegExp(r'^\d+$').hasMatch(wholeStr)) {
+      throw FormatException('Invalid numeric token: "$raw"');
+    }
+    if (fracStr.isNotEmpty && !RegExp(r'^\d+$').hasMatch(fracStr)) {
+      throw FormatException('Invalid numeric token: "$raw"');
+    }
+
+    final whole = wholeStr.isEmpty ? BigInt.zero : BigInt.parse(wholeStr);
+    final paddedFrac = fracStr.length >= 4
+        ? fracStr.substring(0, 4)
+        : fracStr.padRight(4, '0');
+    var total = whole * _scaleBig + BigInt.parse(paddedFrac);
+    if (fracStr.length > 4 && fracStr.codeUnitAt(4) >= 53) {
+      total += BigInt.one;
+    }
+    return _ExprDecimal._(isNegative ? -total : total);
+  }
+
+  bool get isZero => _scaled == BigInt.zero;
+
+  _ExprDecimal operator +(_ExprDecimal other) =>
+      _ExprDecimal._(_scaled + other._scaled);
+
+  _ExprDecimal operator -(_ExprDecimal other) =>
+      _ExprDecimal._(_scaled - other._scaled);
+
+  _ExprDecimal operator *(_ExprDecimal other) {
+    final product = _scaled * other._scaled;
+    final rounded = product >= BigInt.zero
+        ? (product + _halfScale) ~/ _scaleBig
+        : (product - _halfScale) ~/ _scaleBig;
+    return _ExprDecimal._(rounded);
+  }
+
+  _ExprDecimal operator /(_ExprDecimal other) {
+    if (other.isZero) throw UnsupportedError('Division by zero');
+    final numerator = _scaled * _scaleBig;
+    final half = other._scaled.abs() ~/ BigInt.two;
+    final isNeg = (numerator.isNegative != other._scaled.isNegative) &&
+        numerator != BigInt.zero;
+    final absQ = (numerator.abs() + half) ~/ other._scaled.abs();
+    return _ExprDecimal._(isNeg ? -absQ : absQ);
+  }
+
+  Money toMoney() {
+    final isNeg = _scaled.isNegative;
+    final absVal = _scaled.abs();
+    final half = _paiseFactor ~/ BigInt.two;
+    final minor = (absVal + half) ~/ _paiseFactor;
+    if (minor == BigInt.zero) return Money.zero;
+    return Money.fromMinorUnits((isNeg ? -minor : minor).toInt());
+  }
+}
+
+/// Safe mathematical expression evaluator for the fintech calculator keypad.
+/// Supports `+`, `-`, `*`, `/`, `×`, `÷` with standard operator precedence and
+/// exact fixed-point intermediate arithmetic returning [Money].
 class MathEvaluator {
   MathEvaluator._();
 
-  /// Evaluates [rawExpression] and returns the computed [CurrencyDecimal], or `null` if invalid.
-  static CurrencyDecimal? evaluateDecimal(String? rawExpression) {
+  /// Evaluates [rawExpression] and returns exact integer-backed [Money], or `null` if invalid.
+  /// Handles commas, spaces, unicode operators, and trailing incomplete operators gracefully.
+  static Money? evaluateMoney(String? rawExpression) {
     if (rawExpression == null) return null;
     var sanitized = rawExpression.trim().replaceAll(',', '');
     if (sanitized.isEmpty) return null;
 
-    // Replace unicode operators with standard ascii
     sanitized = sanitized.replaceAll('×', '*').replaceAll('÷', '/');
-
-    // Strip trailing incomplete operators (e.g. "150 +" -> "150")
     sanitized = sanitized.replaceAll(RegExp(r'[\+\-\*/]+$'), '').trim();
     if (sanitized.isEmpty) return null;
 
     try {
       final tokens = _tokenize(sanitized);
       if (tokens.isEmpty) return null;
-      return _parseExpression(tokens);
+      return _parseExpression(tokens).toMoney();
     } catch (_) {
       return null;
     }
-  }
-
-  /// Evaluates [rawExpression] and returns the computed [double], or `null` if invalid.
-  /// Handles commas, symbols, spaces, and incomplete trailing operators gracefully.
-  static double? evaluate(String? rawExpression) {
-    final decimal = evaluateDecimal(rawExpression);
-    return decimal?.toDouble();
   }
 
   static List<String> _tokenize(String expression) {
@@ -46,12 +124,9 @@ class MathEvaluator {
       }
     }
 
-    for (int i = 0; i < expression.length; i++) {
+    for (var i = 0; i < expression.length; i++) {
       final char = expression[i];
-
-      if (char == ' ') {
-        continue;
-      }
+      if (char == ' ') continue;
 
       if (char == '+' || char == '*' || char == '/') {
         flushBuffer();
@@ -62,10 +137,10 @@ class MathEvaluator {
           tokens.add(char);
         } else {
           final isUnary = tokens.isEmpty ||
-              (tokens.last == '+' ||
-                  tokens.last == '-' ||
-                  tokens.last == '*' ||
-                  tokens.last == '/');
+              tokens.last == '+' ||
+              tokens.last == '-' ||
+              tokens.last == '*' ||
+              tokens.last == '/';
           if (isUnary) {
             buffer.write(char);
           } else {
@@ -76,7 +151,6 @@ class MathEvaluator {
           char == '.') {
         buffer.write(char);
       } else {
-        // Unexpected character
         return [];
       }
     }
@@ -85,52 +159,40 @@ class MathEvaluator {
     return tokens;
   }
 
-  static CurrencyDecimal _parseExpression(List<String> tokens) {
-    // Two-pass parser: 1st pass for * and /, 2nd pass for + and -
-    final intermediateTokens = <dynamic>[];
-
-    int i = 0;
+  static _ExprDecimal _parseExpression(List<String> tokens) {
+    final intermediate = <Object>[];
+    var i = 0;
     while (i < tokens.length) {
       final token = tokens[i];
       if (token == '*' || token == '/') {
-        if (intermediateTokens.isEmpty || i + 1 >= tokens.length) {
+        if (intermediate.isEmpty || i + 1 >= tokens.length) {
           throw const FormatException('Malformed expression');
         }
-        final prevVal = intermediateTokens.removeLast() as CurrencyDecimal;
-        final nextVal = CurrencyDecimal.parse(tokens[i + 1]);
-        if (token == '/') {
-          if (nextVal.isZero) throw UnsupportedError('Division by zero');
-          intermediateTokens.add(prevVal / nextVal);
-        } else {
-          intermediateTokens.add(prevVal * nextVal);
-        }
+        final prev = intermediate.removeLast() as _ExprDecimal;
+        final next = _ExprDecimal.parse(tokens[i + 1]);
+        intermediate.add(token == '/' ? prev / next : prev * next);
         i += 2;
       } else if (token == '+' || token == '-') {
-        intermediateTokens.add(token);
+        intermediate.add(token);
         i++;
       } else {
-        intermediateTokens.add(CurrencyDecimal.parse(token));
+        intermediate.add(_ExprDecimal.parse(token));
         i++;
       }
     }
 
-    if (intermediateTokens.isEmpty) {
-      throw const FormatException('Empty tokens');
+    if (intermediate.isEmpty) {
+      throw const FormatException('Empty expression');
     }
 
-    CurrencyDecimal result = intermediateTokens[0] as CurrencyDecimal;
-    int j = 1;
-    while (j < intermediateTokens.length) {
-      final op = intermediateTokens[j] as String;
-      final nextVal = intermediateTokens[j + 1] as CurrencyDecimal;
-      if (op == '+') {
-        result = result + nextVal;
-      } else if (op == '-') {
-        result = result - nextVal;
-      }
+    var result = intermediate[0] as _ExprDecimal;
+    var j = 1;
+    while (j < intermediate.length) {
+      final op = intermediate[j] as String;
+      final next = intermediate[j + 1] as _ExprDecimal;
+      result = op == '+' ? result + next : result - next;
       j += 2;
     }
-
     return result;
   }
 }

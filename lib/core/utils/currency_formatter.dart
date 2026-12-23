@@ -1,6 +1,8 @@
 import 'dart:ui' show Locale;
 import 'package:intl/intl.dart';
 
+import 'money.dart';
+
 const List<String> supportedCurrencies = [
   'USD',
   'EUR',
@@ -48,20 +50,33 @@ String inferCurrencyFromLocale(Locale? locale, {String fallback = 'USD'}) {
 
 /// Formats a financial [amount] according to [currencyCode] with locale awareness.
 /// For INR, uses the Indian numbering system (Lakhs & Crores: e.g. ₹1,50,000.00).
-String formatCurrency(double amount, String currencyCode, {bool isMasked = false}) {
+/// Uses integer minor units directly with zero binary floating-point conversion.
+String formatCurrency(Money amount, String currencyCode, {bool isMasked = false}) {
   final symbol = getCurrencySymbol(currencyCode);
   if (isMasked) {
     return '$symbol••••••';
   }
 
-  final locale = currencyCode.toUpperCase() == 'INR' ? 'en_IN' : 'en_US';
-  final format = NumberFormat.simpleCurrency(name: currencyCode, locale: locale);
-  return format.format(amount);
+  final upper = currencyCode.toUpperCase();
+  final locale = upper == 'INR' ? 'en_IN' : 'en_US';
+  final sign = amount.isNegative ? '-' : '';
+
+  if (upper == 'JPY') {
+    final roundedWhole = amount.abs().toRoundedWholeUnits();
+    final grouped = NumberFormat.decimalPattern(locale).format(roundedWhole);
+    return '$sign$symbol$grouped';
+  }
+
+  final absUnits = amount.minorUnits.abs();
+  final wholeInt = absUnits ~/ Money.scale;
+  final fracStr = (absUnits % Money.scale).toString().padLeft(2, '0');
+  final groupedWhole = NumberFormat.decimalPattern(locale).format(wholeInt);
+  return '$sign$symbol$groupedWhole.$fracStr';
 }
 
 /// Whole-unit currency formatting without decimal places (e.g. ₹1,25,000).
 String formatCurrencyWhole(
-  double amount,
+  Money amount,
   String currencyCode, {
   bool isMasked = false,
 }) {
@@ -71,47 +86,45 @@ String formatCurrencyWhole(
   }
 
   final locale = currencyCode.toUpperCase() == 'INR' ? 'en_IN' : 'en_US';
-  final format = NumberFormat.currency(
-    locale: locale,
-    symbol: symbol,
-    decimalDigits: 0,
-  );
-  return format.format(amount);
+  final sign = amount.isNegative ? '-' : '';
+  final roundedWhole = amount.abs().toRoundedWholeUnits();
+  final grouped = NumberFormat.decimalPattern(locale).format(roundedWhole);
+  return '$sign$symbol$grouped';
 }
 
 /// Compact currency formatting for charts, cards, and summaries (e.g. ₹1.5L, ₹25k, $2.5M).
-String formatCompactCurrency(double amount, String currencyCode, {bool isMasked = false}) {
+String formatCompactCurrency(Money amount, String currencyCode, {bool isMasked = false}) {
   final symbol = getCurrencySymbol(currencyCode);
   if (isMasked) {
     return '$symbol••••';
   }
 
-  final isNegative = amount < 0;
-  final abs = amount.abs();
+  final sign = amount.isNegative ? '-' : '';
+  final absMinor = amount.minorUnits.abs();
+
+  String formatScaled(int unitMinor, String suffix) {
+    final tenths = (BigInt.from(absMinor) * BigInt.from(10) +
+            BigInt.from(unitMinor ~/ 2)) ~/
+        BigInt.from(unitMinor);
+    final whole = tenths ~/ BigInt.from(10);
+    final frac = (tenths % BigInt.from(10)).toInt();
+    final formatted = frac == 0 ? '$whole' : '$whole.$frac';
+    return '$sign$symbol$formatted$suffix';
+  }
 
   if (currencyCode.toUpperCase() == 'INR') {
-    if (abs >= 10000000) {
-      final cr = abs / 10000000;
-      final formatted = cr.truncateToDouble() == cr ? cr.toInt().toString() : cr.toStringAsFixed(1);
-      return '${isNegative ? '-' : ''}$symbol${formatted}Cr';
-    } else if (abs >= 100000) {
-      final l = abs / 100000;
-      final formatted = l.truncateToDouble() == l ? l.toInt().toString() : l.toStringAsFixed(1);
-      return '${isNegative ? '-' : ''}$symbol${formatted}L';
-    } else if (abs >= 1000) {
-      final k = abs / 1000;
-      final formatted = k.truncateToDouble() == k ? k.toInt().toString() : k.toStringAsFixed(1);
-      return '${isNegative ? '-' : ''}$symbol${formatted}k';
+    if (absMinor >= 10000000 * Money.scale) {
+      return formatScaled(10000000 * Money.scale, 'Cr');
+    } else if (absMinor >= 100000 * Money.scale) {
+      return formatScaled(100000 * Money.scale, 'L');
+    } else if (absMinor >= 1000 * Money.scale) {
+      return formatScaled(1000 * Money.scale, 'k');
     }
   } else {
-    if (abs >= 1000000) {
-      final m = abs / 1000000;
-      final formatted = m.truncateToDouble() == m ? m.toInt().toString() : m.toStringAsFixed(1);
-      return '${isNegative ? '-' : ''}$symbol${formatted}M';
-    } else if (abs >= 1000) {
-      final k = abs / 1000;
-      final formatted = k.truncateToDouble() == k ? k.toInt().toString() : k.toStringAsFixed(1);
-      return '${isNegative ? '-' : ''}$symbol${formatted}k';
+    if (absMinor >= 1000000 * Money.scale) {
+      return formatScaled(1000000 * Money.scale, 'M');
+    } else if (absMinor >= 1000 * Money.scale) {
+      return formatScaled(1000 * Money.scale, 'k');
     }
   }
 

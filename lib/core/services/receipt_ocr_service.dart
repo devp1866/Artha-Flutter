@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/utils/money.dart';
 import '../../core/utils/transaction_text_parser.dart';
 
 enum ReceiptScanConfidence { high, medium, low }
@@ -30,10 +31,10 @@ class OcrLineObservation {
 }
 
 class ParsedReceiptData {
-  final double? totalAmount;
-  final List<double> candidateAmounts;
-  final double? subtotalAmount;
-  final double? taxAmount;
+  final Money? totalAmount;
+  final List<Money> candidateAmounts;
+  final Money? subtotalAmount;
+  final Money? taxAmount;
   final String? merchantName;
   final DateTime? date;
   final String? categoryHint;
@@ -52,7 +53,7 @@ class ParsedReceiptData {
     required this.confidence,
   });
 
-  bool get hasUsableAmount => totalAmount != null && totalAmount! > 0;
+  bool get hasUsableAmount => totalAmount != null && totalAmount!.isPositive;
 }
 
 class ReceiptOcrException implements Exception {
@@ -249,9 +250,9 @@ abstract final class ReceiptOcrParser {
       );
     }
 
-    final scores = <double, double>{};
-    double? subtotal;
-    double taxSum = 0.0;
+    final scores = <Money, double>{};
+    Money? subtotal;
+    Money taxSum = Money.zero;
 
     final totalRowsCount = rows.length;
 
@@ -310,7 +311,7 @@ abstract final class ReceiptOcrParser {
         }
 
         // Has explicit decimal currency precision (.00, .50) or currency symbol
-        if (row.contains('.') && amt.toStringAsFixed(2).split('.').last != '00') {
+        if (row.contains('.') && !amt.isWhole) {
           score += 6.0;
         }
         if (RegExp(r'(?:₹|rs\.?|inr|\$|€|£|¥)', caseSensitive: false)
@@ -330,10 +331,10 @@ abstract final class ReceiptOcrParser {
     }
 
     // Consistency boost: if subtotal + tax ~= candidate amount, boost that total strongly!
-    if (subtotal != null && taxSum > 0) {
+    if (subtotal != null && taxSum.isPositive) {
       final expected = subtotal + taxSum;
       for (final amt in scores.keys.toList()) {
-        if ((amt - expected).abs() <= 1.5) {
+        if ((amt - expected).abs() <= Money.fromMinorUnits(150)) {
           scores[amt] = scores[amt]! + 65.0;
         }
       }
@@ -376,7 +377,7 @@ abstract final class ReceiptOcrParser {
       totalAmount: bestTotal,
       candidateAmounts: candidateAmounts,
       subtotalAmount: subtotal,
-      taxAmount: taxSum > 0 ? taxSum : null,
+      taxAmount: taxSum.isPositive ? taxSum : null,
       merchantName: merchant,
       date: date,
       categoryHint: parsedHint?.categoryHint,
@@ -398,7 +399,7 @@ abstract final class ReceiptOcrParser {
         lower.contains('utr');
   }
 
-  static List<double> _extractRowAmounts(String row) {
+  static List<Money> _extractRowAmounts(String row) {
     // Strip dates and percentages so "18%" or "29/11/2026" aren't mistaken for rupee amounts.
     final cleaned = row
         .replaceAll(_percentRegex, ' ')
@@ -412,14 +413,14 @@ abstract final class ReceiptOcrParser {
         )
         .replaceAll(RegExp(r'\b\d{1,2}:\d{2}(?::\d{2})?\b'), ' ');
 
-    final values = <double>[];
+    final values = <Money>[];
     for (final m in _amountRegex.allMatches(cleaned)) {
       final rawNum = m.group(1)?.replaceAll(',', '');
       if (rawNum == null) continue;
       // Ignore long integer codes (>= 7 integer digits with no decimal) such as phone/PIN/barcodes
       if (!rawNum.contains('.') && rawNum.length >= 7) continue;
-      final parsed = double.tryParse(rawNum);
-      if (parsed != null && parsed > 0 && parsed <= 1000000) {
+      final parsed = Money.tryParse(rawNum);
+      if (parsed != null && parsed.isPositive && parsed <= Money.fromMajor(1000000)) {
         values.add(parsed);
       }
     }
