@@ -16,7 +16,7 @@ import '../../features/tags/models/tag.dart';
 /// Indexed SQLite local store for offline-first financial records, recurring
 /// schedules, subscriptions, sync queues, and dead-letter recovery.
 class ArthaLocalDb {
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String _dbFileName = 'artha_local.db';
 
   final Database _db;
@@ -71,6 +71,7 @@ class ArthaLocalDb {
         note TEXT,
         import_job_id TEXT,
         created_at TEXT NOT NULL,
+        updated_at TEXT,
         tags_json TEXT NOT NULL
       )
     ''');
@@ -88,7 +89,8 @@ class ArthaLocalDb {
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         name TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        updated_at TEXT
       )
     ''');
     await db.execute(
@@ -106,7 +108,8 @@ class ArthaLocalDb {
         note TEXT,
         entry_date TEXT NOT NULL,
         is_settled INTEGER NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        updated_at TEXT
       )
     ''');
     await db.execute(
@@ -121,7 +124,8 @@ class ArthaLocalDb {
         name TEXT NOT NULL,
         icon TEXT,
         color TEXT,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        updated_at TEXT
       )
     ''');
     await db.execute(
@@ -134,7 +138,8 @@ class ArthaLocalDb {
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         name TEXT NOT NULL,
-        color TEXT
+        color TEXT,
+        updated_at TEXT
       )
     ''');
     await db.execute(
@@ -152,7 +157,8 @@ class ArthaLocalDb {
         frequency TEXT NOT NULL,
         next_date TEXT NOT NULL,
         is_active INTEGER NOT NULL DEFAULT 1,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        updated_at TEXT
       )
     ''');
     await db.execute(
@@ -171,7 +177,8 @@ class ArthaLocalDb {
         next_renewal_date TEXT NOT NULL,
         is_active INTEGER NOT NULL,
         previous_amount INTEGER,
-        amount_changed_at TEXT
+        amount_changed_at TEXT,
+        updated_at TEXT
       )
     ''');
     await db.execute(
@@ -227,6 +234,30 @@ class ArthaLocalDb {
     if (oldVersion < 2) {
       await _migrateV1RealToV2IntegerPaise(db);
     }
+    if (oldVersion < 3) {
+      await _migrateV2AddUpdatedAt(db);
+    }
+  }
+
+  /// Adds nullable `updated_at TEXT` columns for two-device conflict detection
+  /// without touching any existing rows or queued mutations.
+  static Future<void> _migrateV2AddUpdatedAt(Database db) async {
+    const tables = [
+      'expenses',
+      'ledger_people',
+      'ledger_entries',
+      'custom_categories',
+      'tags',
+      'recurring_expenses',
+      'subscriptions',
+    ];
+    for (final table in tables) {
+      final cols = await db.rawQuery('PRAGMA table_info($table)');
+      final hasCol = cols.any((c) => c['name'] == 'updated_at');
+      if (!hasCol) {
+        await db.execute('ALTER TABLE $table ADD COLUMN updated_at TEXT');
+      }
+    }
   }
 
   /// Migrates all monetary columns from `REAL` (v1) to `INTEGER` paise (v2)
@@ -245,6 +276,7 @@ class ArthaLocalDb {
         note TEXT,
         import_job_id TEXT,
         created_at TEXT NOT NULL,
+        updated_at TEXT,
         tags_json TEXT NOT NULL
       )
     ''');
@@ -280,7 +312,8 @@ class ArthaLocalDb {
         note TEXT,
         entry_date TEXT NOT NULL,
         is_settled INTEGER NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        updated_at TEXT
       )
     ''');
     await db.execute('''
@@ -311,7 +344,8 @@ class ArthaLocalDb {
         frequency TEXT NOT NULL,
         next_date TEXT NOT NULL,
         is_active INTEGER NOT NULL DEFAULT 1,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        updated_at TEXT
       )
     ''');
     await db.execute('''
@@ -345,7 +379,8 @@ class ArthaLocalDb {
         next_renewal_date TEXT NOT NULL,
         is_active INTEGER NOT NULL,
         previous_amount INTEGER,
-        amount_changed_at TEXT
+        amount_changed_at TEXT,
+        updated_at TEXT
       )
     ''');
     await db.execute('''
@@ -397,6 +432,7 @@ class ArthaLocalDb {
         'note': e.note,
         'import_job_id': e.importJobId,
         'created_at': e.createdAt.toIso8601String(),
+        'updated_at': e.updatedAt,
         'tags_json': jsonEncode(e.tags.map((t) => t.toMap()).toList()),
       };
 
@@ -412,6 +448,7 @@ class ArthaLocalDb {
       note: row['note'] as String?,
       importJobId: row['import_job_id'] as String?,
       createdAt: DateTime.parse(row['created_at'] as String),
+      updatedAt: row['updated_at'] as String?,
       tags: decodedTags
           .map((t) => Tag.fromMap(Map<String, dynamic>.from(t as Map)))
           .toList(),
@@ -423,6 +460,7 @@ class ArthaLocalDb {
         'user_id': pItem.userId,
         'name': pItem.name,
         'created_at': pItem.createdAt.toIso8601String(),
+        'updated_at': pItem.updatedAt,
       };
 
   static LedgerPerson ledgerPersonFromRow(Map<String, Object?> row) =>
@@ -431,6 +469,7 @@ class ArthaLocalDb {
         userId: row['user_id'] as String,
         name: row['name'] as String,
         createdAt: DateTime.parse(row['created_at'] as String),
+        updatedAt: row['updated_at'] as String?,
       );
 
   static Map<String, Object?> ledgerEntryToRow(LedgerEntry e) => {
@@ -443,6 +482,7 @@ class ArthaLocalDb {
         'entry_date': e.date.toIso8601String(),
         'is_settled': e.isSettled ? 1 : 0,
         'created_at': e.createdAt.toIso8601String(),
+        'updated_at': e.updatedAt,
       };
 
   static LedgerEntry ledgerEntryFromRow(Map<String, Object?> row) =>
@@ -456,6 +496,7 @@ class ArthaLocalDb {
         date: DateTime.parse(row['entry_date'] as String),
         isSettled: ((row['is_settled'] as num?) ?? 0) == 1,
         createdAt: DateTime.parse(row['created_at'] as String),
+        updatedAt: row['updated_at'] as String?,
       );
 
   static Map<String, Object?> customCategoryToRow(CustomCategory c) => {
@@ -465,6 +506,7 @@ class ArthaLocalDb {
         'icon': c.icon,
         'color': c.color,
         'created_at': c.createdAt.toIso8601String(),
+        'updated_at': c.updatedAt,
       };
 
   static CustomCategory customCategoryFromRow(Map<String, Object?> row) =>
@@ -475,6 +517,7 @@ class ArthaLocalDb {
         icon: row['icon'] as String?,
         color: row['color'] as String?,
         createdAt: DateTime.parse(row['created_at'] as String),
+        updatedAt: row['updated_at'] as String?,
       );
 
   static Map<String, Object?> tagToRow(Tag t) => {
@@ -482,6 +525,7 @@ class ArthaLocalDb {
         'user_id': t.userId,
         'name': t.name,
         'color': t.color,
+        'updated_at': t.updatedAt,
       };
 
   static Tag tagFromRow(Map<String, Object?> row) => Tag(
@@ -489,6 +533,7 @@ class ArthaLocalDb {
         userId: row['user_id'] as String,
         name: row['name'] as String,
         color: row['color'] as String?,
+        updatedAt: row['updated_at'] as String?,
       );
 
   static Map<String, Object?> recurringToRow(RecurringExpense r) => {
@@ -501,6 +546,7 @@ class ArthaLocalDb {
         'next_date': r.nextDate.toIso8601String(),
         'is_active': r.isActive ? 1 : 0,
         'created_at': r.createdAt.toIso8601String(),
+        'updated_at': r.updatedAt,
       };
 
   static RecurringExpense recurringFromRow(Map<String, Object?> row) =>
@@ -514,6 +560,7 @@ class ArthaLocalDb {
         nextDate: DateTime.parse(row['next_date'] as String),
         isActive: ((row['is_active'] as num?) ?? 1) == 1,
         createdAt: DateTime.parse(row['created_at'] as String),
+        updatedAt: row['updated_at'] as String?,
       );
 
   static Map<String, Object?> subscriptionToRow(
@@ -532,6 +579,7 @@ class ArthaLocalDb {
         'is_active': s.isActive ? 1 : 0,
         'previous_amount': previousAmount?.minorUnits,
         'amount_changed_at': amountChangedAt?.toIso8601String(),
+        'updated_at': s.updatedAt,
       };
 
   static Subscription subscriptionFromRow(Map<String, Object?> row) =>
@@ -544,6 +592,7 @@ class ArthaLocalDb {
         billingCycle: row['billing_cycle'] as String,
         nextRenewalDate: DateTime.parse(row['next_renewal_date'] as String),
         isActive: ((row['is_active'] as num?) ?? 1) == 1,
+        updatedAt: row['updated_at'] as String?,
       );
 
   // ===========================================================================

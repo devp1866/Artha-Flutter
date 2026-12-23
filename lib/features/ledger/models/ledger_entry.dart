@@ -20,6 +20,7 @@ class LedgerEntry {
   final DateTime date;
   final bool isSettled;
   final DateTime createdAt;
+  final String? updatedAt;
 
   const LedgerEntry({
     required this.id,
@@ -31,6 +32,7 @@ class LedgerEntry {
     required this.date,
     this.isSettled = false,
     required this.createdAt,
+    this.updatedAt,
   });
 
   factory LedgerEntry.fromMap(Map<String, dynamic> map) {
@@ -44,6 +46,7 @@ class LedgerEntry {
       date: DateTime.parse(map['entry_date'] as String),
       isSettled: (map['is_settled'] as bool?) ?? false,
       createdAt: DateTime.parse(map['created_at'] as String),
+      updatedAt: map['updated_at'] as String?,
     );
   }
 
@@ -67,6 +70,7 @@ class LedgerEntry {
         'entry_date': date.toIso8601String(),
         'is_settled': isSettled,
         'created_at': createdAt.toIso8601String(),
+        if (updatedAt != null) 'updated_at': updatedAt,
       };
 
   LedgerEntry copyWith({
@@ -79,6 +83,7 @@ class LedgerEntry {
     DateTime? date,
     bool? isSettled,
     DateTime? createdAt,
+    String? updatedAt,
   }) =>
       LedgerEntry(
         id: id ?? this.id,
@@ -90,5 +95,6 @@ class LedgerEntry {
         date: date ?? this.date,
         isSettled: isSettled ?? this.isSettled,
         createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
       );
 }

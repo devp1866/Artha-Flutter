@@ -6,6 +6,7 @@ class CustomCategory {
   final String? icon; // store as codePoint string or name, let's use codePoint string
   final String? color;
   final DateTime createdAt;
+  final String? updatedAt;
 
   const CustomCategory({
     required this.id,
@@ -14,6 +15,7 @@ class CustomCategory {
     this.icon,
     this.color,
     required this.createdAt,
+    this.updatedAt,
   });
 
   factory CustomCategory.fromMap(Map<String, dynamic> map) {
@@ -24,6 +26,7 @@ class CustomCategory {
       icon: map['icon'] as String?,
       color: map['color'] as String?,
       createdAt: DateTime.parse(map['created_at'] as String),
+      updatedAt: map['updated_at'] as String?,
     );
   }
 
@@ -45,6 +48,7 @@ class CustomCategory {
       'icon': icon,
       'color': color,
       'created_at': createdAt.toIso8601String(),
+      if (updatedAt != null) 'updated_at': updatedAt,
     };
   }
 
@@ -55,6 +59,7 @@ class CustomCategory {
     String? icon,
     String? color,
     DateTime? createdAt,
+    String? updatedAt,
   }) {
     return CustomCategory(
       id: id ?? this.id,
@@ -63,6 +68,7 @@ class CustomCategory {
       icon: icon ?? this.icon,
       color: color ?? this.color,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }
