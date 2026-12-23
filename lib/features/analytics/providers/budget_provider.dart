@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/money.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../models/budget.dart';
@@ -49,7 +50,7 @@ class BudgetRepository {
   Future<void> updateBudget(Budget b) async {
     await _client
         .from('budgets')
-        .update({'amount': b.amount})
+        .update({'amount': b.amount.toDecimalString()})
         .eq('id', b.id);
   }
 
@@ -195,11 +196,11 @@ final autoRenewBudgetsProvider =
 });
 
 class BudgetPaceProjection {
-  final double spent;
-  final double budget;
-  final double dailyRate;
-  final double projectedEndSpend;
-  final double safeDailyAllowance;
+  final Money spent;
+  final Money budget;
+  final Money dailyRate;
+  final Money projectedEndSpend;
+  final Money safeDailyAllowance;
   final int daysElapsed;
   final int daysRemaining;
   final bool isOverBudget;
@@ -223,12 +224,12 @@ class BudgetPaceProjection {
 /// Computes current-month pace & exhaustion projection for a budget.
 /// Returns `null` when [budget] <= 0 or [month] is not the active calendar month.
 BudgetPaceProjection? computeBudgetPaceProjection({
-  required double spent,
-  required double budget,
+  required Money spent,
+  required Money budget,
   required DateTime month,
   DateTime? now,
 }) {
-  if (budget <= 0) return null;
+  if (!budget.isPositive) return null;
   final clock = now ?? DateTime.now();
   if (month.year != clock.year || month.month != clock.month) {
     return null;
@@ -237,8 +238,8 @@ BudgetPaceProjection? computeBudgetPaceProjection({
   final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
   final daysElapsed = clock.day.clamp(1, daysInMonth);
   final daysRemaining = (daysInMonth - daysElapsed).clamp(0, 31);
-  final dailyRate = spent / daysElapsed;
-  final projectedEndSpend = dailyRate * daysInMonth;
+  final dailyRate = spent.divideByInt(daysElapsed);
+  final projectedEndSpend = spent.multiplyByFraction(daysInMonth, daysElapsed);
   final remaining = budget - spent;
   final isOverBudget = spent > budget;
   final willExceed = !isOverBudget && projectedEndSpend > budget;
@@ -246,13 +247,13 @@ BudgetPaceProjection? computeBudgetPaceProjection({
   double? daysUntilExhausted;
   if (isOverBudget) {
     daysUntilExhausted = 0;
-  } else if (dailyRate > 0 && remaining > 0) {
-    daysUntilExhausted = remaining / dailyRate;
+  } else if (dailyRate.isPositive && remaining.isPositive) {
+    daysUntilExhausted = remaining.ratioTo(dailyRate);
   }
 
-  final safeDaily = (remaining > 0 && daysRemaining > 0)
-      ? remaining / daysRemaining
-      : 0.0;
+  final safeDaily = (remaining.isPositive && daysRemaining > 0)
+      ? remaining.divideByInt(daysRemaining)
+      : Money.zero;
 
   return BudgetPaceProjection(
     spent: spent,

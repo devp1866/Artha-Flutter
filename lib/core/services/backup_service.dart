@@ -176,7 +176,8 @@ class BackupService {
     final now = DateTime.now();
     final jsonMap = {
       'app': 'Artha',
-      'version': 1,
+      'version': 2,
+      'money_unit': 'minor_units',
       'exported_at': now.toIso8601String(),
       'user_id': userId,
       'counts': counts.toMap(),

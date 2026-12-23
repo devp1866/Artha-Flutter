@@ -2,11 +2,12 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/money.dart';
 
 class SplitReimbursement {
   final String entryId;
   final String personName;
-  final double amount;
+  final Money amount;
   final DateTime recoveredAt;
 
   const SplitReimbursement({
@@ -19,7 +20,7 @@ class SplitReimbursement {
   Map<String, dynamic> toJson() => {
         'entryId': entryId,
         'personName': personName,
-        'amount': amount,
+        'amount_paise': amount.minorUnits,
         'recoveredAt': recoveredAt.toIso8601String(),
       };
 
@@ -27,20 +28,23 @@ class SplitReimbursement {
       SplitReimbursement(
         entryId: json['entryId'] as String,
         personName: json['personName'] as String? ?? '',
-        amount: (json['amount'] as num).toDouble(),
+        amount: Money.fromMap(json),
         recoveredAt: DateTime.parse(json['recoveredAt'] as String),
       );
 }
 
 /// Pure helper returning total split reimbursements recovered inside [month].
-double computeMonthReimbursementTotal(
+Money computeMonthReimbursementTotal(
   List<SplitReimbursement> items,
   DateTime month,
 ) {
-  return items
-      .where((r) =>
-          r.recoveredAt.year == month.year && r.recoveredAt.month == month.month)
-      .fold<double>(0.0, (sum, r) => sum + r.amount);
+  return Money.sum(
+    items
+        .where((r) =>
+            r.recoveredAt.year == month.year &&
+            r.recoveredAt.month == month.month)
+        .map((r) => r.amount),
+  );
 }
 
 class SplitReimbursementNotifier
@@ -85,10 +89,10 @@ class SplitReimbursementNotifier
   Future<void> recordReimbursement({
     required String entryId,
     required String personName,
-    required double amount,
+    required Money amount,
     DateTime? recoveredAt,
   }) async {
-    if (amount <= 0) return;
+    if (!amount.isPositive) return;
     final record = SplitReimbursement(
       entryId: entryId,
       personName: personName,
@@ -116,7 +120,7 @@ final splitReimbursementProvider = StateNotifierProvider<
 });
 
 final monthlyReimbursementsTotalProvider =
-    Provider.family<double, DateTime>((ref, month) {
+    Provider.family<Money, DateTime>((ref, month) {
   final list = ref.watch(splitReimbursementProvider);
   return computeMonthReimbursementTotal(list, month);
 });

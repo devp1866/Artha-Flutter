@@ -4,13 +4,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/money.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../models/subscription.dart';
 
 class SubscriptionPriceChange {
-  final double previousAmount;
-  final double currentAmount;
+  final Money previousAmount;
+  final Money currentAmount;
   final DateTime? detectedAt;
 
   const SubscriptionPriceChange({
@@ -19,10 +20,10 @@ class SubscriptionPriceChange {
     this.detectedAt,
   });
 
-  double get delta => currentAmount - previousAmount;
+  Money get delta => currentAmount - previousAmount;
   double get percentChange =>
-      previousAmount > 0 ? (delta / previousAmount) * 100 : 0.0;
-  bool get isIncrease => delta > 0;
+      previousAmount.isPositive ? delta.ratioTo(previousAmount) * 100 : 0.0;
+  bool get isIncrease => delta.isPositive;
 }
 
 class SubscriptionRepository {
@@ -63,7 +64,7 @@ class SubscriptionRepository {
 
   Future<Subscription> update(
     Subscription sub, {
-    double? previousAmount,
+    Money? previousAmount,
   }) async {
     final row = await _client
         .from('subscriptions')
@@ -118,7 +119,7 @@ final subscriptionPriceChangesProvider =
   final cache = ref.watch(offlineCacheServiceProvider);
   final dbChanges = userId != null
       ? cache.getSubscriptionPriceChanges(userId)
-      : const <String, ({double previousAmount, DateTime? changedAt})>{};
+      : const <String, ({Money previousAmount, DateTime? changedAt})>{};
   final allExpenses =
       ref.watch(allExpensesProvider).valueOrNull ?? const <Expense>[];
 
@@ -132,7 +133,7 @@ final subscriptionPriceChangesProvider =
 /// Pure helper computing subscription price-change alerts for UI & tests.
 Map<String, SubscriptionPriceChange> computeSubscriptionPriceChanges({
   required List<Subscription> subs,
-  required Map<String, ({double previousAmount, DateTime? changedAt})>
+  required Map<String, ({Money previousAmount, DateTime? changedAt})>
       cachedChanges,
   required List<Expense> historicalExpenses,
 }) {
@@ -140,7 +141,7 @@ Map<String, SubscriptionPriceChange> computeSubscriptionPriceChanges({
 
   for (final sub in subs) {
     final cached = cachedChanges[sub.id];
-    if (cached != null && (sub.amount - cached.previousAmount).abs() >= 0.01) {
+    if (cached != null && sub.amount != cached.previousAmount) {
       result[sub.id] = SubscriptionPriceChange(
         previousAmount: cached.previousAmount,
         currentAmount: sub.amount,
@@ -157,7 +158,7 @@ Map<String, SubscriptionPriceChange> computeSubscriptionPriceChanges({
       ..sort((a, b) => b.date.compareTo(a.date));
     if (matching.isNotEmpty) {
       final lastBilled = matching.first.amount;
-      if ((sub.amount - lastBilled).abs() >= 0.01) {
+      if (sub.amount != lastBilled) {
         result[sub.id] = SubscriptionPriceChange(
           previousAmount: lastBilled,
           currentAmount: sub.amount,
@@ -219,7 +220,7 @@ class SubscriptionsNotifier
     final prior = state.valueOrNull
         ?.where((s) => s.id == sub.id)
         .firstOrNull;
-    final previousAmount = prior != null && (prior.amount - sub.amount).abs() >= 0.01
+    final previousAmount = prior != null && prior.amount != sub.amount
         ? prior.amount
         : null;
 

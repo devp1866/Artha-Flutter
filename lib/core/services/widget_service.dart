@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/money.dart';
 
 // =============================================================================
 // Widget Service
@@ -91,44 +92,44 @@ class WidgetService {
 
   /// Updates the home screen widget for the Personal Ledger sub-app.
   static Future<void> updateLedgerWidget({
-    required double netBalance,
-    required double youllGet,
-    required double youOwe,
+    required Money netBalance,
+    required Money youllGet,
+    required Money youOwe,
     String currencyCode = 'INR',
   }) async {
     try {
-      final formattedNet = (netBalance == 0)
-          ? formatCurrency(0, currencyCode)
-          : '${netBalance > 0 ? '+' : '-'}${formatCurrency(netBalance.abs(), currencyCode)}';
+      final formattedNet = netBalance.isZero
+          ? formatCurrency(Money.zero, currencyCode)
+          : '${netBalance.isPositive ? '+' : '-'}${formatCurrency(netBalance.abs(), currencyCode)}';
       final formattedReceive = formatCurrency(youllGet, currencyCode);
       final formattedPay = formatCurrency(youOwe, currencyCode);
-      final status = netBalance > 0
+      final status = netBalance.isPositive
           ? 'People owe you'
-          : (netBalance < 0 ? 'You owe' : 'All settled up');
+          : (netBalance.isNegative ? 'You owe' : 'All settled up');
 
       await _flush({
         _keyLedgerNetFormatted: formattedNet,
         _keyLedgerStatus: status,
         _keyLedgerReceiveFormatted: formattedReceive,
         _keyLedgerPayFormatted: formattedPay,
-        _keyLedgerNet: netBalance.toStringAsFixed(2),
+        _keyLedgerNet: netBalance.toDecimalString(),
       });
     } catch (_) {}
   }
 
   /// Updates the home screen widgets with the latest spend and budget figures.
   static Future<void> updateMonthlyTotal({
-    required double total,
+    required Money total,
     required String monthLabel,
-    double? budgetRemaining,
-    double? budgetTotal,
+    Money? budgetRemaining,
+    Money? budgetTotal,
     String currencyCode = 'INR',
   }) async {
     try {
       final formattedTotal = formatCurrency(total, currencyCode);
       final effectiveBudget = budgetTotal ??
-          (budgetRemaining != null ? (total + budgetRemaining) : 0.0);
-      final hasBudget = effectiveBudget > 0;
+          (budgetRemaining != null ? (total + budgetRemaining) : Money.zero);
+      final hasBudget = effectiveBudget.isPositive;
 
       final String formattedRemaining;
       final int usedPct;
@@ -140,10 +141,10 @@ class WidgetService {
         statusLabel = 'Set a Budget';
       } else {
         final rawRemaining = effectiveBudget - total;
-        formattedRemaining = rawRemaining >= 0
+        formattedRemaining = !rawRemaining.isNegative
             ? '${formatCurrency(rawRemaining, currencyCode)} left'
             : '${formatCurrency(rawRemaining.abs(), currencyCode)} over';
-        usedPct = ((total / effectiveBudget) * 100).round().clamp(0, 100);
+        usedPct = (total.ratioTo(effectiveBudget) * 100).round().clamp(0, 100);
         if (usedPct > 90) {
           statusLabel = 'Approaching Limit';
         } else if (usedPct > 75) {
@@ -157,17 +158,18 @@ class WidgetService {
         _keyMonthTotalFormatted: formattedTotal,
         _keyMonthLabel: monthLabel,
         _keyBudgetRemainingFormatted: formattedRemaining,
-        _keyMonthTotal: total.toStringAsFixed(2),
-        _keyBudgetTotal: effectiveBudget.toStringAsFixed(2),
+        _keyMonthTotal: total.toDecimalString(),
+        _keyBudgetTotal: effectiveBudget.toDecimalString(),
         _keyBudgetPercent: usedPct.toString(),
         _keyBudgetStatusLabel: statusLabel,
         _keyBudgetHasBudget: hasBudget ? 'true' : 'false',
       };
       if (budgetRemaining != null) {
-        delta[_keyBudgetRemaining] = budgetRemaining.toStringAsFixed(2);
+        delta[_keyBudgetRemaining] = budgetRemaining.toDecimalString();
       } else if (hasBudget) {
+        final rem = effectiveBudget - total;
         delta[_keyBudgetRemaining] =
-            (effectiveBudget - total).clamp(0.0, double.infinity).toStringAsFixed(2);
+            (rem.isNegative ? Money.zero : rem).toDecimalString();
       } else {
         delta[_keyBudgetRemaining] = '0.00';
       }
@@ -179,7 +181,7 @@ class WidgetService {
   /// Updates the Spending by Category analytics widget.
   static Future<void> updateCategoryWidget({
     required List<Map<String, dynamic>> topCategories,
-    required double totalSpend,
+    required Money totalSpend,
     String currencyCode = 'INR',
   }) async {
     try {
@@ -193,7 +195,7 @@ class WidgetService {
         delta[_keyCatTopColor] = top['color'] as String;
       } else {
         delta[_keyCatTopName] = 'No Expenses';
-        delta[_keyCatTopAmount] = formatCurrency(0, currencyCode);
+        delta[_keyCatTopAmount] = formatCurrency(Money.zero, currencyCode);
         delta[_keyCatTopPercent] = '0%';
         delta[_keyCatTopColor] = '8B5CF6';
       }

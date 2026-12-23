@@ -7,9 +7,10 @@ import 'package:printing/printing.dart';
 import '../../features/categories/providers/category_provider.dart';
 import '../../features/expenses/models/expense.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/money.dart';
 
 /// Lightweight summary of an active ledger contact balance for PDF exports.
-typedef LedgerPdfSummary = ({String name, double netBalance});
+typedef LedgerPdfSummary = ({String name, Money netBalance});
 
 class ReportService {
   /// Formats a currency value safely for PDF rendering.
@@ -17,7 +18,7 @@ class ReportService {
   /// When offline/fallback Helvetica is used, substitutes the ASCII currency code
   /// so symbols like ₹ never render as missing-glyph squares.
   static String formatPdfAmount(
-    double amount,
+    Money amount,
     String currencyCode, {
     required bool hasUnicodeFont,
   }) {
@@ -34,7 +35,7 @@ class ReportService {
     String title,
     WidgetRef ref, {
     String currencyCode = 'USD',
-    double? budgetTotal,
+    Money? budgetTotal,
     List<LedgerPdfSummary> ledgerSummary = const [],
   }) async {
     pw.Font? regularFont;
@@ -58,18 +59,19 @@ class ReportService {
           : null,
     );
 
-    String fmt(double amt) =>
+    String fmt(Money amt) =>
         formatPdfAmount(amt, currencyCode, hasUnicodeFont: hasUnicodeFont);
 
-    final totalSpent = expenses.fold(0.0, (s, e) => s + e.amount);
+    final totalSpent = Money.sum(expenses.map((e) => e.amount));
     final avgExpense =
-        expenses.isNotEmpty ? totalSpent / expenses.length : 0.0;
+        expenses.isNotEmpty ? totalSpent.divideByInt(expenses.length) : Money.zero;
 
     // Category breakdown
-    final Map<String, double> catTotals = {};
+    final Map<String, Money> catTotals = {};
     final Map<String, int> catCounts = {};
     for (final e in expenses) {
-      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? 0) + e.amount;
+      catTotals[e.categoryId] =
+          (catTotals[e.categoryId] ?? Money.zero) + e.amount;
       catCounts[e.categoryId] = (catCounts[e.categoryId] ?? 0) + 1;
     }
     final sortedCats = catTotals.entries.toList()
@@ -177,7 +179,7 @@ class ReportService {
                               fontSize: 16, fontWeight: pw.FontWeight.bold)),
                     ],
                   ),
-                  if (budgetTotal != null && budgetTotal > 0)
+                  if (budgetTotal != null && budgetTotal.isPositive)
                     pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
@@ -186,7 +188,7 @@ class ReportService {
                                 fontSize: 11, color: PdfColors.grey700)),
                         pw.SizedBox(height: 4),
                         pw.Text(
-                          '${fmt(budgetTotal)} (${((totalSpent / budgetTotal) * 100).round()}%)',
+                          '${fmt(budgetTotal)} (${(totalSpent.ratioTo(budgetTotal) * 100).round()}%)',
                           style: pw.TextStyle(
                             fontSize: 13,
                             fontWeight: pw.FontWeight.bold,
@@ -241,8 +243,8 @@ class ReportService {
                   ),
                   ...sortedCats.map((e) {
                     final cat = ref.read(categoryProvider.notifier).byId(e.key);
-                    final share = totalSpent > 0
-                        ? ((e.value / totalSpent) * 100).toStringAsFixed(1)
+                    final share = totalSpent.isPositive
+                        ? (e.value.ratioTo(totalSpent) * 100).toStringAsFixed(1)
                         : '0.0';
                     return pw.TableRow(
                       children: [
@@ -294,7 +296,7 @@ class ReportService {
                     ],
                   ),
                   ...ledgerSummary.map((item) {
-                    final owesYou = item.netBalance > 0;
+                    final owesYou = item.netBalance.isPositive;
                     return pw.TableRow(
                       children: [
                         pw.Padding(

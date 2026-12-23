@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/money.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
 import '../../expenses/providers/expense_provider.dart';
@@ -109,8 +110,8 @@ class HistoryFilters {
 
 class HistoryFilteredSummary {
   final int count;
-  final double totalAmount;
-  final double averageAmount;
+  final Money totalAmount;
+  final Money averageAmount;
 
   const HistoryFilteredSummary({
     required this.count,
@@ -138,18 +139,17 @@ List<Expense> filterAndSortExpenses({
 
   // Check comparison syntax: >=500, <=200, >500, <200
   String? amountOp;
-  double? amountThreshold;
+  Money? amountThreshold;
   if (queryLower.isNotEmpty) {
     final opMatch =
         RegExp(r'^(>=|<=|>|<)\s*([\d,]+(?:\.\d+)?)$').firstMatch(queryLower);
     if (opMatch != null) {
       amountOp = opMatch.group(1);
-      amountThreshold =
-          double.tryParse(opMatch.group(2)!.replaceAll(',', ''));
+      amountThreshold = Money.tryParse(opMatch.group(2));
     }
   }
 
-  final numericQuery = double.tryParse(queryLower.replaceAll(',', ''));
+  final numericQuery = Money.tryParse(queryLower);
   final tagQuery =
       queryLower.startsWith('#') ? queryLower.substring(1).trim() : queryLower;
 
@@ -188,8 +188,8 @@ List<Expense> filterAndSortExpenses({
       final tagMatch = tagQuery.isNotEmpty &&
           e.tags.any((t) => t.name.toLowerCase().contains(tagQuery));
       final amountMatch = numericQuery != null &&
-          ((e.amount - numericQuery).abs() < 0.01 ||
-              e.amount.toStringAsFixed(2).contains(queryLower));
+          (e.amount == numericQuery ||
+              e.amount.toDecimalString().contains(queryLower));
 
       if (!noteMatch && !catMatch && !tagMatch && !amountMatch) {
         return false;
@@ -275,8 +275,8 @@ final historyFilteredSummaryProvider =
     filters: filters,
     categories: categories,
   );
-  final total = matched.fold(0.0, (sum, e) => sum + e.amount);
-  final avg = matched.isNotEmpty ? total / matched.length : 0.0;
+  final total = Money.sum(matched.map((e) => e.amount));
+  final avg = matched.isNotEmpty ? total.divideByInt(matched.length) : Money.zero;
   return HistoryFilteredSummary(
     count: matched.length,
     totalAmount: total,

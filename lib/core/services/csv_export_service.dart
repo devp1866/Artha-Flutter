@@ -38,7 +38,7 @@ class CsvExportService {
 
       rows.add([
         DateFormat('yyyy-MM-dd').format(expense.date),
-        expense.amount,
+        expense.amount.toDecimalString(),
         category.name,
         'Expense',
         expenseTags,

@@ -13,6 +13,7 @@ import '../../features/settings/models/import_job.dart';
 import '../../features/settings/providers/import_job_provider.dart';
 import '../../features/categories/providers/category_provider.dart';
 import '../supabase/supabase_provider.dart';
+import '../utils/money.dart';
 
 class ExcelImportService {
   final Ref _ref;
@@ -264,11 +265,11 @@ class ExcelImportService {
     return null;
   }
 
-  double? _parseAmount(String amountStr) {
-    return double.tryParse(amountStr.replaceAll(RegExp(r'[^0-9.]'), ''));
+  Money? _parseAmount(String amountStr) {
+    return Money.tryParse(amountStr.replaceAll(RegExp(r'[^0-9.\-]'), ''));
   }
 
-  Expense _createPreviewExpense(DateTime date, double amount, String categoryStr) {
+  Expense _createPreviewExpense(DateTime date, Money amount, String categoryStr) {
     return Expense(
       id: '',
       userId: '',

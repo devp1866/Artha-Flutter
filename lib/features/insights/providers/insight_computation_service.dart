@@ -1,6 +1,7 @@
 import 'dart:math';
 
 
+import '../../../core/utils/money.dart';
 import '../../analytics/models/budget.dart';
 import '../../analytics/providers/budget_provider.dart';
 import '../../expenses/models/expense.dart';
@@ -80,7 +81,7 @@ class InsightComputationService {
     final daysInMonth = _daysInMonth(targetMonth.year, targetMonth.month);
     
     // Active subscriptions not already reflected in this month's expenses
-    double subscriptionCost = 0;
+    Money subscriptionCost = Money.zero;
     if (isCurrentMonth) {
       try {
         final subs = await _subRepo.fetchAll(userId);
@@ -93,29 +94,37 @@ class InsightComputationService {
           if (!captured) subscriptionCost += s.monthlyCost;
         }
       } catch (_) {
-        subscriptionCost = 0;
+        subscriptionCost = Money.zero;
       }
     }
 
-    double projectedMonthTotal = 0;
+    Money projectedMonthTotal = Money.zero;
     if (isCurrentMonth) {
       final elapsedDays = max(1, now.day);
-      final dailyRateSoFar = currentTotal / elapsedDays;
-      projectedMonthTotal = dailyRateSoFar * daysInMonth + subscriptionCost;
+      projectedMonthTotal =
+          currentTotal.multiplyByFraction(daysInMonth, elapsedDays) +
+              subscriptionCost;
     } else {
       projectedMonthTotal = currentTotal;
     }
 
-    double totalTrailing3Month = _sum(trailing3MonthsExpenses);
+    final totalTrailing3Month = _sum(trailing3MonthsExpenses);
     // Number of days in the 3 previous months
     final daysInT3M = _daysInMonth(t3m1.year, t3m1.month) +
         _daysInMonth(t3m2.year, t3m2.month) +
         _daysInMonth(t3m3.year, t3m3.month);
-    
-    final trailing3MonthDailyRate = daysInT3M > 0 ? totalTrailing3Month / daysInT3M : 0.0;
-    final onTrack = isCurrentMonth 
-        ? projectedMonthTotal <= (trailing3MonthDailyRate * daysInMonth * 1.1) // within 10% tolerance
-        : currentTotal <= (trailing3MonthDailyRate * daysInMonth * 1.1);
+
+    final trailing3MonthDailyRate = daysInT3M > 0
+        ? totalTrailing3Month.divideByInt(daysInT3M)
+        : Money.zero;
+    final toleranceCap = daysInT3M > 0
+        ? totalTrailing3Month
+            .multiplyByFraction(daysInMonth, daysInT3M)
+            .multiplyByRatio(1.1)
+        : Money.zero;
+    final onTrack = isCurrentMonth
+        ? projectedMonthTotal <= toleranceCap
+        : currentTotal <= toleranceCap;
 
     final forecast = Forecast(
       projectedMonthTotal: projectedMonthTotal,
@@ -128,7 +137,9 @@ class InsightComputationService {
     final patterns = _calculateSpendingPatterns(currentMonthExpenses);
 
     // --- Month Comparison ---
-    final pctChange = lastTotal > 0 ? ((currentTotal - lastTotal) / lastTotal) * 100 : 0.0;
+    final pctChange = lastTotal.isPositive
+        ? (currentTotal - lastTotal).ratioTo(lastTotal) * 100
+        : 0.0;
     
     final categoryTotalsCurrent = _groupByCategory(currentMonthExpenses);
     final categoryTotalsLast = _groupByCategory(lastMonthExpenses);
@@ -137,8 +148,8 @@ class InsightComputationService {
     final categoryBreakdowns = allCategoryIds.map((cId) {
       return CategoryComparison(
         categoryId: cId,
-        currentSpend: categoryTotalsCurrent[cId] ?? 0,
-        previousSpend: categoryTotalsLast[cId] ?? 0,
+        currentSpend: categoryTotalsCurrent[cId] ?? Money.zero,
+        previousSpend: categoryTotalsLast[cId] ?? Money.zero,
       );
     }).toList();
     categoryBreakdowns.sort((a, b) => b.currentSpend.compareTo(a.currentSpend));
@@ -190,14 +201,14 @@ class InsightComputationService {
     return all.where((e) => e.date.year == month.year && e.date.month == month.month).toList();
   }
 
-  double _sum(List<Expense> expenses) {
-    return expenses.fold(0.0, (s, e) => s + e.amount);
+  Money _sum(List<Expense> expenses) {
+    return Money.sum(expenses.map((e) => e.amount));
   }
 
-  Map<String, double> _groupByCategory(List<Expense> expenses) {
-    final map = <String, double>{};
+  Map<String, Money> _groupByCategory(List<Expense> expenses) {
+    final map = <String, Money>{};
     for (var e in expenses) {
-      map[e.categoryId] = (map[e.categoryId] ?? 0) + e.amount;
+      map[e.categoryId] = (map[e.categoryId] ?? Money.zero) + e.amount;
     }
     return map;
   }
@@ -211,32 +222,34 @@ class InsightComputationService {
       return const SpendingPatterns(
         highestSpendingDayOfWeek: 1,
         perDayAverages: {},
-        averageExpenseAmount: 0,
+        averageExpenseAmount: Money.zero,
         totalTransactionCount: 0,
       );
     }
 
     // day of week totals and counts
-    final dowTotals = List.filled(8, 0.0); // 1..7 (Monday..Sunday)
+    final dowTotals = List.filled(8, Money.zero); // 1..7 (Monday..Sunday)
     final dowCounts = List.filled(8, 0);
 
     final catCounts = <String, int>{};
 
     for (var e in expenses) {
       final dow = e.date.weekday;
-      dowTotals[dow] += e.amount;
+      dowTotals[dow] = dowTotals[dow] + e.amount;
       dowCounts[dow] += 1;
       
       catCounts[e.categoryId] = (catCounts[e.categoryId] ?? 0) + 1;
     }
 
     int highestDow = 1;
-    double maxAvg = -1;
-    final perDayAvgs = <String, double>{};
+    Money maxAvg = Money.fromMinorUnits(-1);
+    final perDayAvgs = <String, Money>{};
     final dowNames = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
     for (int i = 1; i <= 7; i++) {
-      final avg = dowCounts[i] > 0 ? dowTotals[i] / dowCounts[i] : 0.0;
+      final avg = dowCounts[i] > 0
+          ? dowTotals[i].divideByInt(dowCounts[i])
+          : Money.zero;
       perDayAvgs[dowNames[i]] = avg;
       
       if (avg > maxAvg) {
@@ -260,7 +273,7 @@ class InsightComputationService {
       highestSpendingDayOfWeek: highestDow,
       perDayAverages: perDayAvgs,
       mostFrequentCategoryId: mostFreqCat,
-      averageExpenseAmount: totalAmount / expenses.length,
+      averageExpenseAmount: totalAmount.divideByInt(expenses.length),
       totalTransactionCount: expenses.length,
     );
   }
@@ -268,14 +281,14 @@ class InsightComputationService {
   HealthBreakdown _calculateHealthBreakdown({
     required List<Expense> currentMonthExpenses,
     required List<Budget> budgets,
-    required Map<String, double> categoryTotalsCurrent,
+    required Map<String, Money> categoryTotalsCurrent,
     required DateTime targetMonth,
-    required double currentTotal,
-    required double lastTotal,
-    required double projectedMonthTotal,
+    required Money currentTotal,
+    required Money lastTotal,
+    required Money projectedMonthTotal,
   }) {
     // If there's absolutely no data, return a zero score instead of a misleading 75
-    if (currentMonthExpenses.isEmpty && lastTotal == 0) {
+    if (currentMonthExpenses.isEmpty && lastTotal.isZero) {
       return const HealthBreakdown(
         budgetAdherence: 0.0,
         loggingConsistency: 0.0,
@@ -293,7 +306,7 @@ class InsightComputationService {
       int overBudgetCategories = 0;
       for (var b in budgets) {
         if (b.categoryId != null) {
-          final spend = categoryTotalsCurrent[b.categoryId] ?? 0;
+          final spend = categoryTotalsCurrent[b.categoryId] ?? Money.zero;
           if (spend > b.amount) {
             overBudgetCategories++;
           }
@@ -323,15 +336,17 @@ class InsightComputationService {
 
     // 3. Spend Consistency — lower spend than last month is always perfect
     double spendConsistencyScore = 100.0;
-    if (lastTotal > 0 && projectedMonthTotal > lastTotal) {
-      spendConsistencyScore =
-          max(0.0, 100.0 - ((projectedMonthTotal - lastTotal) / lastTotal) * 100.0);
+    if (lastTotal.isPositive && projectedMonthTotal > lastTotal) {
+      spendConsistencyScore = max(
+        0.0,
+        100.0 - (projectedMonthTotal - lastTotal).ratioTo(lastTotal) * 100.0,
+      );
     }
 
     // 4. Monthly Trend — 10% tolerance, floor of 20
     double monthlyTrendScore = 100.0;
-    if (lastTotal > 0) {
-      final change = (projectedMonthTotal / lastTotal) - 1;
+    if (lastTotal.isPositive) {
+      final change = projectedMonthTotal.ratioTo(lastTotal) - 1;
       if (change > 0.10) {
         monthlyTrendScore = max(20.0, 100.0 - ((change - 0.10) * 100.0));
       }

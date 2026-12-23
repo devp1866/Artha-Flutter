@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/categories/app_categories.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../analytics/models/budget.dart';
 import '../../expenses/models/expense.dart';
 import '../../ledger/providers/ledger_provider.dart';
@@ -454,8 +455,8 @@ abstract final class AskArthaSolver {
           )
           .toList();
       if (hits.isNotEmpty) {
-        final sum = hits.fold<double>(0.0, (s, e) => s + e.amount);
-        final avg = sum / hits.length;
+        final sum = Money.sum(hits.map((e) => e.amount));
+        final avg = sum.divideByInt(hits.length);
         return AskArthaResolution(
           isGuardrailBlocked: false,
           text:
@@ -464,8 +465,8 @@ abstract final class AskArthaSolver {
             'intent': 'merchant_lookup',
             'period': scope.label,
             'matchCount': hits.length,
-            'total': sum,
-            'average': avg,
+            'total': sum.toChartDouble(),
+            'average': avg.toChartDouble(),
           },
           allowGeminiEnrichment: true,
         );
@@ -499,9 +500,9 @@ abstract final class AskArthaSolver {
   }) {
     if (matchedPerson != null) {
       final bal = matchedPerson.netBalance;
-      final status = bal > 0.01
+      final status = bal.isPositive
           ? '${matchedPerson.person.name} owes you ${formatCurrency(bal, currencyCode)}.'
-          : bal < -0.01
+          : bal.isNegative
               ? 'You owe ${matchedPerson.person.name} ${formatCurrency(bal.abs(), currencyCode)}.'
               : 'You and ${matchedPerson.person.name} are completely settled.';
       return AskArthaResolution(
@@ -511,14 +512,15 @@ abstract final class AskArthaSolver {
       );
     }
 
-    final owedToYou = ledgerPeople
-        .where((p) => p.netBalance > 0.01)
-        .fold<double>(0.0, (s, p) => s + p.netBalance);
-    final youOwe = ledgerPeople
-        .where((p) => p.netBalance < -0.01)
-        .fold<double>(0.0, (s, p) => s + p.netBalance.abs());
-    final activeCount =
-        ledgerPeople.where((p) => p.netBalance.abs() > 0.01).length;
+    final owedToYou = Money.sum(
+      ledgerPeople.where((p) => p.netBalance.isPositive).map((p) => p.netBalance),
+    );
+    final youOwe = Money.sum(
+      ledgerPeople
+          .where((p) => p.netBalance.isNegative)
+          .map((p) => p.netBalance.abs()),
+    );
+    final activeCount = ledgerPeople.where((p) => !p.netBalance.isZero).length;
 
     if (activeCount == 0) {
       return const AskArthaResolution(
@@ -529,7 +531,7 @@ abstract final class AskArthaSolver {
     }
 
     final net = owedToYou - youOwe;
-    final netLabel = net >= 0
+    final netLabel = !net.isNegative
         ? '+${formatCurrency(net, currencyCode)} net receivable'
         : '-${formatCurrency(net.abs(), currencyCode)} net payable';
 
@@ -567,9 +569,9 @@ abstract final class AskArthaSolver {
       );
     }
 
-    final total = matching.fold<double>(0.0, (s, e) => s + e.amount);
-    final periodTotal = periodExpenses.fold<double>(0.0, (s, e) => s + e.amount);
-    final sharePct = periodTotal > 0 ? (total / periodTotal) * 100 : 0.0;
+    final total = Money.sum(matching.map((e) => e.amount));
+    final periodTotal = Money.sum(periodExpenses.map((e) => e.amount));
+    final sharePct = periodTotal.isPositive ? total.ratioTo(periodTotal) * 100 : 0.0;
     matching.sort((a, b) => b.amount.compareTo(a.amount));
     final maxItem = matching.first;
 
@@ -583,10 +585,10 @@ abstract final class AskArthaSolver {
         'intent': 'category_lookup',
         'category': category.name,
         'period': scopeLabel,
-        'total': total,
+        'total': total.toChartDouble(),
         'sharePct': sharePct.round(),
         'count': matching.length,
-        'largest': maxItem.amount,
+        'largest': maxItem.amount.toChartDouble(),
       },
       allowGeminiEnrichment: true,
     );
@@ -607,16 +609,18 @@ abstract final class AskArthaSolver {
               e.date.month == referenceMonth.month,
         )
         .toList();
-    final monthTotal = monthExpenses.fold<double>(0.0, (s, e) => s + e.amount);
+    final monthTotal = Money.sum(monthExpenses.map((e) => e.amount));
 
-    final overallBudget = budgets
-        .where(
-          (b) =>
-              b.year == referenceMonth.year &&
-              b.month == referenceMonth.month &&
-              b.categoryId == null,
-        )
-        .fold<double>(0.0, (s, b) => s + b.amount);
+    final overallBudget = Money.sum(
+      budgets
+          .where(
+            (b) =>
+                b.year == referenceMonth.year &&
+                b.month == referenceMonth.month &&
+                b.categoryId == null,
+          )
+          .map((b) => b.amount),
+    );
 
     final catBudgets = budgets.where(
       (b) =>
@@ -625,7 +629,7 @@ abstract final class AskArthaSolver {
           b.categoryId != null,
     );
 
-    if (overallBudget <= 0 && catBudgets.isEmpty) {
+    if (!overallBudget.isPositive && catBudgets.isEmpty) {
       return AskArthaResolution(
         isGuardrailBlocked: false,
         text:
@@ -634,21 +638,21 @@ abstract final class AskArthaSolver {
         anonymizedMetrics: {
           'intent': 'budget_status',
           'hasBudget': false,
-          'spent': monthTotal,
+          'spent': monthTotal.toChartDouble(),
         },
         allowGeminiEnrichment: true,
       );
     }
 
-    final catTotals = <String, double>{};
+    final catTotals = <String, Money>{};
     for (final e in monthExpenses) {
-      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? 0.0) + e.amount;
+      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? Money.zero) + e.amount;
     }
 
     final overCategories = <String>[];
     for (final b in catBudgets) {
-      final used = catTotals[b.categoryId!] ?? 0.0;
-      if (used > b.amount && b.amount > 0) {
+      final used = catTotals[b.categoryId!] ?? Money.zero;
+      if (used > b.amount && b.amount.isPositive) {
         overCategories.add(
           '${catNameFor(b.categoryId!)} (+${formatCurrency(used - b.amount, currencyCode)})',
         );
@@ -656,18 +660,18 @@ abstract final class AskArthaSolver {
     }
 
     final buffer = StringBuffer();
-    double? remaining;
-    if (overallBudget > 0) {
+    Money? remaining;
+    if (overallBudget.isPositive) {
       remaining = overallBudget - monthTotal;
-      final pctUsed = (monthTotal / overallBudget) * 100;
-      if (remaining >= 0) {
+      final pctUsed = monthTotal.ratioTo(overallBudget) * 100;
+      if (!remaining.isNegative) {
         final daysInMonth =
             DateTime(referenceMonth.year, referenceMonth.month + 1, 0).day;
         final daysLeft = (referenceMonth.year == now.year &&
                 referenceMonth.month == now.month)
             ? (daysInMonth - now.day + 1).clamp(1, daysInMonth)
             : daysInMonth;
-        final dailySafe = remaining / daysLeft;
+        final dailySafe = remaining.divideByInt(daysLeft);
         buffer.write(
           'Budget: ${formatCurrency(monthTotal, currencyCode)} of ${formatCurrency(overallBudget, currencyCode)} (${pctUsed.toStringAsFixed(0)}% used).\n'
           'Remaining: ${formatCurrency(remaining, currencyCode)} (~${formatCurrency(dailySafe, currencyCode)}/day over $daysLeft d).',
@@ -693,9 +697,9 @@ abstract final class AskArthaSolver {
       text: buffer.toString(),
       anonymizedMetrics: {
         'intent': 'budget_status',
-        'spent': monthTotal,
-        'overallBudget': overallBudget,
-        'remaining': remaining,
+        'spent': monthTotal.toChartDouble(),
+        'overallBudget': overallBudget.toChartDouble(),
+        'remaining': remaining?.toChartDouble(),
         'overCategoriesCount': overCategories.length,
       },
       allowGeminiEnrichment: true,
@@ -711,10 +715,10 @@ abstract final class AskArthaSolver {
     final activeSubs = subscriptions.where((s) => s.isActive).toList();
     final activeRec = recurringExpenses.where((r) => r.isActive).toList();
 
-    final subMonthly = activeSubs.fold<double>(0.0, (s, sub) => s + sub.monthlyCost);
-    final recMonthly = activeRec.fold<double>(0.0, (s, r) {
-      return s + (r.frequency == 'yearly' ? r.amount / 12.0 : r.amount);
-    });
+    final subMonthly = Money.sum(activeSubs.map((sub) => sub.monthlyCost));
+    final recMonthly = Money.sum(
+      activeRec.map((r) => r.frequency == 'yearly' ? r.amount.divideByInt(12) : r.amount),
+    );
     final totalFixedMonthly = subMonthly + recMonthly;
 
     final today = DateTime(now.year, now.month, now.day);
@@ -740,8 +744,8 @@ abstract final class AskArthaSolver {
         'intent': 'recurring_summary',
         'activeSubs': activeSubs.length,
         'activeRecurring': activeRec.length,
-        'subMonthly': subMonthly,
-        'recMonthly': recMonthly,
+        'subMonthly': subMonthly.toChartDouble(),
+        'recMonthly': recMonthly.toChartDouble(),
         'upcoming7Days': upcomingCount,
       },
       allowGeminiEnrichment: true,
@@ -772,7 +776,7 @@ abstract final class AskArthaSolver {
       anonymizedMetrics: {
         'intent': 'health_forecast',
         'healthScore': insight.healthScore,
-        'projectedTotal': insight.forecast.projectedMonthTotal,
+        'projectedTotal': insight.forecast.projectedMonthTotal.toChartDouble(),
         'onTrack': insight.forecast.onTrack,
         'weakestFactor': weakest.label,
         'weakestFactorScore': weakest.score.round(),
@@ -802,30 +806,34 @@ abstract final class AskArthaSolver {
       );
     }
 
-    final total = periodExpenses.fold<double>(0.0, (s, e) => s + e.amount);
-    final byCat = <String, double>{};
+    final total = Money.sum(periodExpenses.map((e) => e.amount));
+    final byCat = <String, Money>{};
     for (final e in periodExpenses) {
-      byCat[e.categoryId] = (byCat[e.categoryId] ?? 0.0) + e.amount;
+      byCat[e.categoryId] = (byCat[e.categoryId] ?? Money.zero) + e.amount;
     }
     final rankedCats = byCat.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
     final topSummary = rankedCats.take(3).map((e) {
-      final pct = total > 0 ? ((e.value / total) * 100).toStringAsFixed(0) : '0';
+      final pct = total.isPositive
+          ? (e.value.ratioTo(total) * 100).toStringAsFixed(0)
+          : '0';
       return '${catNameFor(e.key)} ${formatCurrency(e.value, currencyCode)} ($pct%)';
     }).join(' • ');
 
-    final prevTotal = allExpenses
-        .where(
-          (e) =>
-              !e.date.isBefore(scope.prevStart) &&
-              !e.date.isAfter(scope.prevEnd),
-        )
-        .fold<double>(0.0, (s, e) => s + e.amount);
+    final prevTotal = Money.sum(
+      allExpenses
+          .where(
+            (e) =>
+                !e.date.isBefore(scope.prevStart) &&
+                !e.date.isAfter(scope.prevEnd),
+          )
+          .map((e) => e.amount),
+    );
 
     String deltaStr = '';
-    if (prevTotal > 0 && scope.hasComparison) {
-      final diffPct = ((total - prevTotal) / prevTotal) * 100;
+    if (prevTotal.isPositive && scope.hasComparison) {
+      final diffPct = (total - prevTotal).ratioTo(prevTotal) * 100;
       deltaStr =
           ' (${diffPct >= 0 ? '+' : ''}${diffPct.toStringAsFixed(0)}% vs prior period)';
     }
@@ -838,13 +846,13 @@ abstract final class AskArthaSolver {
       anonymizedMetrics: {
         'intent': 'period_summary',
         'period': scope.label,
-        'total': total,
+        'total': total.toChartDouble(),
         'count': periodExpenses.length,
         'topCategory':
             rankedCats.isNotEmpty ? catNameFor(rankedCats.first.key) : 'General',
         'topCategoryAmount':
-            rankedCats.isNotEmpty ? rankedCats.first.value : 0.0,
-        'previousTotal': prevTotal,
+            rankedCats.isNotEmpty ? rankedCats.first.value.toChartDouble() : 0.0,
+        'previousTotal': prevTotal.toChartDouble(),
         'healthScore': insight.healthScore,
       },
       allowGeminiEnrichment: true,
