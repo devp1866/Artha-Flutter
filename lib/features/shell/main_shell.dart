@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,7 +37,10 @@ class _MainShellState extends ConsumerState<MainShell>
   late final AnimationController _navBarHideController;
   late final Animation<double> _navBarHideAnimation;
   late final PageController _pageController;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  bool _wasOffline = false;
   bool _isSpeedDialOpen = false;
+  String? _lastShownSyncError;
 
   @override
   void initState() {
@@ -61,6 +66,36 @@ class _MainShellState extends ConsumerState<MainShell>
     );
     _pageController = PageController();
 
+    _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+      final isOnline = results.any((r) => r != ConnectivityResult.none);
+      if (isOnline && _wasOffline) {
+        unawaited(
+          ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations(),
+        );
+      }
+      _wasOffline = !isOnline;
+    });
+
+    unawaited(
+      Connectivity().checkConnectivity().then((results) {
+        if (mounted) {
+          _wasOffline = !results.any((r) => r != ConnectivityResult.none);
+        }
+      }),
+    );
+
+    ref.listenManual<SyncState>(offlineSyncServiceProvider, (prev, next) {
+      final err = next.lastError;
+      if (err != null && err.isNotEmpty && err != _lastShownSyncError && mounted) {
+        _lastShownSyncError = err;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(err)),
+        );
+      } else if (err == null) {
+        _lastShownSyncError = null;
+      }
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations();
     });
@@ -68,6 +103,7 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   void dispose() {
+    _connectivitySub?.cancel();
     _pageController.dispose();
     _speedDialController.dispose();
     _navBarHideController.dispose();

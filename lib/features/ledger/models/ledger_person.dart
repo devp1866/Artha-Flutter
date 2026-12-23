@@ -3,12 +3,14 @@ class LedgerPerson {
   final String userId;
   final String name;
   final DateTime createdAt;
+  final String? updatedAt;
 
   const LedgerPerson({
     required this.id,
     required this.userId,
     required this.name,
     required this.createdAt,
+    this.updatedAt,
   });
 
   String get avatarEmoji {
@@ -28,6 +30,7 @@ class LedgerPerson {
       userId: map['user_id'] as String,
       name: map['name'] as String,
       createdAt: DateTime.parse(map['created_at'] as String),
+      updatedAt: map['updated_at'] as String?,
     );
   }
 
@@ -41,6 +44,7 @@ class LedgerPerson {
         'user_id': userId,
         'name': name,
         'created_at': createdAt.toIso8601String(),
+        if (updatedAt != null) 'updated_at': updatedAt,
       };
 
   LedgerPerson copyWith({
@@ -48,11 +52,13 @@ class LedgerPerson {
     String? userId,
     String? name,
     DateTime? createdAt,
+    String? updatedAt,
   }) =>
       LedgerPerson(
         id: id ?? this.id,
         userId: userId ?? this.userId,
         name: name ?? this.name,
         createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
       );
 }

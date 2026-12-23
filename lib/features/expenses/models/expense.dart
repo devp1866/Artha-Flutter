@@ -12,6 +12,7 @@ class Expense {
   final String? note;
   final String? importJobId;
   final DateTime createdAt;
+  final String? updatedAt;
   final List<Tag> tags;
 
   const Expense({
@@ -23,6 +24,7 @@ class Expense {
     this.note,
     this.importJobId,
     required this.createdAt,
+    this.updatedAt,
     this.tags = const [],
   });
 
@@ -36,6 +38,7 @@ class Expense {
       note: map['note'] as String?,
       importJobId: map['import_job_id'] as String?,
       createdAt: DateTime.parse(map['created_at'] as String),
+      updatedAt: map['updated_at'] as String?,
       tags: (map['tags'] as List?)?.map((t) => Tag.fromMap(t)).toList() ?? [],
     );
   }
@@ -65,6 +68,7 @@ class Expense {
       'note': note,
       if (importJobId != null) 'import_job_id': importJobId,
       'created_at': createdAt.toIso8601String(),
+      if (updatedAt != null) 'updated_at': updatedAt,
       'tags': tags.map((t) => t.toMap()).toList(),
     };
   }
@@ -78,6 +82,7 @@ class Expense {
     String? note,
     String? importJobId,
     DateTime? createdAt,
+    String? updatedAt,
     List<Tag>? tags,
   }) {
     return Expense(
@@ -89,6 +94,7 @@ class Expense {
       note: note ?? this.note,
       importJobId: importJobId ?? this.importJobId,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       tags: tags ?? this.tags,
     );
   }

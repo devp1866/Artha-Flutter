@@ -10,6 +10,7 @@ class RecurringExpense {
   final DateTime nextDate;
   final bool isActive;
   final DateTime createdAt;
+  final String? updatedAt;
 
   const RecurringExpense({
     required this.id,
@@ -21,6 +22,7 @@ class RecurringExpense {
     required this.nextDate,
     this.isActive = true,
     required this.createdAt,
+    this.updatedAt,
   });
 
   factory RecurringExpense.fromMap(Map<String, dynamic> map) {
@@ -40,6 +42,7 @@ class RecurringExpense {
       nextDate: DateTime.parse(map['next_date'] as String),
       isActive: active,
       createdAt: DateTime.parse(map['created_at'] as String),
+      updatedAt: map['updated_at'] as String?,
     );
   }
 
@@ -54,6 +57,7 @@ class RecurringExpense {
       'next_date': nextDate.toIso8601String().split('T').first,
       'is_active': isActive,
       'created_at': createdAt.toIso8601String(),
+      if (updatedAt != null) 'updated_at': updatedAt,
     };
   }
 
@@ -80,6 +84,7 @@ class RecurringExpense {
     DateTime? nextDate,
     bool? isActive,
     DateTime? createdAt,
+    String? updatedAt,
   }) {
     return RecurringExpense(
       id: id ?? this.id,
@@ -91,6 +96,7 @@ class RecurringExpense {
       nextDate: nextDate ?? this.nextDate,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }

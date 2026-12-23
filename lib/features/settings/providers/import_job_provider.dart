@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../models/import_job.dart';
 
@@ -8,13 +9,21 @@ class ImportJobRepository {
   ImportJobRepository(this._client);
 
   Future<List<ImportJob>> fetchAll(String userId) async {
-    final rows = await _client
-        .from('import_jobs')
-        .select()
-        .eq('user_id', userId)
-        .order('created_at', ascending: false);
-
-    return (rows as List).map((r) => ImportJob.fromMap(r)).toList();
+    return fetchAllPaged<ImportJob>(
+      idOf: (j) => j.id,
+      fetchPage: (from, to) async {
+        final rows = await _client
+            .from('import_jobs')
+            .select()
+            .eq('user_id', userId)
+            .order('created_at', ascending: false)
+            .order('id', ascending: false)
+            .range(from, to);
+        return (rows as List)
+            .map((r) => ImportJob.fromMap(Map<String, dynamic>.from(r as Map)))
+            .toList();
+      },
+    );
   }
 
   Future<ImportJob> insert(ImportJob job) async {

@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/services/offline_cache_service.dart';
+import '../../../core/services/offline_sync_service.dart';
+import '../../../core/supabase/supabase_paging.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/money.dart';
-import '../models/ledger_person.dart';
 import '../models/ledger_entry.dart';
+import '../models/ledger_person.dart';
 import '../models/ledger_reminder.dart';
 
 // ─────────────────────────────────────────────
@@ -13,9 +18,9 @@ import '../models/ledger_reminder.dart';
 // ─────────────────────────────────────────────
 class PersonBalance {
   final LedgerPerson person;
-  final Money netBalance;       // positive = they owe me, negative = I owe them
-  final DateTime? oldestActiveDate;   // oldest un-settled entry date (for "most overdue" sort)
-  final DateTime? latestActivityDate; // most recent entry date, any status (for "recent activity" sort)
+  final Money netBalance; // positive = they owe me, negative = I owe them
+  final DateTime? oldestActiveDate;
+  final DateTime? latestActivityDate;
 
   const PersonBalance({
     required this.person,
@@ -43,19 +48,36 @@ class UnsettledEntryInfo {
 class LedgerRepository {
   final SupabaseClient _client;
   final OfflineCacheService? _cache;
-  const LedgerRepository(this._client, [this._cache]);
+  final Future<int> Function()? _onScheduleSync;
+  final void Function(String message)? _onQueueError;
+
+  const LedgerRepository(
+    this._client, [
+    this._cache,
+    this._onScheduleSync,
+    this._onQueueError,
+  ]);
 
   // People ──────────────────────────────────
   Future<List<LedgerPerson>> fetchPeople(String userId) async {
     final cached = _cache?.getCachedLedgerPeople(userId);
     try {
-      final rows = await _client
-          .from('ledger_people')
-          .select()
-          .eq('user_id', userId)
-          .order('name', ascending: true)
-          .timeout(const Duration(seconds: 8));
-      final remote = (rows as List).map((r) => LedgerPerson.fromMap(r)).toList();
+      final remote = await fetchAllPaged<LedgerPerson>(
+        idOf: (p) => p.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('ledger_people')
+              .select()
+              .eq('user_id', userId)
+              .order('name', ascending: true)
+              .order('id', ascending: true)
+              .range(from, to)
+              .timeout(const Duration(seconds: 8));
+          return (rows as List)
+              .map((r) => LedgerPerson.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
       final merged = _mergePendingPeople(userId, remote);
       await _cache?.cacheLedgerPeople(userId, merged);
       return merged;
@@ -91,6 +113,8 @@ class LedgerRepository {
         final idx = list.indexWhere((p) => p.id == person.id);
         if (idx >= 0) {
           list[idx] = person;
+        } else {
+          list.add(person);
         }
       } else if (m.action == OfflineAction.deleteLedgerPerson) {
         final id = m.payload['id'] as String;
@@ -102,86 +126,96 @@ class LedgerRepository {
   }
 
   Future<LedgerPerson> insertPerson(LedgerPerson person) async {
-    final effectivePerson = person.id.isEmpty
-        ? person.copyWith(id: newLedgerId())
-        : person;
+    final effectivePerson =
+        person.id.isEmpty ? person.copyWith(id: newLedgerId()) : person;
 
-    await _cache?.saveLocalLedgerPerson(effectivePerson);
-
-    try {
-      final row = await _client
-          .from('ledger_people')
-          .insert(effectivePerson.toInsertMap())
-          .select()
-          .single()
-          .timeout(const Duration(seconds: 6));
-      final remotePerson = LedgerPerson.fromMap(row);
-      await _cache?.saveLocalLedgerPerson(remotePerson);
-      return remotePerson;
-    } catch (_) {
-      await _cache?.enqueueMutation(OfflineMutation(
+    await _persistAndQueue(
+      localWrite: () => _cache?.saveLocalLedgerPerson(effectivePerson),
+      mutation: OfflineMutation(
         id: const Uuid().v4(),
         userId: effectivePerson.userId,
         action: OfflineAction.insertLedgerPerson,
         payload: effectivePerson.toMap(),
         createdAt: DateTime.now(),
-      ));
-      return effectivePerson;
-    }
+      ),
+    );
+    return effectivePerson;
   }
 
   Future<void> updatePerson(LedgerPerson person) async {
-    await _cache?.saveLocalLedgerPerson(person);
-    try {
-      await _client.from('ledger_people').update({
-        'name': person.name,
-      }).eq('id', person.id).timeout(const Duration(seconds: 6));
-    } catch (_) {
-      await _cache?.enqueueMutation(OfflineMutation(
+    final baseUpdatedAt = person.updatedAt ??
+        _cache
+            ?.getCachedLedgerPeople(person.userId)
+            ?.where((p) => p.id == person.id)
+            .firstOrNull
+            ?.updatedAt;
+    final payload = Map<String, dynamic>.from(person.toMap());
+    if (baseUpdatedAt != null) {
+      payload['base_updated_at'] = baseUpdatedAt;
+    }
+
+    await _persistAndQueue(
+      localWrite: () => _cache?.saveLocalLedgerPerson(person),
+      mutation: OfflineMutation(
         id: const Uuid().v4(),
         userId: person.userId,
         action: OfflineAction.updateLedgerPerson,
-        payload: person.toMap(),
+        payload: payload,
         createdAt: DateTime.now(),
-      ));
-    }
+      ),
+    );
   }
 
   Future<void> deletePerson(String id, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
-    if (uid != null) {
-      await _cache?.removeLocalLedgerPerson(id, uid);
+    if (uid == null) {
+      await _client
+          .from('ledger_people')
+          .delete()
+          .eq('id', id)
+          .timeout(const Duration(seconds: 6));
+      return;
     }
-    try {
-      await _client.from('ledger_people').delete().eq('id', id).timeout(const Duration(seconds: 6));
-    } catch (_) {
-      if (uid != null) {
-        await _cache?.enqueueMutation(OfflineMutation(
-          id: const Uuid().v4(),
-          userId: uid,
-          action: OfflineAction.deleteLedgerPerson,
-          payload: {'id': id},
-          createdAt: DateTime.now(),
-        ));
-      }
-    }
+
+    await _persistAndQueue(
+      localWrite: () => _cache?.removeLocalLedgerPerson(id, uid),
+      mutation: OfflineMutation(
+        id: const Uuid().v4(),
+        userId: uid,
+        action: OfflineAction.deleteLedgerPerson,
+        payload: {'id': id},
+        createdAt: DateTime.now(),
+      ),
+    );
   }
 
   // Entries ─────────────────────────────────
   Future<List<LedgerEntry>> fetchEntriesForPerson(String personId) async {
     final uid = _client.auth.currentUser?.id;
     final cached = uid != null
-        ? _cache?.getCachedLedgerEntries(uid)?.where((e) => e.personId == personId).toList()
+        ? _cache
+            ?.getCachedLedgerEntries(uid)
+            ?.where((e) => e.personId == personId)
+            .toList()
         : null;
 
     try {
-      final rows = await _client
-          .from('ledger_entries')
-          .select()
-          .eq('person_id', personId)
-          .order('entry_date', ascending: false)
-          .timeout(const Duration(seconds: 8));
-      final remote = (rows as List).map((r) => LedgerEntry.fromMap(r)).toList();
+      final remote = await fetchAllPaged<LedgerEntry>(
+        idOf: (e) => e.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('ledger_entries')
+              .select()
+              .eq('person_id', personId)
+              .order('entry_date', ascending: false)
+              .order('id', ascending: false)
+              .range(from, to)
+              .timeout(const Duration(seconds: 8));
+          return (rows as List)
+              .map((r) => LedgerEntry.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
       if (uid != null) {
         return _mergePendingEntries(uid, remote, personId: personId);
       }
@@ -198,17 +232,29 @@ class LedgerRepository {
   }
 
   Future<List<LedgerEntry>> fetchAllActiveEntries(String userId) async {
-    final cached = _cache?.getCachedLedgerEntries(userId)?.where((e) => !e.isSettled).toList();
+    final cached = _cache
+        ?.getCachedLedgerEntries(userId)
+        ?.where((e) => !e.isSettled)
+        .toList();
     try {
-      final rows = await _client
-          .from('ledger_entries')
-          .select()
-          .eq('user_id', userId)
-          .eq('is_settled', false)
-          .timeout(const Duration(seconds: 8));
-      final remote = (rows as List).map((r) => LedgerEntry.fromMap(r)).toList();
-      final merged = _mergePendingEntries(userId, remote, activeOnly: true);
-      return merged;
+      final remote = await fetchAllPaged<LedgerEntry>(
+        idOf: (e) => e.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('ledger_entries')
+              .select()
+              .eq('user_id', userId)
+              .eq('is_settled', false)
+              .order('entry_date', ascending: false)
+              .order('id', ascending: false)
+              .range(from, to)
+              .timeout(const Duration(seconds: 8));
+          return (rows as List)
+              .map((r) => LedgerEntry.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
+      return _mergePendingEntries(userId, remote, activeOnly: true);
     } catch (_) {
       if (cached != null) {
         return _mergePendingEntries(userId, cached, activeOnly: true);
@@ -217,17 +263,26 @@ class LedgerRepository {
     }
   }
 
-  /// Fetch ALL entries (settled + unsettled) for a user — used for "latest activity" sort.
+  /// Fetch ALL entries (settled + unsettled) for a user across all pages.
   Future<List<LedgerEntry>> fetchAllEntries(String userId) async {
     final cached = _cache?.getCachedLedgerEntries(userId);
     try {
-      final rows = await _client
-          .from('ledger_entries')
-          .select()
-          .eq('user_id', userId)
-          .order('entry_date', ascending: false)
-          .timeout(const Duration(seconds: 8));
-      final remote = (rows as List).map((r) => LedgerEntry.fromMap(r)).toList();
+      final remote = await fetchAllPaged<LedgerEntry>(
+        idOf: (e) => e.id,
+        fetchPage: (from, to) async {
+          final rows = await _client
+              .from('ledger_entries')
+              .select()
+              .eq('user_id', userId)
+              .order('entry_date', ascending: false)
+              .order('id', ascending: false)
+              .range(from, to)
+              .timeout(const Duration(seconds: 8));
+          return (rows as List)
+              .map((r) => LedgerEntry.fromMap(Map<String, dynamic>.from(r as Map)))
+              .toList();
+        },
+      );
       final merged = _mergePendingEntries(userId, remote);
       await _cache?.cacheLedgerEntries(userId, merged);
       return merged;
@@ -274,6 +329,8 @@ class LedgerRepository {
           } else {
             list[idx] = entry;
           }
+        } else if (activeOnly != true || !entry.isSettled) {
+          list.insert(0, entry);
         }
       } else if (m.action == OfflineAction.settleLedgerEntry) {
         final id = m.payload['id'] as String;
@@ -303,125 +360,138 @@ class LedgerRepository {
       }
     }
 
-    list.sort((a, b) => b.date.compareTo(a.date));
+    list.sort((a, b) {
+      final dCmp = b.date.compareTo(a.date);
+      return dCmp != 0 ? dCmp : b.id.compareTo(a.id);
+    });
     return list;
   }
 
   Future<LedgerEntry> insertEntry(LedgerEntry entry) async {
-    final effectiveEntry = entry.id.isEmpty
-        ? entry.copyWith(id: newLedgerId())
-        : entry;
+    final effectiveEntry =
+        entry.id.isEmpty ? entry.copyWith(id: newLedgerId()) : entry;
 
-    await _cache?.saveLocalLedgerEntry(effectiveEntry);
-
-    try {
-      final row = await _client
-          .from('ledger_entries')
-          .insert(effectiveEntry.toInsertMap())
-          .select()
-          .single()
-          .timeout(const Duration(seconds: 6));
-      final remoteEntry = LedgerEntry.fromMap(row);
-      await _cache?.saveLocalLedgerEntry(remoteEntry);
-      return remoteEntry;
-    } catch (_) {
-      await _cache?.enqueueMutation(OfflineMutation(
+    await _persistAndQueue(
+      localWrite: () => _cache?.saveLocalLedgerEntry(effectiveEntry),
+      mutation: OfflineMutation(
         id: const Uuid().v4(),
         userId: effectiveEntry.userId,
         action: OfflineAction.insertLedgerEntry,
         payload: effectiveEntry.toMap(),
         createdAt: DateTime.now(),
-      ));
-      return effectiveEntry;
-    }
+      ),
+    );
+    return effectiveEntry;
   }
 
   Future<void> updateEntry(LedgerEntry entry) async {
-    await _cache?.saveLocalLedgerEntry(entry);
-    try {
-      await _client
-          .from('ledger_entries')
-          .update(entry.toInsertMap())
-          .eq('id', entry.id)
-          .timeout(const Duration(seconds: 6));
-    } catch (_) {
-      await _cache?.enqueueMutation(OfflineMutation(
+    final baseUpdatedAt = entry.updatedAt ??
+        _cache
+            ?.getCachedLedgerEntries(entry.userId)
+            ?.where((e) => e.id == entry.id)
+            .firstOrNull
+            ?.updatedAt;
+    final payload = Map<String, dynamic>.from(entry.toMap());
+    if (baseUpdatedAt != null) {
+      payload['base_updated_at'] = baseUpdatedAt;
+    }
+
+    await _persistAndQueue(
+      localWrite: () => _cache?.saveLocalLedgerEntry(entry),
+      mutation: OfflineMutation(
         id: const Uuid().v4(),
         userId: entry.userId,
         action: OfflineAction.updateLedgerEntry,
-        payload: entry.toMap(),
+        payload: payload,
         createdAt: DateTime.now(),
-      ));
-    }
+      ),
+    );
   }
 
-  Future<void> settleEntry(String id, {bool isSettled = true, String? userId}) async {
+  Future<void> settleEntry(
+    String id, {
+    bool isSettled = true,
+    String? userId,
+  }) async {
     final uid = userId ?? _client.auth.currentUser?.id;
-    if (uid != null) {
-      await _cache?.settleLocalLedgerEntry(id, uid, isSettled);
-    }
-    try {
+    if (uid == null) {
       await _client
           .from('ledger_entries')
           .update({'is_settled': isSettled})
           .eq('id', id)
           .timeout(const Duration(seconds: 6));
-    } catch (_) {
-      if (uid != null) {
-        await _cache?.enqueueMutation(OfflineMutation(
-          id: const Uuid().v4(),
-          userId: uid,
-          action: OfflineAction.settleLedgerEntry,
-          payload: {'id': id, 'isSettled': isSettled},
-          createdAt: DateTime.now(),
-        ));
-      }
+      return;
     }
+
+    final baseUpdatedAt = _cache
+        ?.getCachedLedgerEntries(uid)
+        ?.where((e) => e.id == id)
+        .firstOrNull
+        ?.updatedAt;
+    final payload = <String, dynamic>{
+      'id': id,
+      'isSettled': isSettled,
+      if (baseUpdatedAt != null) 'base_updated_at': baseUpdatedAt,
+    };
+
+    await _persistAndQueue(
+      localWrite: () => _cache?.settleLocalLedgerEntry(id, uid, isSettled),
+      mutation: OfflineMutation(
+        id: const Uuid().v4(),
+        userId: uid,
+        action: OfflineAction.settleLedgerEntry,
+        payload: payload,
+        createdAt: DateTime.now(),
+      ),
+    );
   }
 
   Future<void> settleAllForPerson(String personId, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
-    if (uid != null) {
-      await _cache?.settleAllLocalLedgerEntriesForPerson(personId, uid);
-    }
-    try {
+    if (uid == null) {
       await _client
           .from('ledger_entries')
           .update({'is_settled': true})
           .eq('person_id', personId)
           .eq('is_settled', false)
           .timeout(const Duration(seconds: 6));
-    } catch (_) {
-      if (uid != null) {
-        await _cache?.enqueueMutation(OfflineMutation(
-          id: const Uuid().v4(),
-          userId: uid,
-          action: OfflineAction.settleAllLedgerEntriesForPerson,
-          payload: {'personId': personId},
-          createdAt: DateTime.now(),
-        ));
-      }
+      return;
     }
+
+    await _persistAndQueue(
+      localWrite: () =>
+          _cache?.settleAllLocalLedgerEntriesForPerson(personId, uid),
+      mutation: OfflineMutation(
+        id: const Uuid().v4(),
+        userId: uid,
+        action: OfflineAction.settleAllLedgerEntriesForPerson,
+        payload: {'personId': personId},
+        createdAt: DateTime.now(),
+      ),
+    );
   }
 
   Future<void> deleteEntry(String id, {String? userId}) async {
     final uid = userId ?? _client.auth.currentUser?.id;
-    if (uid != null) {
-      await _cache?.removeLocalLedgerEntry(id, uid);
+    if (uid == null) {
+      await _client
+          .from('ledger_entries')
+          .delete()
+          .eq('id', id)
+          .timeout(const Duration(seconds: 6));
+      return;
     }
-    try {
-      await _client.from('ledger_entries').delete().eq('id', id).timeout(const Duration(seconds: 6));
-    } catch (_) {
-      if (uid != null) {
-        await _cache?.enqueueMutation(OfflineMutation(
-          id: const Uuid().v4(),
-          userId: uid,
-          action: OfflineAction.deleteLedgerEntry,
-          payload: {'id': id},
-          createdAt: DateTime.now(),
-        ));
-      }
-    }
+
+    await _persistAndQueue(
+      localWrite: () => _cache?.removeLocalLedgerEntry(id, uid),
+      mutation: OfflineMutation(
+        id: const Uuid().v4(),
+        userId: uid,
+        action: OfflineAction.deleteLedgerEntry,
+        payload: {'id': id},
+        createdAt: DateTime.now(),
+      ),
+    );
   }
 
   Future<void> resetLedger() async {
@@ -435,12 +505,21 @@ class LedgerRepository {
 
   // Reminders ───────────────────────────────
   Future<List<LedgerReminder>> fetchReminders(String userId) async {
-    final rows = await _client
-        .from('ledger_reminders')
-        .select()
-        .eq('user_id', userId)
-        .order('remind_at', ascending: true);
-    return (rows as List).map((r) => LedgerReminder.fromMap(r)).toList();
+    return fetchAllPaged<LedgerReminder>(
+      idOf: (r) => r.id,
+      fetchPage: (from, to) async {
+        final rows = await _client
+            .from('ledger_reminders')
+            .select()
+            .eq('user_id', userId)
+            .order('remind_at', ascending: true)
+            .order('id', ascending: true)
+            .range(from, to);
+        return (rows as List)
+            .map((r) => LedgerReminder.fromMap(Map<String, dynamic>.from(r as Map)))
+            .toList();
+      },
+    );
   }
 
   Future<void> insertReminder(LedgerReminder reminder) async {
@@ -450,11 +529,34 @@ class LedgerRepository {
   Future<void> markReminderDone(String id) async {
     await _client
         .from('ledger_reminders')
-        .update({'is_done': true}).eq('id', id);
+        .update({'is_done': true})
+        .eq('id', id);
   }
 
   Future<void> deleteReminder(String id) async {
     await _client.from('ledger_reminders').delete().eq('id', id);
+  }
+
+  Future<void> _persistAndQueue({
+    required Future<void>? Function() localWrite,
+    required OfflineMutation mutation,
+  }) async {
+    final cache = _cache;
+    if (cache == null) {
+      throw const OfflineQueueException(
+        'Offline storage is unavailable. Your change was not saved.',
+      );
+    }
+
+    try {
+      await localWrite();
+      await cache.enqueueMutation(mutation);
+    } on OfflineQueueException catch (e) {
+      _onQueueError?.call(e.message);
+      rethrow;
+    }
+
+    unawaited(_onScheduleSync?.call());
   }
 }
 
@@ -465,6 +567,8 @@ final ledgerRepositoryProvider = Provider<LedgerRepository>((ref) {
   return LedgerRepository(
     ref.watch(supabaseClientProvider),
     ref.watch(offlineCacheServiceProvider),
+    () => ref.read(offlineSyncServiceProvider.notifier).syncPendingMutations(),
+    (msg) => ref.read(offlineSyncServiceProvider.notifier).reportError(msg),
   );
 });
 
@@ -480,11 +584,8 @@ final ledgerPeopleProvider =
   final activeEntries = await repo.fetchAllActiveEntries(userId);
   final allEntries = await repo.fetchAllEntries(userId);
 
-  // personId → net balance (active only)
   final Map<String, Money> balances = {};
-  // personId → oldest active entry date
   final Map<String, DateTime> oldestActive = {};
-  // personId → most recent entry date (any status)
   final Map<String, DateTime> latestActivity = {};
 
   for (final entry in activeEntries) {
@@ -533,11 +634,13 @@ final unsettledEntriesWithPersonProvider =
 
   final people = await repo.fetchPeople(userId);
   final activeEntries = await repo.fetchAllActiveEntries(userId);
-  
+
   final peopleMap = {for (var p in people) p.id: p};
   final today = DateTime.now();
 
-  return activeEntries.map((e) {
+  return activeEntries
+      .where((e) => peopleMap.containsKey(e.personId))
+      .map((e) {
     final person = peopleMap[e.personId]!;
     final diff = today.difference(e.date);
     return UnsettledEntryInfo(
@@ -548,7 +651,6 @@ final unsettledEntriesWithPersonProvider =
   }).toList();
 });
 
-// All reminders (old system - keeping for legacy if needed)
 final ledgerRemindersProvider =
     FutureProvider.autoDispose<List<LedgerReminder>>((ref) async {
   final repo = ref.watch(ledgerRepositoryProvider);
@@ -563,4 +665,3 @@ final ledgerRemindersProvider =
 // ─────────────────────────────────────────────
 const _uuid = Uuid();
 String newLedgerId() => _uuid.v4();
-

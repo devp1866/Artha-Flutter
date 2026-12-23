@@ -9,6 +9,7 @@ class Subscription {
   final String billingCycle;
   final DateTime nextRenewalDate;
   final bool isActive;
+  final String? updatedAt;
 
   Subscription({
     required this.id,
@@ -19,6 +20,7 @@ class Subscription {
     required this.billingCycle,
     required this.nextRenewalDate,
     required this.isActive,
+    this.updatedAt,
   });
 
   factory Subscription.fromMap(Map<String, dynamic> map) {
@@ -31,6 +33,7 @@ class Subscription {
       billingCycle: map['billing_cycle'] as String,
       nextRenewalDate: DateTime.parse(map['next_renewal_date'] as String),
       isActive: map['is_active'] as bool,
+      updatedAt: map['updated_at'] as String?,
     );
   }
 
@@ -44,6 +47,7 @@ class Subscription {
       'billing_cycle': billingCycle,
       'next_renewal_date': '${nextRenewalDate.year}-${nextRenewalDate.month.toString().padLeft(2, '0')}-${nextRenewalDate.day.toString().padLeft(2, '0')}',
       'is_active': isActive,
+      if (updatedAt != null) 'updated_at': updatedAt,
     };
   }
 
@@ -69,6 +73,7 @@ class Subscription {
     String? billingCycle,
     DateTime? nextRenewalDate,
     bool? isActive,
+    String? updatedAt,
   }) {
     return Subscription(
       id: id ?? this.id,
@@ -79,6 +84,7 @@ class Subscription {
       billingCycle: billingCycle ?? this.billingCycle,
       nextRenewalDate: nextRenewalDate ?? this.nextRenewalDate,
       isActive: isActive ?? this.isActive,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 

@@ -41,6 +41,37 @@ class AuthState {
   }
 }
 
+/// Executes the single server-side account deletion flow:
+/// calls [invokeEdgeFunction], and only invokes [clearLocalCache] and
+/// [signOutUser] when the server explicitly returns `200 { success: true }`.
+Future<void> executeServerAccountDeletion({
+  required Future<({int status, dynamic data})> Function() invokeEdgeFunction,
+  required Future<void> Function() clearLocalCache,
+  required Future<void> Function() signOutUser,
+}) async {
+  final response = await invokeEdgeFunction();
+  final data = response.data;
+  final ok =
+      response.status == 200 && data is Map && data['success'] == true;
+
+  if (!ok) {
+    final code = data is Map ? data['code']?.toString() : null;
+    final serverMsg = data is Map ? data['error']?.toString() : null;
+    if (response.status == 403 && code == 'REAUTH_REQUIRED') {
+      throw Exception(
+        'For your security, please sign out, sign back in, and try deleting your account again.',
+      );
+    }
+    throw Exception(
+      serverMsg ??
+          'Account deletion could not be completed on the server. Your data was kept safe.',
+    );
+  }
+
+  await clearLocalCache();
+  await signOutUser();
+}
+
 // =============================================================================
 // Auth Notifier
 // =============================================================================
@@ -275,7 +306,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   // ---------------------------------------------------------------------------
-  // Delete Account
+  // Delete Account (single server-side Edge Function path)
   // ---------------------------------------------------------------------------
   Future<void> deleteAccount() async {
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
@@ -283,65 +314,33 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final user = _client.auth.currentUser;
       if (user == null) {
-        throw Exception('User not signed in');
+        throw Exception('User not signed in.');
       }
 
       final userId = user.id;
 
-      // ── Stage 1: Wipe all user data via RPC (SECURITY DEFINER bypasses RLS) ──
-      // This runs in-DB in the correct FK order, so admin.deleteUser won't 500.
-      try {
-        await _client.rpc('delete_user');
-      } catch (rpcError) {
-        // RPC may not exist on older deployments — fall back to direct deletes
-        // in complete reverse FK dependency order matching delete-account EF.
-        const userTables = [
-          'expense_tags',
-          'insights_cache',
-          'ledger_reminders',
-          'ledger_entries',
-          'ledger_people',
-          'recurring_expenses',
-          'expenses',
-          'categories',
-          'budgets',
-          'subscriptions',
-          'tags',
-          'import_jobs',
-          'user_entitlements',
-          'profiles',
-        ];
-        for (final table in userTables) {
-          try {
-            await _client
-                .from(table)
-                .delete()
-                .eq(table == 'profiles' ? 'id' : 'user_id', userId);
-          } catch (_) {
-            // Continue cleaning remaining tables even if an optional table is empty/absent.
-          }
-        }
-      }
-
-      // ── Stage 2: Delete the auth.users row via Edge Function ─────────────────
-      // All FK child rows are now gone, so admin.deleteUser will succeed (no 500).
-      try {
-        final response = await _client.functions.invoke('delete-account');
-        if (response.status != 200) {
-          // Edge function failed but data is already wiped — still sign out
-          throw Exception(
-            'Edge function returned ${response.status}. '
-            'Data was wiped; auth row may need manual cleanup.',
-          );
-        }
-      } catch (edgeFnError) {
-        // Edge function may not be deployed yet — data is already wiped above.
-      }
-
-      // ── Stage 3: Purge on-device SQLite/Preferences cache & Sign out ────────
-      await _cache?.clearUserCache(userId);
-      await signOut();
-
+      // Only wipe local data and sign out AFTER the server confirms deletion.
+      await executeServerAccountDeletion(
+        invokeEdgeFunction: () async {
+          final res = await _client.functions.invoke('delete-account');
+          return (status: res.status, data: res.data);
+        },
+        clearLocalCache: () async => _cache?.clearUserCache(userId),
+        signOutUser: signOut,
+      );
+    } on FunctionException catch (e) {
+      final details = e.details;
+      final code = details is Map ? details['code']?.toString() : null;
+      final serverMsg = details is Map ? details['error']?.toString() : null;
+      final message = (e.status == 403 && code == 'REAUTH_REQUIRED')
+          ? 'For your security, please sign out, sign back in, and try deleting your account again.'
+          : (serverMsg ??
+              'Account deletion failed on the server. Your data has not been removed.');
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        errorMessage: message,
+      );
+      throw Exception(message);
     } on AuthException catch (e) {
       state = state.copyWith(
         status: AuthStatus.authenticated,
@@ -349,9 +348,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       rethrow;
     } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(
         status: AuthStatus.authenticated,
-        errorMessage: 'Account deletion failed. Please try again or contact support.',
+        errorMessage: msg.isNotEmpty
+            ? msg
+            : 'Account deletion failed. Your local data has been kept.',
       );
       rethrow;
     }

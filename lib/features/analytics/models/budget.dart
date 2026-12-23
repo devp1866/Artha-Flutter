@@ -8,6 +8,7 @@ class Budget {
   final int month;
   final String? categoryId; // null = overall monthly budget
   final Money amount;
+  final String? updatedAt;
 
   const Budget({
     required this.id,
@@ -16,6 +17,7 @@ class Budget {
     required this.month,
     this.categoryId,
     required this.amount,
+    this.updatedAt,
   });
 
   factory Budget.fromMap(Map<String, dynamic> map) {
@@ -26,6 +28,7 @@ class Budget {
       month: map['month'] as int,
       categoryId: map['category_id'] as String?,
       amount: Money.fromMap(map),
+      updatedAt: map['updated_at'] as String?,
     );
   }
 
@@ -36,6 +39,7 @@ class Budget {
         'month': month,
         'category_id': categoryId,
         'amount_paise': amount.minorUnits,
+        if (updatedAt != null) 'updated_at': updatedAt,
       };
 
   Map<String, dynamic> toInsertMap() => {
@@ -53,6 +57,7 @@ class Budget {
     int? month,
     String? categoryId,
     Money? amount,
+    String? updatedAt,
   }) {
     return Budget(
       id: id ?? this.id,
@@ -61,6 +66,7 @@ class Budget {
       month: month ?? this.month,
       categoryId: categoryId ?? this.categoryId,
       amount: amount ?? this.amount,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }

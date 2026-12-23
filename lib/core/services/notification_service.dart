@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
 import '../../features/settings/providers/notification_settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../supabase/supabase_paging.dart';
 import '../supabase/supabase_provider.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/money.dart';
@@ -200,13 +201,24 @@ class NotificationService {
 
     // 1. Reschedule Subscriptions
     if (settings.subscriptionRemindersEnabled) {
-      final subRows = await client
-          .from('subscriptions')
-          .select()
-          .eq('user_id', userId)
-          .eq('is_active', true);
-      
-      for (final row in subRows as List) {
+      final subRows = await fetchAllPaged<Map<String, dynamic>>(
+        idOf: (r) => r['id'] as String,
+        fetchPage: (from, to) async {
+          final rows = await client
+              .from('subscriptions')
+              .select()
+              .eq('user_id', userId)
+              .eq('is_active', true)
+              .order('next_renewal_date', ascending: true)
+              .order('id', ascending: true)
+              .range(from, to);
+          return (rows as List)
+              .map((r) => Map<String, dynamic>.from(r as Map))
+              .toList();
+        },
+      );
+
+      for (final row in subRows) {
         // Build minimal data for scheduling
         final name = row['name'] as String;
         final nextRenewal = DateTime.parse(row['next_renewal_date'].toString());
@@ -718,17 +730,28 @@ class NotificationService {
     final start = DateTime(date.year, date.month, 1);
     final end = DateTime(date.year, date.month + 1, 1);
     
-    final rows = await client
-        .from('expenses')
-        .select('amount, category_id')
-        .eq('user_id', userId)
-        .gte('expense_date', start.toIso8601String().split('T')[0])
-        .lt('expense_date', end.toIso8601String().split('T')[0]);
+    final rows = await fetchAllPaged<Map<String, dynamic>>(
+      idOf: (r) => r['id'] as String,
+      fetchPage: (from, to) async {
+        final page = await client
+            .from('expenses')
+            .select('id, amount, category_id')
+            .eq('user_id', userId)
+            .gte('expense_date', start.toIso8601String().split('T')[0])
+            .lt('expense_date', end.toIso8601String().split('T')[0])
+            .order('expense_date', ascending: false)
+            .order('id', ascending: false)
+            .range(from, to);
+        return (page as List)
+            .map((r) => Map<String, dynamic>.from(r as Map))
+            .toList();
+      },
+    );
 
     Money currentTotal = Money.zero;
     Money currentCategoryTotal = Money.zero;
     
-    for (final row in rows as List) {
+    for (final row in rows) {
       final amt = Money.fromSupabase(row['amount']);
       final catId = row['category_id'] as String;
       currentTotal += amt;
@@ -836,16 +859,27 @@ class NotificationService {
     // Instead of querying Supabase directly, let's use the repository to get the month, since fetchAll or custom query isn't exposed directly for range.
     // Wait, fetchMonth gets the whole month.
     // Better to query Supabase directly for the last 7 days to be efficient.
-    final rows = await client
-        .from('expenses')
-        .select('amount, category_id')
-        .eq('user_id', userId)
-        .gte('expense_date', start.toIso8601String().split('T')[0])
-        .lte('expense_date', end.toIso8601String().split('T')[0]);
-        
+    final rows = await fetchAllPaged<Map<String, dynamic>>(
+      idOf: (r) => r['id'] as String,
+      fetchPage: (from, to) async {
+        final page = await client
+            .from('expenses')
+            .select('id, amount, category_id')
+            .eq('user_id', userId)
+            .gte('expense_date', start.toIso8601String().split('T')[0])
+            .lte('expense_date', end.toIso8601String().split('T')[0])
+            .order('expense_date', ascending: false)
+            .order('id', ascending: false)
+            .range(from, to);
+        return (page as List)
+            .map((r) => Map<String, dynamic>.from(r as Map))
+            .toList();
+      },
+    );
+
     Money totalSpent = Money.zero;
     Map<String, Money> categoryTotals = {};
-    for (final row in rows as List) {
+    for (final row in rows) {
       final amount = Money.fromSupabase(row['amount']);
       final catId = row['category_id'] as String;
       totalSpent += amount;
@@ -966,12 +1000,23 @@ class NotificationService {
 
     final now = DateTime.now();
     final start = DateTime(now.year, now.month - 2, 1);
-    final rows = await client
-        .from('expenses')
-        .select('amount, expense_date')
-        .eq('user_id', userId)
-        .gte('expense_date', _dateKey(start));
-    for (final row in rows as List) {
+    final rows = await fetchAllPaged<Map<String, dynamic>>(
+      idOf: (r) => r['id'] as String,
+      fetchPage: (from, to) async {
+        final page = await client
+            .from('expenses')
+            .select('id, amount, expense_date')
+            .eq('user_id', userId)
+            .gte('expense_date', _dateKey(start))
+            .order('expense_date', ascending: false)
+            .order('id', ascending: false)
+            .range(from, to);
+        return (page as List)
+            .map((r) => Map<String, dynamic>.from(r as Map))
+            .toList();
+      },
+    );
+    for (final row in rows) {
       final d = DateTime.tryParse(row['expense_date'].toString());
       if (d == null) continue;
       final k = _monthKey(d);
@@ -1050,14 +1095,25 @@ class NotificationService {
   }
 
   Future<void> _scheduleLedgerSummary(dynamic client, String userId, NotificationSettings settings) async {
-    final rows = await client
-        .from('ledger_entries')
-        .select('amount, direction')
-        .eq('user_id', userId)
-        .eq('is_settled', false);
+    final rows = await fetchAllPaged<Map<String, dynamic>>(
+      idOf: (r) => r['id'] as String,
+      fetchPage: (from, to) async {
+        final page = await client
+            .from('ledger_entries')
+            .select('id, amount, direction')
+            .eq('user_id', userId)
+            .eq('is_settled', false)
+            .order('entry_date', ascending: false)
+            .order('id', ascending: false)
+            .range(from, to);
+        return (page as List)
+            .map((r) => Map<String, dynamic>.from(r as Map))
+            .toList();
+      },
+    );
     int count = 0;
     Money total = Money.zero;
-    for (final row in rows as List) {
+    for (final row in rows) {
       if (row['direction'] == 'settlement') continue;
       count++;
       total += Money.fromSupabase(row['amount']);
