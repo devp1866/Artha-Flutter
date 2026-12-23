@@ -195,8 +195,9 @@ class BackupService {
 
     final jsonString = const JsonEncoder.withIndent('  ').convert(jsonMap);
     final hasPassphrase = passphrase != null && passphrase.isNotEmpty;
-    final payloadString =
-        hasPassphrase ? encryptBackupJson(jsonString, passphrase) : jsonString;
+    final payloadString = hasPassphrase
+        ? await encryptBackupJsonAsync(jsonString, passphrase)
+        : jsonString;
     final dir = await getTemporaryDirectory();
     final dateStr = DateFormat('yyyyMMdd_HHmmss').format(now);
     final fileName = hasPassphrase
@@ -230,14 +231,30 @@ class BackupService {
     return utf8.decode(bytes);
   }
 
-  /// Parses raw backup text (plain JSON or encrypted Artha envelope).
-  BackupPackage parseBackupPackage(
+  /// Parses plain JSON backup text synchronously (use [parseBackupPackageAsync]
+  /// for encrypted backups so PBKDF2-HMAC-SHA256 runs off the UI thread).
+  BackupPackage parseBackupPackage(String rawText) {
+    if (isEncryptedBackupEnvelope(rawText)) {
+      throw const FormatException(
+        'Encrypted backups must be opened asynchronously via parseBackupPackageAsync.',
+      );
+    }
+    return _decodeBackupJson(rawText);
+  }
+
+  /// Parses raw backup text (plain JSON or encrypted v1/v2 Artha envelope)
+  /// off the UI thread.
+  Future<BackupPackage> parseBackupPackageAsync(
     String rawText, {
     String? passphrase,
-  }) {
+  }) async {
     final jsonStr = isEncryptedBackupEnvelope(rawText)
-        ? decryptBackupEnvelope(rawText, passphrase ?? '')
+        ? await decryptBackupEnvelopeAsync(rawText, passphrase ?? '')
         : rawText;
+    return _decodeBackupJson(jsonStr);
+  }
+
+  BackupPackage _decodeBackupJson(String jsonStr) {
 
     final dynamic decoded = json.decode(jsonStr);
     if (decoded is! Map<String, dynamic>) {
@@ -329,7 +346,7 @@ class BackupService {
   Future<BackupPackage?> pickAndPreviewBackup({String? passphrase}) async {
     final raw = await pickBackupFileRaw();
     if (raw == null) return null;
-    return parseBackupPackage(raw, passphrase: passphrase);
+    return parseBackupPackageAsync(raw, passphrase: passphrase);
   }
 
   /// Restores all entities with idempotent upserts and offline cache synchronization

@@ -206,6 +206,34 @@ class WidgetService {
     } catch (_) {}
   }
 
+  /// Clears all persisted home-screen widget data on explicit sign-out so no
+  /// financial figures remain visible on the launcher after logout.
+  static Future<void> clearAll() async {
+    _cachedData.clear();
+    const blank = <String, String>{
+      _keyMonthTotal: '0.00',
+      _keyMonthTotalFormatted: 'Signed out',
+      _keyMonthLabel: 'Artha',
+      _keyBudgetRemaining: '0.00',
+      _keyBudgetRemainingFormatted: '',
+      _keyBudgetTotal: '0.00',
+      _keyBudgetPercent: '0',
+      _keyBudgetStatusLabel: 'Sign in to view',
+      _keyBudgetHasBudget: 'false',
+      _keyLedgerNet: '0.00',
+      _keyLedgerNetFormatted: 'Signed out',
+      _keyLedgerStatus: '',
+      _keyLedgerReceiveFormatted: '',
+      _keyLedgerPayFormatted: '',
+      _keyCatTopName: 'Signed out',
+      _keyCatTopAmount: '',
+      _keyCatTopPercent: '0%',
+      _keyCatTopColor: '8B5CF6',
+      _keyCatItemsJson: '[]',
+    };
+    await _flush(blank);
+  }
+
   /// Initialize widget background click listener and primary app group ID.
   static Future<void> init(Function(Uri?) onCallback) async {
     try {

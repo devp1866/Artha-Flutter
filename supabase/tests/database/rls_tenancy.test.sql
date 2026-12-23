@@ -2,7 +2,7 @@
 -- Run with: pg_prove -U postgres -d postgres supabase/tests/database/rls_tenancy.test.sql
 
 BEGIN;
-SELECT plan(10);
+SELECT plan(14);
 
 -- Enable pgtap extension if not already enabled
 CREATE EXTENSION IF NOT EXISTS pgtap;
@@ -115,6 +115,74 @@ SELECT results_eq(
     $$ VALUES ('gemini-4-hydrogen'::text) $$,
     'app_config gemini_model is gemini-4-hydrogen'
 );
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 7: Cross-user read & write blocked by RLS (authenticated as Tenant A)
+-- ─────────────────────────────────────────────────────────────────────────────
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+    'request.jwt.claims',
+    json_build_object('sub', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'role', 'authenticated', 'aal', 'aal1')::text,
+    true
+);
+
+SELECT is(
+    (SELECT count(*)::int FROM public.expenses WHERE user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
+    0,
+    'Tenant A cannot read Tenant B expenses'
+);
+
+SELECT throws_ok(
+    $$
+        INSERT INTO public.expenses (user_id, category_id, amount, expense_date)
+        VALUES ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'food', 100.00, '2026-10-02')
+    $$,
+    '42501',
+    NULL,
+    'Tenant A cannot insert expense owned by Tenant B'
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Test 8: MFA user blocked at aal1 and allowed at aal2
+-- ─────────────────────────────────────────────────────────────────────────────
+RESET ROLE;
+INSERT INTO auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+VALUES (
+    '99999999-9999-9999-9999-999999999999',
+    :'tenant_a',
+    'Test TOTP',
+    'totp',
+    'verified',
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+    'request.jwt.claims',
+    json_build_object('sub', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'role', 'authenticated', 'aal', 'aal1')::text,
+    true
+);
+
+SELECT is(
+    (SELECT count(*)::int FROM public.expenses WHERE user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
+    0,
+    'MFA-enrolled Tenant A cannot read expenses at aal1'
+);
+
+SELECT set_config(
+    'request.jwt.claims',
+    json_build_object('sub', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'role', 'authenticated', 'aal', 'aal2')::text,
+    true
+);
+
+SELECT ok(
+    (SELECT count(*)::int FROM public.expenses WHERE user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') > 0,
+    'MFA-enrolled Tenant A can read own expenses at aal2'
+);
+
+RESET ROLE;
 
 SELECT * FROM finish();
 ROLLBACK;

@@ -4,10 +4,21 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target GitHub environment (production, staging, or development)'
+        required: false
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - staging
+          - development
 
 jobs:
   build-ios:
     runs-on: macos-15
+    environment: ${{ inputs.environment || 'production' }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -35,23 +46,24 @@ jobs:
           DOTENV: ${{ secrets.DOTENV }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           if [ -n "$DOTENV" ]; then
             echo "Using DOTENV secret..."
-            echo "$DOTENV" > .env
-          elif [ -n "$SUPABASE_URL" ]; then
-            echo "Using individual secrets..."
-            echo "SUPABASE_URL=$SUPABASE_URL" > .env
-            echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" >> .env
-            echo "SENTRY_DSN=$SENTRY_DSN" >> .env
+            printf '%s\n' "$DOTENV" > .env
+          elif [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            echo "Using individual environment secrets..."
+            printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" > .env
+            printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY" >> .env
+            if [ -n "$SENTRY_DSN" ]; then
+              printf 'SENTRY_DSN=%s\n' "$SENTRY_DSN" >> .env
+            fi
           else
-            echo "Writing production environment credentials into .env..."
-            echo "SUPABASE_URL=https://jlppdesrwqljrytggifp.supabase.co" > .env
-            echo "SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpscHBkZXNyd3FsanJ5dGdnaWZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MzMyNDgsImV4cCI6MjA5OTAwOTI0OH0.opyCbiP01phRwSWwfSSyIh0wQqDX26qUT8LgNA9x2iA" >> .env
-            echo 'SENTRY_DSN="https://88ecdf2118df690b7f9e301cfeed9cce@o4511927368679424.ingest.us.sentry.io/4511927373004800"' >> .env
+            echo "FATAL: Missing required secrets (DOTENV or SUPABASE_URL + SUPABASE_ANON_KEY)."
+            exit 1
           fi
+          grep -q '^SUPABASE_URL=' .env || { echo "FATAL: SUPABASE_URL missing in .env"; exit 1; }
+          grep -q '^SUPABASE_ANON_KEY=' .env || { echo "FATAL: SUPABASE_ANON_KEY missing in .env"; exit 1; }
 
       - name: Install Dependencies
         run: |

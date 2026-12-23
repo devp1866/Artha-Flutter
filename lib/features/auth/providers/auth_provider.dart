@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/offline_cache_service.dart';
+import '../../../core/services/widget_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 
 // =============================================================================
@@ -70,6 +71,18 @@ Future<void> executeServerAccountDeletion({
 
   await clearLocalCache();
   await signOutUser();
+}
+
+/// Executes explicit sign-out: clears local cache, blanks home-screen widgets,
+/// and signs out the auth session in order.
+Future<void> performExplicitSignOut({
+  required Future<void> Function() clearLocalCache,
+  required Future<void> Function() clearWidgets,
+  required Future<void> Function() signOutSession,
+}) async {
+  await clearLocalCache();
+  await clearWidgets();
+  await signOutSession();
 }
 
 // =============================================================================
@@ -262,10 +275,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   // ---------------------------------------------------------------------------
-  // Sign Out
+  // Sign Out (clears local cache + home-screen widgets + auth session)
   // ---------------------------------------------------------------------------
   Future<void> signOut() async {
-    await _client.auth.signOut();
+    final userId = _client.auth.currentUser?.id;
+    await performExplicitSignOut(
+      clearLocalCache: () async {
+        if (userId != null) {
+          await _cache?.clearUserCache(userId);
+        }
+      },
+      clearWidgets: WidgetService.clearAll,
+      signOutSession: _client.auth.signOut,
+    );
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 

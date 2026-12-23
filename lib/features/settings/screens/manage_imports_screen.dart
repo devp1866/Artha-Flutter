@@ -214,7 +214,7 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
               await _promptDecryptPassphraseDialog(errorMessage: errorMsg);
           if (passphrase == null) return;
           try {
-            package = backupService.parseBackupPackage(
+            package = await backupService.parseBackupPackageAsync(
               raw,
               passphrase: passphrase,
             );
@@ -224,7 +224,7 @@ class _ManageImportsScreenState extends ConsumerState<ManageImportsScreen> {
           }
         }
       } else {
-        package = backupService.parseBackupPackage(raw);
+        package = await backupService.parseBackupPackageAsync(raw);
       }
 
       if (!mounted) return;

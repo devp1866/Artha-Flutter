@@ -1,10 +1,15 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
-import 'package:crypto/crypto.dart';
 
-const int _kBackupCryptoVersion = 1;
-const int _kPbkdf2Iterations = 10000;
+import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart' as cg;
+
+const int kBackupCryptoVersionV2 = 2;
+const int kBackupCryptoLegacyV1 = 1;
+const int kPbkdf2IterationsV2 = 600000;
+const int _kLegacyPbkdf2Iterations = 10000;
 
 /// Returns `true` if [rawText] is a JSON-encoded Artha encrypted backup envelope.
 bool isEncryptedBackupEnvelope(String rawText) {
@@ -17,55 +22,80 @@ bool isEncryptedBackupEnvelope(String rawText) {
   }
 }
 
-/// Encrypts [plainJson] with [passphrase] using PBKDF2-HMAC-SHA256 key
-/// derivation, SHA-256 CTR stream cipher, and Encrypt-then-MAC (HMAC-SHA256).
-String encryptBackupJson(String plainJson, String passphrase) {
+/// Encrypts [plainJson] with [passphrase] using **AES-256-GCM** and
+/// **PBKDF2-HMAC-SHA256 (600,000 iterations)** off the UI thread via [Isolate.run].
+Future<String> encryptBackupJsonAsync(
+  String plainJson,
+  String passphrase, {
+  int iterations = kPbkdf2IterationsV2,
+}) async {
   if (passphrase.isEmpty) {
     throw ArgumentError.value(passphrase, 'passphrase', 'Must not be empty.');
   }
-
-  final rng = Random.secure();
-  final salt = _randomBytes(rng, 16);
-  final iv = _randomBytes(rng, 16);
-
-  final derived = _pbkdf2HmacSha256(
-    utf8.encode(passphrase),
-    salt,
-    _kPbkdf2Iterations,
-    64,
+  if (iterations < kPbkdf2IterationsV2) {
+    throw ArgumentError.value(
+      iterations,
+      'iterations',
+      'Must be at least $kPbkdf2IterationsV2.',
+    );
+  }
+  return Isolate.run(
+    () => _encryptV2AesGcm(plainJson, passphrase, iterations),
   );
-  final encKey = derived.sublist(0, 32);
-  final macKey = derived.sublist(32, 64);
-
-  final plainBytes = Uint8List.fromList(utf8.encode(plainJson));
-  final ciphertext = _xorSha256Ctr(plainBytes, encKey, iv);
-
-  final macInput = BytesBuilder(copy: false)
-    ..add(salt)
-    ..add(iv)
-    ..add(ciphertext);
-  final mac = Hmac(sha256, macKey).convert(macInput.toBytes()).bytes;
-
-  return jsonEncode({
-    'artha_encrypted_backup': true,
-    'v': _kBackupCryptoVersion,
-    'kdf': 'pbkdf2-hmac-sha256',
-    'iterations': _kPbkdf2Iterations,
-    'salt': base64Encode(salt),
-    'iv': base64Encode(iv),
-    'ciphertext': base64Encode(ciphertext),
-    'mac': base64Encode(mac),
-  });
 }
 
-/// Verifies integrity and decrypts an encrypted backup envelope created by
-/// [encryptBackupJson]. Throws [FormatException] on wrong passphrase or
-/// tampered/malformed payloads.
-String decryptBackupEnvelope(String rawText, String passphrase) {
+/// Verifies integrity and decrypts an encrypted backup envelope off the UI
+/// thread. Supports both **v2 (AES-256-GCM)** and **legacy v1 (read-only)**.
+Future<String> decryptBackupEnvelopeAsync(
+  String rawText,
+  String passphrase,
+) async {
   if (passphrase.isEmpty) {
     throw const FormatException('Passphrase is required.');
   }
+  return Isolate.run(() => _decryptDispatch(rawText, passphrase));
+}
 
+Future<String> _encryptV2AesGcm(
+  String plainJson,
+  String passphrase,
+  int iterations,
+) async {
+  final rng = Random.secure();
+  final salt = _randomBytes(rng, 16);
+  final nonce = _randomBytes(rng, 12); // 96-bit GCM nonce
+
+  final kdf = cg.Pbkdf2(
+    macAlgorithm: cg.Hmac.sha256(),
+    iterations: iterations,
+    bits: 256,
+  );
+  final secretKey = await kdf.deriveKeyFromPassword(
+    password: passphrase,
+    nonce: salt,
+  );
+
+  final cipher = cg.AesGcm.with256bits();
+  final secretBox = await cipher.encrypt(
+    utf8.encode(plainJson),
+    secretKey: secretKey,
+    nonce: nonce,
+  );
+
+  return jsonEncode({
+    'artha_encrypted_backup': true,
+    'v': kBackupCryptoVersionV2,
+    'cipher': 'aes-256-gcm',
+    'kdf': 'pbkdf2-hmac-sha256',
+    'iterations': iterations,
+    'salt': base64Encode(salt),
+    'nonce': base64Encode(secretBox.nonce),
+    'ciphertext': base64Encode(secretBox.cipherText),
+    'mac': base64Encode(secretBox.mac.bytes),
+  });
+}
+
+Future<String> _decryptDispatch(String rawText, String passphrase) async {
   final dynamic decoded;
   try {
     decoded = jsonDecode(rawText);
@@ -78,14 +108,130 @@ String decryptBackupEnvelope(String rawText, String passphrase) {
   }
 
   final version = decoded['v'];
+  if (version == kBackupCryptoVersionV2) {
+    return _decryptV2AesGcm(decoded, passphrase);
+  }
+  if (version == kBackupCryptoLegacyV1) {
+    return _decryptLegacyV1Map(decoded, passphrase);
+  }
+  throw const FormatException('Unsupported encrypted backup version.');
+}
+
+Future<String> _decryptV2AesGcm(
+  Map<String, dynamic> decoded,
+  String passphrase,
+) async {
+  final iterations = decoded['iterations'];
+  final cipherName = decoded['cipher'];
+  final saltB64 = decoded['salt'];
+  final nonceB64 = decoded['nonce'];
+  final cipherB64 = decoded['ciphertext'];
+  final macB64 = decoded['mac'];
+
+  if (cipherName != 'aes-256-gcm' ||
+      iterations is! int ||
+      iterations < kPbkdf2IterationsV2 ||
+      iterations > 2000000 ||
+      saltB64 is! String ||
+      nonceB64 is! String ||
+      cipherB64 is! String ||
+      macB64 is! String) {
+    throw const FormatException('Unsupported or corrupted v2 backup header.');
+  }
+
+  final Uint8List salt;
+  final Uint8List nonce;
+  final Uint8List ciphertext;
+  final Uint8List macBytes;
+  try {
+    salt = Uint8List.fromList(base64Decode(saltB64));
+    nonce = Uint8List.fromList(base64Decode(nonceB64));
+    ciphertext = Uint8List.fromList(base64Decode(cipherB64));
+    macBytes = Uint8List.fromList(base64Decode(macB64));
+  } catch (_) {
+    throw const FormatException('Corrupted base64 data in encrypted backup.');
+  }
+
+  final kdf = cg.Pbkdf2(
+    macAlgorithm: cg.Hmac.sha256(),
+    iterations: iterations,
+    bits: 256,
+  );
+  final secretKey = await kdf.deriveKeyFromPassword(
+    password: passphrase,
+    nonce: salt,
+  );
+
+  final cipher = cg.AesGcm.with256bits();
+  final secretBox = cg.SecretBox(
+    ciphertext,
+    nonce: nonce,
+    mac: cg.Mac(macBytes),
+  );
+
+  final List<int> plainBytes;
+  try {
+    plainBytes = await cipher.decrypt(secretBox, secretKey: secretKey);
+  } on cg.SecretBoxAuthenticationError {
+    throw const FormatException(
+      'Incorrect passphrase or backup file has been modified.',
+    );
+  }
+
+  try {
+    return utf8.decode(plainBytes);
+  } catch (_) {
+    throw const FormatException('Failed to decode decrypted backup contents.');
+  }
+}
+
+/// Legacy v1 backup encryption retained ONLY as a read-only test/compatibility
+/// path via [decryptBackupEnvelope]. New exports always use [encryptBackupJsonAsync].
+String encryptLegacyV1ForTest(String plainJson, String passphrase) {
+  final rng = Random.secure();
+  final salt = _randomBytes(rng, 16);
+  final iv = _randomBytes(rng, 16);
+
+  final derived = _pbkdf2HmacSha256Legacy(
+    utf8.encode(passphrase),
+    salt,
+    _kLegacyPbkdf2Iterations,
+    64,
+  );
+  final encKey = derived.sublist(0, 32);
+  final macKey = derived.sublist(32, 64);
+
+  final ciphertext = _xorSha256Ctr(
+    Uint8List.fromList(utf8.encode(plainJson)),
+    encKey,
+    iv,
+  );
+  final macInput = BytesBuilder(copy: false)
+    ..add(salt)
+    ..add(iv)
+    ..add(ciphertext);
+  final mac = Hmac(sha256, macKey).convert(macInput.toBytes()).bytes;
+
+  return jsonEncode({
+    'artha_encrypted_backup': true,
+    'v': kBackupCryptoLegacyV1,
+    'kdf': 'pbkdf2-hmac-sha256',
+    'iterations': _kLegacyPbkdf2Iterations,
+    'salt': base64Encode(salt),
+    'iv': base64Encode(iv),
+    'ciphertext': base64Encode(ciphertext),
+    'mac': base64Encode(mac),
+  });
+}
+
+String _decryptLegacyV1Map(Map<String, dynamic> decoded, String passphrase) {
   final iterations = decoded['iterations'];
   final saltB64 = decoded['salt'];
   final ivB64 = decoded['iv'];
   final cipherB64 = decoded['ciphertext'];
   final macB64 = decoded['mac'];
 
-  if (version != _kBackupCryptoVersion ||
-      iterations is! int ||
+  if (iterations is! int ||
       iterations < 1000 ||
       iterations > 200000 ||
       saltB64 is! String ||
@@ -108,7 +254,7 @@ String decryptBackupEnvelope(String rawText, String passphrase) {
     throw const FormatException('Corrupted base64 data in encrypted backup.');
   }
 
-  final derived = _pbkdf2HmacSha256(
+  final derived = _pbkdf2HmacSha256Legacy(
     utf8.encode(passphrase),
     salt,
     iterations,
@@ -163,8 +309,9 @@ Uint8List _xorSha256Ctr(Uint8List input, Uint8List encKey, Uint8List iv) {
       ..add(counterBytes);
     final keystream = sha256.convert(keystreamInput.toBytes()).bytes;
 
-    final chunkLen =
-        (input.length - offset) < keystream.length ? (input.length - offset) : keystream.length;
+    final chunkLen = (input.length - offset) < keystream.length
+        ? (input.length - offset)
+        : keystream.length;
     for (int i = 0; i < chunkLen; i++) {
       out[offset + i] = input[offset + i] ^ keystream[i];
     }
@@ -175,7 +322,7 @@ Uint8List _xorSha256Ctr(Uint8List input, Uint8List encKey, Uint8List iv) {
   return out;
 }
 
-Uint8List _pbkdf2HmacSha256(
+Uint8List _pbkdf2HmacSha256Legacy(
   List<int> password,
   List<int> salt,
   int iterations,

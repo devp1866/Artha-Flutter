@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/providers/app_lock_provider.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/services/app_haptics.dart';
+import '../../../core/services/offline_cache_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../settings/screens/password_confirm_dialog.dart';
 import '../providers/auth_provider.dart';
@@ -136,6 +138,7 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
             _hardwareUnavailable = false;
             _statusMessage = null;
           });
+          ref.read(appLockedProvider.notifier).state = false;
         }
       } else {
         AppHaptics.heavyImpact();
@@ -183,11 +186,63 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
         _hardwareUnavailable = false;
         _statusMessage = null;
       });
+      ref.read(appLockedProvider.notifier).state = false;
     }
+  }
+
+  Future<void> _confirmSignOutFromLock() async {
+    AppHaptics.selectionClick();
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    final pendingCount = userId != null
+        ? ref.read(offlineCacheServiceProvider).getPendingCount(userId)
+        : 0;
+    final warning = unsyncedSignOutWarning(pendingCount);
+    if (warning != null && mounted) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Unsynced Changes'),
+          content: Text(warning),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                'Sign Out Anyway',
+                style: TextStyle(color: context.appColors.error),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !mounted) return;
+    }
+    setState(() => _isLocked = false);
+    ref.read(appLockedProvider.notifier).state = false;
+    await ref.read(authProvider.notifier).signOut();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(appLockedProvider, (prev, next) {
+      if (next && !_isLocked && mounted) {
+        final isBiometricEnabled = ref.read(biometricEnabledProvider);
+        if (isBiometricEnabled) {
+          _lockAndAuthenticate();
+        } else {
+          setState(() {
+            _isLocked = true;
+            _hardwareUnavailable = true;
+            _statusMessage =
+                'Locked after inactivity. Verify your account password to continue.';
+          });
+        }
+      }
+    });
+
     return Stack(
       children: [
         widget.child,
@@ -279,11 +334,7 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
                         ),
                         const SizedBox(height: AppSpacing.md),
                         TextButton(
-                          onPressed: () {
-                            AppHaptics.selectionClick();
-                            setState(() => _isLocked = false);
-                            ref.read(authProvider.notifier).signOut();
-                          },
+                          onPressed: _confirmSignOutFromLock,
                           child: Text(
                             'Sign out of account',
                             style: AppTextStyles.bodySm(

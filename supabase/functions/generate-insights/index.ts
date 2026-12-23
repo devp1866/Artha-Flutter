@@ -10,14 +10,32 @@ const corsHeaders = {
 const DEFAULT_MODEL = 'gemini-4-hydrogen'
 const FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']
 const INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions'
+const MAX_REQUEST_BYTES = 8192
+const DAILY_AI_LIMIT = 10
 
 const GUARDRAIL_WARNING =
   "Caution: Ask Artha only answers direct questions about your tracked expenses, budgets, subscriptions, forecasts, and balances. Unrelated or general questions aren't supported."
 
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.')
+    if (parts.length !== 3) return null
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
+    return JSON.parse(atob(padded))
+  } catch {
+    return null
+  }
+}
+
+function hasVerifiedMfaFactor(user: any): boolean {
+  return Array.isArray(user?.factors) &&
+    user.factors.some((f: any) => f?.status === 'verified')
+}
+
 function resolveActiveModel(configuredModel?: string | null): string {
   const cleaned = (configuredModel || '').replace(/^models\//, '').trim()
   if (!cleaned) return DEFAULT_MODEL
-  // Automatically upgrade any deprecated 1.x / 2.x or retired 3.5/3.7 flash IDs
   const lower = cleaned.toLowerCase()
   if (
     lower.startsWith('gemini-1.') ||
@@ -31,7 +49,6 @@ function resolveActiveModel(configuredModel?: string | null): string {
 }
 
 function extractInteractionText(data: any): string {
-  // Primary Interactions API response schema (`Api-Revision: 2026-05-20`): steps[]
   if (Array.isArray(data?.steps)) {
     const modelSteps = data.steps.filter((s: any) => s?.type === 'model_output')
     for (let i = modelSteps.length - 1; i >= 0; i--) {
@@ -47,7 +64,6 @@ function extractInteractionText(data: any): string {
     }
   }
 
-  // Secondary compatibility: flat outputs[] if revision header omitted by proxy
   if (Array.isArray(data?.outputs)) {
     for (let i = data.outputs.length - 1; i >= 0; i--) {
       const text = data.outputs[i]?.text
@@ -60,16 +76,20 @@ function extractInteractionText(data: any): string {
   return ''
 }
 
+function sanitizeCurrencyCode(raw?: string | null): string {
+  const code = (raw || '').trim().toUpperCase()
+  return /^[A-Z]{3}$/.test(code) ? code : 'INR'
+}
+
 async function callGeminiInteraction(params: {
   apiKey: string
   primaryModel: string
   systemInstruction: string
   input: string
-}): Promise<{ text: string; model: string; status: number; errText?: string }> {
+}): Promise<{ text: string; model: string; status: number }> {
   const candidates = Array.from(new Set([params.primaryModel, ...FALLBACK_MODELS]))
 
   let lastStatus = 502
-  let lastErr = ''
 
   for (const model of candidates) {
     const res = await fetch(INTERACTIONS_ENDPOINT, {
@@ -97,11 +117,10 @@ async function callGeminiInteraction(params: {
     }
 
     lastStatus = res.status
-    lastErr = await res.text()
-    console.warn(`[generate-insights] Interactions call failed for model=${model} (${res.status}):`, lastErr)
+    const errBody = await res.text()
+    console.warn(`[generate-insights] model call failed (${res.status})`)
 
-    // Try the next fallback model when this model ID is unavailable or unsupported for the tier
-    const lowerErr = lastErr.toLowerCase()
+    const lowerErr = errBody.toLowerCase()
     const isModelUnavailable =
       res.status === 404 ||
       ((res.status === 400 || res.status === 403) && lowerErr.includes('model'))
@@ -110,7 +129,7 @@ async function callGeminiInteraction(params: {
     }
   }
 
-  return { text: '', model: candidates[0], status: lastStatus, errText: lastErr }
+  return { text: '', model: candidates[0], status: lastStatus }
 }
 
 serve(async (req: Request) => {
@@ -120,27 +139,56 @@ serve(async (req: Request) => {
 
   try {
     const authHeader = req.headers.get('Authorization')
-    if (!authHeader) {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return new Response(
-        JSON.stringify({ error: 'Missing Authorization header' }),
+        JSON.stringify({ error: 'Unauthorized' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
+    }
+
+    const declaredLength = Number(req.headers.get('content-length') || '0')
+    if (declaredLength > MAX_REQUEST_BYTES) {
+      return new Response(
+        JSON.stringify({ error: 'Request payload too large' }),
+        { status: 413, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    const rawBody = await req.text()
+    if (new TextEncoder().encode(rawBody).length > MAX_REQUEST_BYTES) {
+      return new Response(
+        JSON.stringify({ error: 'Request payload too large' }),
+        { status: 413, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    let body: Record<string, any> = {}
+    if (rawBody.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(rawBody)
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          return new Response(
+            JSON.stringify({ error: 'Invalid request body' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
+        }
+        body = parsed
+      } catch {
+        return new Response(
+          JSON.stringify({ error: 'Invalid JSON body' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
     const geminiApiKey = Deno.env.get('GEMINI_API_KEY')
 
-    if (!supabaseUrl || !serviceRoleKey) {
+    if (!supabaseUrl || !serviceRoleKey || !geminiApiKey) {
+      console.error('[generate-insights] missing required server secrets')
       return new Response(
-        JSON.stringify({ error: 'Server misconfiguration: missing Supabase env vars' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    if (!geminiApiKey) {
-      return new Response(
-        JSON.stringify({ error: 'GEMINI_API_KEY is not configured on Supabase Secrets' }),
+        JSON.stringify({ error: 'Service temporarily unavailable' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
@@ -149,46 +197,67 @@ serve(async (req: Request) => {
       auth: { autoRefreshToken: false, persistSession: false }
     })
 
-    const token = authHeader.replace('Bearer ', '')
+    const token = authHeader.slice('Bearer '.length).trim()
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token)
 
     if (userError || !user) {
       return new Response(
-        JSON.stringify({ error: 'Unauthorized', details: userError?.message }),
+        JSON.stringify({ error: 'Unauthorized' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
-    const userId = user.id
-    const body = await req.json().catch(() => ({}))
+    // Enforce aal2 when the user has a verified MFA factor
+    if (hasVerifiedMfaFactor(user)) {
+      const aal = decodeJwtPayload(token)?.aal
+      if (aal !== 'aal2') {
+        return new Response(
+          JSON.stringify({ error: 'Two-factor verification required' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+    }
 
-    // ── Check AI Insights Opt-in ─────────────────────────────────────────────
+    const userId = user.id
+
+    // Never auto-opt-in from a request flag — require persisted opt-in in profiles
     const { data: profile } = await supabaseAdmin
       .from('profiles')
-      .select('ai_insights_enabled')
+      .select('ai_insights_enabled, currency_code')
       .eq('id', userId)
       .maybeSingle()
 
-    const isOptedIn = profile?.ai_insights_enabled ?? false
-
-    if (!isOptedIn && !body.optIn) {
+    if (!profile?.ai_insights_enabled) {
       return new Response(
         JSON.stringify({
           error: 'AI Insights are disabled',
           requiresOptIn: true,
-          message: 'Explicit user opt-in is required before transmitting anonymized data to Gemini.'
         }),
         { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
-    if (!isOptedIn && body.optIn) {
-      await supabaseAdmin
-        .from('profiles')
-        .upsert({ id: userId, ai_insights_enabled: true })
+    // Enforce atomic daily per-user quota in Postgres
+    const { data: quota, error: quotaErr } = await supabaseAdmin.rpc(
+      'consume_ai_quota',
+      { p_user_id: userId, p_daily_limit: DAILY_AI_LIMIT }
+    )
+    if (quotaErr) {
+      console.error('[generate-insights] quota check failed')
+      return new Response(
+        JSON.stringify({ error: 'Service temporarily unavailable' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+    if (!quota?.allowed) {
+      return new Response(
+        JSON.stringify({ error: 'Daily AI insight limit reached. Please try again tomorrow.' }),
+        { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
     }
 
-    // ── Fetch Dynamic Gemini Model from app_config ───────────────────────────
+    const currencyCode = sanitizeCurrencyCode(profile?.currency_code)
+
     const { data: config } = await supabaseAdmin
       .from('app_config')
       .select('gemini_model')
@@ -197,13 +266,13 @@ serve(async (req: Request) => {
 
     const model = resolveActiveModel(config?.gemini_model)
 
-    // ── Branch A: Ask Artha Concise Commentary Mode ──────────────────────────
+    // Branch A: Ask Artha concise commentary
     if (body.mode === 'ask_artha') {
       const question = typeof body.question === 'string' ? body.question.slice(0, 220).trim() : ''
       const deterministicAnswer = typeof body.deterministicAnswer === 'string'
         ? body.deterministicAnswer.slice(0, 500).trim()
         : ''
-      const metrics = typeof body.metrics === 'object' && body.metrics !== null
+      const metrics = typeof body.metrics === 'object' && body.metrics !== null && !Array.isArray(body.metrics)
         ? JSON.stringify(body.metrics).slice(0, 700)
         : '{}'
 
@@ -217,11 +286,12 @@ serve(async (req: Request) => {
       const systemInstruction =
         `You are Artha's concise personal finance analyst. ` +
         `Rules: (1) Write 1 to 2 direct sentences (max 50 words), plain text only, no markdown or emojis. ` +
-        `(2) Stay strictly grounded in the provided verified figures with one brief practical observation. ` +
+        `(2) Stay strictly grounded in the provided verified figures (${currencyCode}) with one brief practical observation. ` +
         `(3) Never give stock, crypto, tax, or legal advice, and never write generic theory. ` +
         `(4) If off-topic or unrelated to personal finance/budgets/expenses, reply ONLY with: ${GUARDRAIL_WARNING}`
 
       const input =
+        `User currency: ${currencyCode}\n` +
         `User question: ${question}\n` +
         `Verified on-device calculation: ${deterministicAnswer}\n` +
         `Aggregated metrics (anonymized): ${metrics}`
@@ -251,21 +321,27 @@ serve(async (req: Request) => {
       )
     }
 
-    // ── Branch B: Monthly Single Insight Card Tip ────────────────────────────
-    // STRICT PRIVACY: Aggregate numbers ONLY. No raw notes, payees, or contact names.
+    // Branch B: Monthly single insight card tip (aggregate numbers ONLY)
     const topCategoryName = typeof body.topCategoryName === 'string' ? body.topCategoryName.slice(0, 50) : 'General'
-    const healthScore = typeof body.healthScore === 'number' ? Math.round(body.healthScore) : 75
-    const overBudgetCategories = typeof body.overBudgetCategories === 'number' ? body.overBudgetCategories : 0
+    const healthScore = typeof body.healthScore === 'number' && Number.isFinite(body.healthScore)
+      ? Math.max(0, Math.min(100, Math.round(body.healthScore)))
+      : 75
+    const overBudgetCategories = typeof body.overBudgetCategories === 'number' && Number.isFinite(body.overBudgetCategories)
+      ? Math.max(0, Math.round(body.overBudgetCategories))
+      : 0
     const highestSpendDay = typeof body.highestSpendDay === 'string' ? body.highestSpendDay.slice(0, 30) : 'None'
-    const totalSpend = typeof body.totalSpend === 'number' ? body.totalSpend : null
+    const totalSpend = typeof body.totalSpend === 'number' && Number.isFinite(body.totalSpend) && body.totalSpend >= 0
+      ? body.totalSpend
+      : null
 
     let inputPrompt = `Analyze the aggregated monthly stats and provide ONE concise actionable tip:\n`
+    inputPrompt += `Currency: ${currencyCode}\n`
     inputPrompt += `Top spend: ${topCategoryName}\n`
     inputPrompt += `Health score: ${healthScore}/100\n`
     inputPrompt += `Over budget: ${overBudgetCategories > 0 ? 'yes' : 'none'}\n`
     inputPrompt += `High spend day: ${highestSpendDay}\n`
     if (totalSpend !== null) {
-      inputPrompt += `Monthly spend: ₹${totalSpend.toFixed(0)}\n`
+      inputPrompt += `Monthly spend: ${currencyCode} ${totalSpend.toFixed(0)}\n`
     }
 
     const result = await callGeminiInteraction({
@@ -278,7 +354,7 @@ serve(async (req: Request) => {
 
     if (result.status !== 200) {
       return new Response(
-        JSON.stringify({ error: `Gemini Interactions API returned status ${result.status}`, details: result.errText }),
+        JSON.stringify({ error: 'Unable to generate insight right now.' }),
         { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
@@ -294,11 +370,10 @@ serve(async (req: Request) => {
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
-
-  } catch (error) {
-    console.error('[generate-insights] Unhandled error:', error)
+  } catch {
+    console.error('[generate-insights] unhandled failure')
     return new Response(
-      JSON.stringify({ error: (error as Error)?.message ?? 'Internal Server Error' }),
+      JSON.stringify({ error: 'Service temporarily unavailable' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }

@@ -480,35 +480,49 @@ void main() {
     });
   });
 
-  group('Phase 2: Encrypted Backup Crypto Tests', () {
-    test('encrypts and decrypts backup JSON roundtrip', () {
-      const payload = '{"app":"Artha","version":1,"records":[1,2,3]}';
-      final envelope = encryptBackupJson(payload, 'S3curePassphrase!');
+  group('Phase 3: Encrypted Backup Crypto Tests (AES-256-GCM v2 + legacy v1)', () {
+    test('encrypts and decrypts v2 AES-256-GCM backup JSON off UI thread', () async {
+      const payload = '{"app":"Artha","version":2,"records":[1,2,3]}';
+      final envelope = await encryptBackupJsonAsync(payload, 'S3curePassphrase!');
 
       expect(isEncryptedBackupEnvelope(envelope), isTrue);
       expect(isEncryptedBackupEnvelope(payload), isFalse);
+      expect(envelope, contains('"v":2'));
+      expect(envelope, contains('"cipher":"aes-256-gcm"'));
+      expect(envelope, contains('"iterations":600000'));
 
-      final decrypted = decryptBackupEnvelope(envelope, 'S3curePassphrase!');
+      final decrypted =
+          await decryptBackupEnvelopeAsync(envelope, 'S3curePassphrase!');
       expect(decrypted, equals(payload));
     });
 
-    test('fails on wrong passphrase or tampered payload', () {
+    test('fails on wrong passphrase or tampered v2 payload', () async {
       const payload = '{"app":"Artha","secret":42}';
-      final envelope = encryptBackupJson(payload, 'correct-pass');
+      final envelope = await encryptBackupJsonAsync(payload, 'correct-pass');
 
-      expect(
-        () => decryptBackupEnvelope(envelope, 'wrong-pass'),
+      await expectLater(
+        () => decryptBackupEnvelopeAsync(envelope, 'wrong-pass'),
         throwsFormatException,
       );
 
-      final tampered = envelope.replaceFirst('"v":1', '"v":1').replaceAll(
-            RegExp(r'"ciphertext":"[^"]+"'),
-            '"ciphertext":"AAAA"',
-          );
-      expect(
-        () => decryptBackupEnvelope(tampered, 'correct-pass'),
+      final tampered = envelope.replaceAll(
+        RegExp(r'"ciphertext":"[^"]+"'),
+        '"ciphertext":"AAAA"',
+      );
+      await expectLater(
+        () => decryptBackupEnvelopeAsync(tampered, 'correct-pass'),
         throwsFormatException,
       );
+    });
+
+    test('continues to decrypt legacy v1 backup envelopes read-only', () async {
+      const payload = '{"app":"Artha","version":1,"legacy":true}';
+      final legacyEnvelope = encryptLegacyV1ForTest(payload, 'legacy-pass');
+      expect(legacyEnvelope, contains('"v":1'));
+
+      final decrypted =
+          await decryptBackupEnvelopeAsync(legacyEnvelope, 'legacy-pass');
+      expect(decrypted, equals(payload));
     });
   });
 

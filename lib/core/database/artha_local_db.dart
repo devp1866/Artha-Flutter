@@ -12,6 +12,7 @@ import '../../features/ledger/models/ledger_person.dart';
 import '../../features/settings/models/recurring_expense.dart';
 import '../../features/subscriptions/models/subscription.dart';
 import '../../features/tags/models/tag.dart';
+import 'encrypted_db_opener.dart';
 
 /// Indexed SQLite local store for offline-first financial records, recurring
 /// schedules, subscriptions, sync queues, and dead-letter recovery.
@@ -46,6 +47,23 @@ class ArthaLocalDb {
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
       ),
+    );
+    return ArthaLocalDb._(db);
+  }
+
+  /// Opens the persistent SQLCipher-encrypted database on Android/iOS,
+  /// migrating any legacy plaintext `artha_local.db` safely on first launch.
+  static Future<ArthaLocalDb> openEncrypted({
+    required String password,
+    String? pathOverride,
+  }) async {
+    final db = await openEncryptedLocalDatabase(
+      password: password,
+      schemaVersion: schemaVersion,
+      onConfigure: _onConfigure,
+      onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
+      pathOverride: pathOverride,
     );
     return ArthaLocalDb._(db);
   }

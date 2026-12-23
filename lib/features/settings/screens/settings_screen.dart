@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/providers/auto_logout_provider.dart';
 import '../../../core/providers/biometric_provider.dart';
+import '../../../core/providers/app_lock_provider.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/router/app_router.dart';
@@ -485,10 +486,40 @@ class SettingsScreen extends ConsumerWidget {
 
           // ── 7. Account Session Footer ─────────────────────────────────────
           OutlinedButton.icon(
-            onPressed: () {
+            onPressed: () async {
               AppHaptics.mediumImpact();
-              ref.read(authProvider.notifier).signOut();
-              context.go(AppRoutes.login);
+              final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
+              final pendingCount = userId != null
+                  ? ref.read(offlineCacheServiceProvider).getPendingCount(userId)
+                  : 0;
+              final warning = unsyncedSignOutWarning(pendingCount);
+              if (warning != null) {
+                final proceed = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Unsynced Changes'),
+                    content: Text(warning),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Cancel'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(
+                          'Sign Out Anyway',
+                          style: TextStyle(color: colors.error),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                if (proceed != true || !context.mounted) return;
+              }
+              await ref.read(authProvider.notifier).signOut();
+              if (context.mounted) {
+                context.go(AppRoutes.login);
+              }
             },
             icon: const Icon(Icons.logout_rounded, size: 18),
             label: const Text('Sign Out'),
