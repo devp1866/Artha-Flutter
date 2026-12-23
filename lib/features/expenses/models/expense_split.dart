@@ -1,7 +1,9 @@
+import '../../../core/utils/money.dart';
+
 class SplitParticipant {
   final String personId;
   final String personName;
-  final double amount;
+  final Money amount;
 
   const SplitParticipant({
     required this.personId,
@@ -12,7 +14,7 @@ class SplitParticipant {
   SplitParticipant copyWith({
     String? personId,
     String? personName,
-    double? amount,
+    Money? amount,
   }) {
     return SplitParticipant(
       personId: personId ?? this.personId,
@@ -24,21 +26,21 @@ class SplitParticipant {
   Map<String, dynamic> toMap() => {
         'personId': personId,
         'personName': personName,
-        'amount': amount,
+        'amount_paise': amount.minorUnits,
       };
 
   factory SplitParticipant.fromMap(Map<String, dynamic> map) =>
       SplitParticipant(
         personId: map['personId'] as String,
         personName: map['personName'] as String,
-        amount: (map['amount'] as num).toDouble(),
+        amount: Money.fromMap(map),
       );
 }
 
 class ExpenseSplitData {
   final bool isSplitEnabled;
-  final double totalBill;
-  final double myShare;
+  final Money totalBill;
+  final Money myShare;
   final List<SplitParticipant> participants;
   final bool isEquallySplit;
 
@@ -50,7 +52,7 @@ class ExpenseSplitData {
     this.isEquallySplit = true,
   });
 
-  factory ExpenseSplitData.initial(double totalBill) {
+  factory ExpenseSplitData.initial(Money totalBill) {
     return ExpenseSplitData(
       isSplitEnabled: false,
       totalBill: totalBill,
@@ -60,63 +62,60 @@ class ExpenseSplitData {
     );
   }
 
-  double get friendsTotal =>
-      participants.fold(0.0, (sum, p) => sum + p.amount);
+  Money get friendsTotal =>
+      Money.sum(participants.map((p) => p.amount));
 
   bool get isValid {
     if (!isSplitEnabled || participants.isEmpty) return true;
-    if (myShare < 0) return false;
-    return (myShare + friendsTotal - totalBill).abs() < 0.05;
+    if (myShare.isNegative) return false;
+    if (participants.any((p) => p.amount.isNegative)) return false;
+    return (myShare + friendsTotal) == totalBill;
   }
 
-  /// Recalculates shares when totalBill changes or participants are added/removed in equal split mode
+  /// Recalculates equal shares deterministically using integer minor units.
+  /// Leftover paise are assigned +1 at a time starting with the user (index 0),
+  /// then friends in list order, so shares always sum exactly to [totalBill].
   static ExpenseSplitData computeEqualSplit({
     required bool isSplitEnabled,
-    required double totalBill,
+    required Money totalBill,
     required List<SplitParticipant> participants,
   }) {
-    if (participants.isEmpty || totalBill <= 0) {
+    if (participants.isEmpty || !totalBill.isPositive) {
       return ExpenseSplitData(
         isSplitEnabled: isSplitEnabled,
         totalBill: totalBill,
         myShare: totalBill,
         participants: participants
-            .map((p) => p.copyWith(amount: 0.0))
+            .map((p) => p.copyWith(amount: Money.zero))
             .toList(),
         isEquallySplit: true,
       );
     }
 
-    final totalCount = participants.length + 1; // User + friends
-    final rawShare = totalBill / totalCount;
-    // Round to 2 decimal places for friends
-    final friendShare = (rawShare * 100).round() / 100.0;
-    final totalFriendsShare = friendShare * participants.length;
-    // User pays the difference so exact sum matches totalBill
-    final calculatedMyShare =
-        ((totalBill - totalFriendsShare) * 100).round() / 100.0;
+    final shares = totalBill.splitEqually(participants.length + 1);
+    final calculatedMyShare = shares.first;
+    final updatedParticipants = List<SplitParticipant>.generate(
+      participants.length,
+      (i) => participants[i].copyWith(amount: shares[i + 1]),
+    );
 
     return ExpenseSplitData(
       isSplitEnabled: isSplitEnabled,
       totalBill: totalBill,
-      myShare: calculatedMyShare >= 0 ? calculatedMyShare : 0.0,
-      participants: participants
-          .map((p) => p.copyWith(amount: friendShare))
-          .toList(),
+      myShare: calculatedMyShare,
+      participants: updatedParticipants,
       isEquallySplit: true,
     );
   }
 
-  /// Recalculates myShare when in custom split mode
+  /// Recalculates [myShare] in custom split mode with exact minor-unit math.
   static ExpenseSplitData computeCustomSplit({
     required bool isSplitEnabled,
-    required double totalBill,
+    required Money totalBill,
     required List<SplitParticipant> participants,
   }) {
-    final friendsTotal =
-        participants.fold(0.0, (sum, p) => sum + p.amount);
-    final calculatedMyShare =
-        ((totalBill - friendsTotal) * 100).round() / 100.0;
+    final friendsTotal = Money.sum(participants.map((p) => p.amount));
+    final calculatedMyShare = totalBill - friendsTotal;
 
     return ExpenseSplitData(
       isSplitEnabled: isSplitEnabled,
@@ -129,8 +128,8 @@ class ExpenseSplitData {
 
   ExpenseSplitData copyWith({
     bool? isSplitEnabled,
-    double? totalBill,
-    double? myShare,
+    Money? totalBill,
+    Money? myShare,
     List<SplitParticipant>? participants,
     bool? isEquallySplit,
   }) {

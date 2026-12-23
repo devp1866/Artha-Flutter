@@ -1,7 +1,9 @@
+import '../../../core/utils/money.dart';
+
 class ExpensePreset {
   final String id;
   final String title;
-  final double amount;
+  final Money amount;
   final String categoryId;
   final List<String> tags;
   final bool isCustom;
@@ -20,7 +22,7 @@ class ExpensePreset {
   ExpensePreset copyWith({
     String? id,
     String? title,
-    double? amount,
+    Money? amount,
     String? categoryId,
     List<String>? tags,
     bool? isCustom,
@@ -40,7 +42,7 @@ class ExpensePreset {
   Map<String, dynamic> toMap() => {
     'id': id,
     'title': title,
-    'amount': amount,
+    'amount_paise': amount.minorUnits,
     'categoryId': categoryId,
     'tags': tags,
     'isCustom': isCustom,
@@ -50,7 +52,7 @@ class ExpensePreset {
   factory ExpensePreset.fromMap(Map<String, dynamic> map) => ExpensePreset(
     id: map['id'] as String,
     title: map['title'] as String,
-    amount: (map['amount'] as num).toDouble(),
+    amount: Money.fromMap(map),
     categoryId: map['categoryId'] as String,
     tags: (map['tags'] as List?)?.cast<String>() ?? const [],
     isCustom: map['isCustom'] as bool? ?? false,

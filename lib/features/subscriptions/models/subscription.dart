@@ -1,8 +1,10 @@
+import '../../../core/utils/money.dart';
+
 class Subscription {
   final String id;
   final String userId;
   final String name;
-  final double amount;
+  final Money amount;
   final String categoryId;
   final String billingCycle;
   final DateTime nextRenewalDate;
@@ -24,7 +26,7 @@ class Subscription {
       id: map['id'] as String,
       userId: map['user_id'] as String,
       name: map['name'] as String,
-      amount: (map['amount'] as num).toDouble(),
+      amount: Money.fromMap(map),
       categoryId: map['category_id'] as String,
       billingCycle: map['billing_cycle'] as String,
       nextRenewalDate: DateTime.parse(map['next_renewal_date'] as String),
@@ -37,7 +39,7 @@ class Subscription {
       'id': id,
       'user_id': userId,
       'name': name,
-      'amount': amount,
+      'amount_paise': amount.minorUnits,
       'category_id': categoryId,
       'billing_cycle': billingCycle,
       'next_renewal_date': '${nextRenewalDate.year}-${nextRenewalDate.month.toString().padLeft(2, '0')}-${nextRenewalDate.day.toString().padLeft(2, '0')}',
@@ -50,7 +52,7 @@ class Subscription {
       if (id.isNotEmpty) 'id': id,
       'user_id': userId,
       'name': name,
-      'amount': amount,
+      'amount': amount.toDecimalString(),
       'category_id': categoryId,
       'billing_cycle': billingCycle,
       'next_renewal_date': '${nextRenewalDate.year}-${nextRenewalDate.month.toString().padLeft(2, '0')}-${nextRenewalDate.day.toString().padLeft(2, '0')}',
@@ -62,7 +64,7 @@ class Subscription {
     String? id,
     String? userId,
     String? name,
-    double? amount,
+    Money? amount,
     String? categoryId,
     String? billingCycle,
     DateTime? nextRenewalDate,
@@ -80,13 +82,13 @@ class Subscription {
     );
   }
 
-  // Calculate normalized monthly cost
-  double get monthlyCost {
+  // Calculate normalized monthly cost using exact rational arithmetic.
+  Money get monthlyCost {
     switch (billingCycle) {
       case 'weekly':
-        return amount * (52 / 12);
+        return amount.multiplyByFraction(52, 12);
       case 'yearly':
-        return amount / 12;
+        return amount.divideByInt(12);
       case 'monthly':
       default:
         return amount;

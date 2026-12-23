@@ -1,9 +1,11 @@
+import '../../../core/utils/money.dart';
+
 class RecurringExpense {
   final String id;
   final String userId;
   final String name;
   final String? categoryId;
-  final double amount;
+  final Money amount;
   final String frequency; // 'monthly', 'yearly'
   final DateTime nextDate;
   final bool isActive;
@@ -33,7 +35,7 @@ class RecurringExpense {
       userId: map['user_id'] as String,
       name: map['name'] as String,
       categoryId: map['category_id'] as String?,
-      amount: (map['amount'] as num).toDouble(),
+      amount: Money.fromMap(map),
       frequency: map['frequency'] as String,
       nextDate: DateTime.parse(map['next_date'] as String),
       isActive: active,
@@ -47,7 +49,7 @@ class RecurringExpense {
       'user_id': userId,
       'name': name,
       'category_id': categoryId,
-      'amount': amount,
+      'amount_paise': amount.minorUnits,
       'frequency': frequency,
       'next_date': nextDate.toIso8601String().split('T').first,
       'is_active': isActive,
@@ -60,7 +62,7 @@ class RecurringExpense {
       'user_id': userId,
       'name': name,
       'category_id': categoryId,
-      'amount': amount,
+      'amount': amount.toDecimalString(),
       'frequency': frequency,
       'next_date': nextDate.toIso8601String().split('T').first,
       'is_active': isActive,
@@ -73,7 +75,7 @@ class RecurringExpense {
     String? name,
     String? categoryId,
     bool clearCategoryId = false,
-    double? amount,
+    Money? amount,
     String? frequency,
     DateTime? nextDate,
     bool? isActive,

@@ -1,3 +1,5 @@
+import '../../../core/utils/money.dart';
+
 /// Domain model for a budget row.
 class Budget {
   final String id;
@@ -5,7 +7,7 @@ class Budget {
   final int year;
   final int month;
   final String? categoryId; // null = overall monthly budget
-  final double amount;
+  final Money amount;
 
   const Budget({
     required this.id,
@@ -23,7 +25,7 @@ class Budget {
       year: map['year'] as int,
       month: map['month'] as int,
       categoryId: map['category_id'] as String?,
-      amount: (map['amount'] as num).toDouble(),
+      amount: Money.fromMap(map),
     );
   }
 
@@ -33,7 +35,7 @@ class Budget {
         'year': year,
         'month': month,
         'category_id': categoryId,
-        'amount': amount,
+        'amount_paise': amount.minorUnits,
       };
 
   Map<String, dynamic> toInsertMap() => {
@@ -41,7 +43,7 @@ class Budget {
         'year': year,
         'month': month,
         'category_id': categoryId,
-        'amount': amount,
+        'amount': amount.toDecimalString(),
       };
 
   Budget copyWith({
@@ -50,7 +52,7 @@ class Budget {
     int? year,
     int? month,
     String? categoryId,
-    double? amount,
+    Money? amount,
   }) {
     return Budget(
       id: id ?? this.id,
