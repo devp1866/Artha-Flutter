@@ -9,6 +9,31 @@
 
 begin;
 
+-- Helper function with SECURITY DEFINER so RLS policies never require granting
+-- SELECT on auth.mfa_factors to the authenticated role.
+create or replace function public.user_satisfies_aal2()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    (select auth.uid()) is not null
+    and (
+      coalesce((select auth.jwt()->>'aal'), '') = 'aal2'
+      or not exists (
+        select 1
+        from auth.mfa_factors
+        where user_id = (select auth.uid())
+          and status = 'verified'
+      )
+    );
+$$;
+
+revoke all on function public.user_satisfies_aal2() from public, anon;
+grant execute on function public.user_satisfies_aal2() to authenticated;
+
 do $$
 begin
   if not exists (
@@ -22,28 +47,8 @@ begin
       on public.expenses
       as restrictive
       to authenticated
-      using (
-        array[(select auth.jwt()->>'aal')] <@ (
-          select case
-            when count(id) > 0 then array['aal2']
-            else array['aal1', 'aal2']
-          end
-          from auth.mfa_factors
-          where (select auth.uid()) = user_id
-            and status = 'verified'
-        )
-      )
-      with check (
-        array[(select auth.jwt()->>'aal')] <@ (
-          select case
-            when count(id) > 0 then array['aal2']
-            else array['aal1', 'aal2']
-          end
-          from auth.mfa_factors
-          where (select auth.uid()) = user_id
-            and status = 'verified'
-        )
-      );
+      using ((select public.user_satisfies_aal2()))
+      with check ((select public.user_satisfies_aal2()));
   end if;
 end;
 $$;

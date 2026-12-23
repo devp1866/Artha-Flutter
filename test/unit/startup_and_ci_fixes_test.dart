@@ -176,4 +176,48 @@ void main() {
       expect(retries, 1);
     });
   });
+
+  group('Supabase aal2 RLS privilege regression checks', () {
+    test('aal2 migrations use SECURITY DEFINER public.user_satisfies_aal2() instead of querying auth.mfa_factors directly in policies', () {
+      for (final path in [
+        'supabase/migrations/20261223000004_aal2_step1_expenses.sql',
+        'supabase/migrations/20261223000005_aal2_step2_remaining_tables.sql',
+        'supabase/migrations/20261223000006_phase5_accounts_and_incomes.sql',
+      ]) {
+        final sql = File(path).readAsStringSync().toLowerCase();
+        expect(
+          sql.contains('security definer'),
+          isTrue,
+          reason: '$path must define SECURITY DEFINER helper',
+        );
+        expect(
+          sql.contains("set search_path = ''"),
+          isTrue,
+          reason: '$path helper must lock search_path',
+        );
+        expect(
+          sql.contains('revoke all on function public.user_satisfies_aal2() from public, anon;'),
+          isTrue,
+          reason: '$path must revoke default execute grants',
+        );
+        expect(
+          sql.contains('grant execute on function public.user_satisfies_aal2() to authenticated;'),
+          isTrue,
+          reason: '$path must grant execute to authenticated',
+        );
+        expect(
+          sql.contains('(select public.user_satisfies_aal2())'),
+          isTrue,
+          reason: '$path policy must call (select public.user_satisfies_aal2())',
+        );
+        // Only the helper body itself may mention auth.mfa_factors; policies must not.
+        final policySection = sql.substring(sql.indexOf('create policy'));
+        expect(
+          policySection.contains('mfa_factors'),
+          isFalse,
+          reason: '$path policy must not query auth.mfa_factors directly',
+        );
+      }
+    });
+  });
 }
