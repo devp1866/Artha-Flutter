@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../supabase/supabase_provider.dart';
+import '../utils/money.dart';
 import 'offline_cache_service.dart';
 
 class SyncState {
@@ -223,7 +224,7 @@ class OfflineSyncService extends StateNotifier<SyncState> {
       'id': payload['id'],
       'user_id': payload['user_id'],
       'category_id': payload['category_id'],
-      'amount': payload['amount'],
+      'amount': Money.fromMap(payload).toDecimalString(),
       'expense_date': (payload['expense_date'] as String).split('T').first,
       'note': payload['note'],
       if (payload['import_job_id'] != null)
@@ -247,7 +248,7 @@ class OfflineSyncService extends StateNotifier<SyncState> {
   Future<void> _syncUpdateExpense(Map<String, dynamic> payload) async {
     await _client.from('expenses').update({
       'category_id': payload['category_id'],
-      'amount': payload['amount'],
+      'amount': Money.fromMap(payload).toDecimalString(),
       'expense_date': (payload['expense_date'] as String).split('T').first,
       'note': payload['note'],
     }).eq('id', payload['id']);
@@ -262,7 +263,7 @@ class OfflineSyncService extends StateNotifier<SyncState> {
       'id': payload['id'],
       'user_id': payload['user_id'],
       'person_id': payload['person_id'],
-      'amount': payload['amount'],
+      'amount': Money.fromMap(payload).toDecimalString(),
       'direction': payload['direction'],
       'note': payload['note'],
       'entry_date': (payload['entry_date'] as String).split('T').first,
@@ -287,7 +288,7 @@ class OfflineSyncService extends StateNotifier<SyncState> {
   Future<void> _syncUpdateLedgerEntry(Map<String, dynamic> payload) async {
     await _client.from('ledger_entries').update({
       'person_id': payload['person_id'],
-      'amount': payload['amount'],
+      'amount': Money.fromMap(payload).toDecimalString(),
       'direction': payload['direction'],
       'note': payload['note'],
       'entry_date': (payload['entry_date'] as String).split('T').first,

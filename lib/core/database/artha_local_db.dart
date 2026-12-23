@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../../core/utils/money.dart';
 import '../../features/categories/models/category.dart';
 import '../../features/expenses/models/expense.dart';
 import '../../features/ledger/models/ledger_entry.dart';
@@ -15,7 +16,7 @@ import '../../features/tags/models/tag.dart';
 /// Indexed SQLite local store for offline-first financial records, recurring
 /// schedules, subscriptions, sync queues, and dead-letter recovery.
 class ArthaLocalDb {
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String _dbFileName = 'artha_local.db';
 
   final Database _db;
@@ -64,7 +65,7 @@ class ArthaLocalDb {
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         category_id TEXT NOT NULL,
-        amount REAL NOT NULL,
+        amount INTEGER NOT NULL,
         expense_date TEXT NOT NULL,
         year_month TEXT NOT NULL,
         note TEXT,
@@ -100,7 +101,7 @@ class ArthaLocalDb {
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         person_id TEXT NOT NULL,
-        amount REAL NOT NULL,
+        amount INTEGER NOT NULL,
         direction TEXT NOT NULL,
         note TEXT,
         entry_date TEXT NOT NULL,
@@ -147,7 +148,7 @@ class ArthaLocalDb {
         user_id TEXT NOT NULL,
         name TEXT NOT NULL,
         category_id TEXT,
-        amount REAL NOT NULL,
+        amount INTEGER NOT NULL,
         frequency TEXT NOT NULL,
         next_date TEXT NOT NULL,
         is_active INTEGER NOT NULL DEFAULT 1,
@@ -164,12 +165,12 @@ class ArthaLocalDb {
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         name TEXT NOT NULL,
-        amount REAL NOT NULL,
+        amount INTEGER NOT NULL,
         category_id TEXT NOT NULL,
         billing_cycle TEXT NOT NULL,
         next_renewal_date TEXT NOT NULL,
         is_active INTEGER NOT NULL,
-        previous_amount REAL,
+        previous_amount INTEGER,
         amount_changed_at TEXT
       )
     ''');
@@ -223,7 +224,151 @@ class ArthaLocalDb {
     int oldVersion,
     int newVersion,
   ) async {
-    // Future schema migrations (v2+) run cleanly in sequential order here.
+    if (oldVersion < 2) {
+      await _migrateV1RealToV2IntegerPaise(db);
+    }
+  }
+
+  /// Migrates all monetary columns from `REAL` (v1) to `INTEGER` paise (v2)
+  /// using `CAST(ROUND(amount * 100) AS INTEGER)` without losing any rows,
+  /// indexes, metadata, or queued offline mutations.
+  static Future<void> _migrateV1RealToV2IntegerPaise(Database db) async {
+    // 1. expenses
+    await db.execute('''
+      CREATE TABLE expenses_v2 (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        category_id TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        expense_date TEXT NOT NULL,
+        year_month TEXT NOT NULL,
+        note TEXT,
+        import_job_id TEXT,
+        created_at TEXT NOT NULL,
+        tags_json TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO expenses_v2 (
+        id, user_id, category_id, amount, expense_date, year_month,
+        note, import_job_id, created_at, tags_json
+      )
+      SELECT
+        id, user_id, category_id, CAST(ROUND(amount * 100) AS INTEGER),
+        expense_date, year_month, note, import_job_id, created_at, tags_json
+      FROM expenses
+    ''');
+    await db.execute('DROP TABLE expenses');
+    await db.execute('ALTER TABLE expenses_v2 RENAME TO expenses');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_expenses_user_month '
+      'ON expenses(user_id, year_month, expense_date DESC, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_expenses_user_date '
+      'ON expenses(user_id, expense_date DESC, created_at DESC)',
+    );
+
+    // 2. ledger_entries
+    await db.execute('''
+      CREATE TABLE ledger_entries_v2 (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        person_id TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        direction TEXT NOT NULL,
+        note TEXT,
+        entry_date TEXT NOT NULL,
+        is_settled INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO ledger_entries_v2 (
+        id, user_id, person_id, amount, direction, note,
+        entry_date, is_settled, created_at
+      )
+      SELECT
+        id, user_id, person_id, CAST(ROUND(amount * 100) AS INTEGER),
+        direction, note, entry_date, is_settled, created_at
+      FROM ledger_entries
+    ''');
+    await db.execute('DROP TABLE ledger_entries');
+    await db.execute('ALTER TABLE ledger_entries_v2 RENAME TO ledger_entries');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_ledger_entries_user_person '
+      'ON ledger_entries(user_id, person_id, is_settled, entry_date DESC)',
+    );
+
+    // 3. recurring_expenses
+    await db.execute('''
+      CREATE TABLE recurring_expenses_v2 (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        category_id TEXT,
+        amount INTEGER NOT NULL,
+        frequency TEXT NOT NULL,
+        next_date TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO recurring_expenses_v2 (
+        id, user_id, name, category_id, amount, frequency,
+        next_date, is_active, created_at
+      )
+      SELECT
+        id, user_id, name, category_id, CAST(ROUND(amount * 100) AS INTEGER),
+        frequency, next_date, is_active, created_at
+      FROM recurring_expenses
+    ''');
+    await db.execute('DROP TABLE recurring_expenses');
+    await db.execute(
+      'ALTER TABLE recurring_expenses_v2 RENAME TO recurring_expenses',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_recurring_user_next '
+      'ON recurring_expenses(user_id, next_date ASC)',
+    );
+
+    // 4. subscriptions (includes nullable previous_amount)
+    await db.execute('''
+      CREATE TABLE subscriptions_v2 (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        category_id TEXT NOT NULL,
+        billing_cycle TEXT NOT NULL,
+        next_renewal_date TEXT NOT NULL,
+        is_active INTEGER NOT NULL,
+        previous_amount INTEGER,
+        amount_changed_at TEXT
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO subscriptions_v2 (
+        id, user_id, name, amount, category_id, billing_cycle,
+        next_renewal_date, is_active, previous_amount, amount_changed_at
+      )
+      SELECT
+        id, user_id, name, CAST(ROUND(amount * 100) AS INTEGER), category_id,
+        billing_cycle, next_renewal_date, is_active,
+        CASE
+          WHEN previous_amount IS NULL THEN NULL
+          ELSE CAST(ROUND(previous_amount * 100) AS INTEGER)
+        END,
+        amount_changed_at
+      FROM subscriptions
+    ''');
+    await db.execute('DROP TABLE subscriptions');
+    await db.execute('ALTER TABLE subscriptions_v2 RENAME TO subscriptions');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_subscriptions_user_renewal '
+      'ON subscriptions(user_id, next_renewal_date ASC)',
+    );
   }
 
   /// Exposes transactional execution for atomic multi-table operations such as
@@ -246,7 +391,7 @@ class ArthaLocalDb {
         'id': e.id,
         'user_id': e.userId,
         'category_id': e.categoryId,
-        'amount': e.amount,
+        'amount': e.amount.minorUnits,
         'expense_date': e.date.toIso8601String(),
         'year_month': yearMonthOf(e.date),
         'note': e.note,
@@ -262,7 +407,7 @@ class ArthaLocalDb {
       id: row['id'] as String,
       userId: row['user_id'] as String,
       categoryId: row['category_id'] as String,
-      amount: (row['amount'] as num).toDouble(),
+      amount: Money.fromMinorUnits((row['amount'] as num).toInt()),
       date: DateTime.parse(row['expense_date'] as String),
       note: row['note'] as String?,
       importJobId: row['import_job_id'] as String?,
@@ -292,7 +437,7 @@ class ArthaLocalDb {
         'id': e.id,
         'user_id': e.userId,
         'person_id': e.personId,
-        'amount': e.amount,
+        'amount': e.amount.minorUnits,
         'direction': e.direction.toDbString(),
         'note': e.note,
         'entry_date': e.date.toIso8601String(),
@@ -305,7 +450,7 @@ class ArthaLocalDb {
         id: row['id'] as String,
         userId: row['user_id'] as String,
         personId: row['person_id'] as String,
-        amount: (row['amount'] as num).toDouble(),
+        amount: Money.fromMinorUnits((row['amount'] as num).toInt()),
         direction: LedgerDirection.fromString(row['direction'] as String),
         note: row['note'] as String?,
         date: DateTime.parse(row['entry_date'] as String),
@@ -351,7 +496,7 @@ class ArthaLocalDb {
         'user_id': r.userId,
         'name': r.name,
         'category_id': r.categoryId,
-        'amount': r.amount,
+        'amount': r.amount.minorUnits,
         'frequency': r.frequency,
         'next_date': r.nextDate.toIso8601String(),
         'is_active': r.isActive ? 1 : 0,
@@ -364,7 +509,7 @@ class ArthaLocalDb {
         userId: row['user_id'] as String,
         name: row['name'] as String,
         categoryId: row['category_id'] as String?,
-        amount: (row['amount'] as num).toDouble(),
+        amount: Money.fromMinorUnits((row['amount'] as num).toInt()),
         frequency: row['frequency'] as String,
         nextDate: DateTime.parse(row['next_date'] as String),
         isActive: ((row['is_active'] as num?) ?? 1) == 1,
@@ -373,19 +518,19 @@ class ArthaLocalDb {
 
   static Map<String, Object?> subscriptionToRow(
     Subscription s, {
-    double? previousAmount,
+    Money? previousAmount,
     DateTime? amountChangedAt,
   }) =>
       {
         'id': s.id,
         'user_id': s.userId,
         'name': s.name,
-        'amount': s.amount,
+        'amount': s.amount.minorUnits,
         'category_id': s.categoryId,
         'billing_cycle': s.billingCycle,
         'next_renewal_date': s.nextRenewalDate.toIso8601String(),
         'is_active': s.isActive ? 1 : 0,
-        'previous_amount': previousAmount,
+        'previous_amount': previousAmount?.minorUnits,
         'amount_changed_at': amountChangedAt?.toIso8601String(),
       };
 
@@ -394,7 +539,7 @@ class ArthaLocalDb {
         id: row['id'] as String,
         userId: row['user_id'] as String,
         name: row['name'] as String,
-        amount: (row['amount'] as num).toDouble(),
+        amount: Money.fromMinorUnits((row['amount'] as num).toInt()),
         categoryId: row['category_id'] as String,
         billingCycle: row['billing_cycle'] as String,
         nextRenewalDate: DateTime.parse(row['next_renewal_date'] as String),
@@ -545,19 +690,20 @@ class ArthaLocalDb {
   }
 
   /// Indexed SQL aggregation of category totals for a given month.
-  Future<Map<String, double>> getMonthlyCategoryTotals(
+  Future<Map<String, Money>> getMonthlyCategoryTotals(
     String userId,
     DateTime month,
   ) async {
     final rows = await _db.rawQuery(
-      'SELECT category_id, COALESCE(SUM(amount), 0.0) AS total '
+      'SELECT category_id, COALESCE(SUM(amount), 0) AS total '
       'FROM expenses WHERE user_id = ? AND year_month = ? '
       'GROUP BY category_id',
       [userId, yearMonthOf(month)],
     );
     return {
       for (final row in rows)
-        row['category_id'] as String: (row['total'] as num).toDouble(),
+        row['category_id'] as String:
+            Money.fromMinorUnits((row['total'] as num).toInt()),
     };
   }
 
@@ -855,14 +1001,17 @@ class ArthaLocalDb {
       final batch = txn.batch();
       for (final s in items) {
         final prevRow = priorById[s.id];
-        double? prevAmount = (prevRow?['previous_amount'] as num?)?.toDouble();
+        Money? prevAmount = prevRow?['previous_amount'] != null
+            ? Money.fromMinorUnits((prevRow!['previous_amount'] as num).toInt())
+            : null;
         DateTime? changedAt = prevRow?['amount_changed_at'] != null
             ? DateTime.tryParse(prevRow!['amount_changed_at'] as String)
             : null;
 
-        final oldStoredAmount = (prevRow?['amount'] as num?)?.toDouble();
-        if (oldStoredAmount != null &&
-            (oldStoredAmount - s.amount).abs() >= 0.01) {
+        final oldStoredAmount = prevRow?['amount'] != null
+            ? Money.fromMinorUnits((prevRow!['amount'] as num).toInt())
+            : null;
+        if (oldStoredAmount != null && oldStoredAmount != s.amount) {
           prevAmount = oldStoredAmount;
           changedAt = DateTime.now();
         }
@@ -883,7 +1032,7 @@ class ArthaLocalDb {
 
   Future<void> upsertSubscription(
     Subscription sub, {
-    double? explicitPreviousAmount,
+    Money? explicitPreviousAmount,
   }) async {
     final existing = await _db.query(
       'subscriptions',
@@ -891,18 +1040,20 @@ class ArthaLocalDb {
       whereArgs: [sub.id],
       limit: 1,
     );
-    double? prevAmount = explicitPreviousAmount;
+    Money? prevAmount = explicitPreviousAmount;
     DateTime? changedAt =
         explicitPreviousAmount != null ? DateTime.now() : null;
 
     if (prevAmount == null && existing.isNotEmpty) {
       final row = existing.first;
-      final oldAmt = (row['amount'] as num).toDouble();
-      if ((oldAmt - sub.amount).abs() >= 0.01) {
+      final oldAmt = Money.fromMinorUnits((row['amount'] as num).toInt());
+      if (oldAmt != sub.amount) {
         prevAmount = oldAmt;
         changedAt = DateTime.now();
       } else {
-        prevAmount = (row['previous_amount'] as num?)?.toDouble();
+        prevAmount = row['previous_amount'] != null
+            ? Money.fromMinorUnits((row['previous_amount'] as num).toInt())
+            : null;
         changedAt = row['amount_changed_at'] != null
             ? DateTime.tryParse(row['amount_changed_at'] as String)
             : null;
@@ -930,7 +1081,7 @@ class ArthaLocalDb {
     return rows.map(subscriptionFromRow).toList();
   }
 
-  Future<Map<String, ({double previousAmount, DateTime? changedAt})>>
+  Future<Map<String, ({Money previousAmount, DateTime? changedAt})>>
       getSubscriptionPriceChanges(String userId) async {
     final rows = await _db.query(
       'subscriptions',
@@ -938,11 +1089,11 @@ class ArthaLocalDb {
       where: 'user_id = ? AND previous_amount IS NOT NULL',
       whereArgs: [userId],
     );
-    final result = <String, ({double previousAmount, DateTime? changedAt})>{};
+    final result = <String, ({Money previousAmount, DateTime? changedAt})>{};
     for (final r in rows) {
-      final prev = (r['previous_amount'] as num).toDouble();
-      final curr = (r['amount'] as num).toDouble();
-      if ((curr - prev).abs() >= 0.01) {
+      final prev = Money.fromMinorUnits((r['previous_amount'] as num).toInt());
+      final curr = Money.fromMinorUnits((r['amount'] as num).toInt());
+      if (curr != prev) {
         result[r['id'] as String] = (
           previousAmount: prev,
           changedAt: r['amount_changed_at'] != null
