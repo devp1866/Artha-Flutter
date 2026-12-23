@@ -5,6 +5,16 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target GitHub environment (production, staging, or development)'
+        required: false
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - staging
+          - development
 
 permissions:
   contents: write
@@ -13,6 +23,7 @@ jobs:
   build_signed_android_apk:
     name: Build & Verify Permanently Signed Android APK
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'production' }}
 
     steps:
       - name: Checkout Code
@@ -54,7 +65,7 @@ jobs:
           mkdir -p ~/.gradle/init.d
           cp .github/gradle/maven-mirror.init.gradle ~/.gradle/init.d/maven-mirror.init.gradle
 
-      - name: Setup Production Environment (.env)
+      - name: Setup Environment (.env)
         env:
           DOTENV: ${{ secrets.DOTENV }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -64,19 +75,19 @@ jobs:
           if [ -n "$DOTENV" ]; then
             echo "Using DOTENV secret..."
             printf '%s\n' "$DOTENV" > .env
-          elif [ -n "$SUPABASE_URL" ]; then
-            echo "Using individual production secrets..."
+          elif [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            echo "Using individual environment secrets..."
             printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" > .env
             printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY" >> .env
-            printf 'SENTRY_DSN=%s\n' "$SENTRY_DSN" >> .env
+            if [ -n "$SENTRY_DSN" ]; then
+              printf 'SENTRY_DSN=%s\n' "$SENTRY_DSN" >> .env
+            fi
           else
-            echo "Using production Supabase defaults..."
-            cat <<'EOF' > .env
-          SUPABASE_URL=https://jlppdesrwqljrytggifp.supabase.co
-          SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInJlZiI6ImpscHBkZXNyd3FsanJ5dGdnaWZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0MzMyNDgsImV4cCI6MjA5OTAwOTI0OH0.opyCbiP01phRwSWwfSSyIh0wQqDX26qUT8LgNA9x2iA
-          SENTRY_DSN="https://88ecdf2118df690b7f9e301cfeed9cce@o4511927368679424.ingest.us.sentry.io/4511927373004800"
-          EOF
+            echo "FATAL: Missing required secrets (DOTENV or SUPABASE_URL + SUPABASE_ANON_KEY)."
+            exit 1
           fi
+          grep -q '^SUPABASE_URL=' .env || { echo "FATAL: SUPABASE_URL missing in .env"; exit 1; }
+          grep -q '^SUPABASE_ANON_KEY=' .env || { echo "FATAL: SUPABASE_ANON_KEY missing in .env"; exit 1; }
 
       - name: Configure Permanent Android Release Keystore
         env:
