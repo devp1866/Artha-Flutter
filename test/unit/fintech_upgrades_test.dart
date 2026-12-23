@@ -5,6 +5,7 @@ import 'package:artha/core/providers/user_provider.dart';
 import 'package:artha/core/services/report_service.dart';
 import 'package:artha/core/utils/backup_crypto.dart';
 import 'package:artha/core/utils/currency_formatter.dart';
+import 'package:artha/core/utils/money.dart';
 import 'package:artha/core/utils/transaction_text_parser.dart';
 import 'package:artha/features/analytics/models/budget.dart';
 import 'package:artha/features/analytics/providers/budget_provider.dart';
@@ -72,13 +73,13 @@ void main() {
   group('WhatsApp Reminder Template Text Generation Tests', () {
     String generateMessage({
       required String personName,
-      required double netBalance,
+      required Money netBalance,
       required String currencyCode,
       required String tone,
       required List<LedgerEntry> entries,
     }) {
       final absAmount = formatCurrency(netBalance.abs(), currencyCode);
-      final isDebtor = netBalance > 0;
+      final isDebtor = netBalance.isPositive;
       final recentNote = entries.isNotEmpty && entries.first.note != null && entries.first.note!.isNotEmpty
           ? entries.first.note!
           : 'recent expenses';
@@ -110,7 +111,7 @@ void main() {
         id: 'entry_1',
         userId: 'user_1',
         personId: 'person_1',
-        amount: 450.0,
+        amount: Money.fromMajor(450),
         direction: LedgerDirection.owedToMe,
         note: 'Dinner split',
         date: DateTime(2026, 10, 14),
@@ -121,7 +122,7 @@ void main() {
     test('generates casual reminder when contact owes user', () {
       final msg = generateMessage(
         personName: 'Rahul',
-        netBalance: 450.0,
+        netBalance: Money.fromMajor(450),
         currencyCode: 'INR',
         tone: 'casual',
         entries: testEntries,
@@ -135,7 +136,7 @@ void main() {
     test('generates direct reminder when contact owes user', () {
       final msg = generateMessage(
         personName: 'Rahul',
-        netBalance: 450.0,
+        netBalance: Money.fromMajor(450),
         currencyCode: 'INR',
         tone: 'direct',
         entries: testEntries,
@@ -147,7 +148,7 @@ void main() {
     test('generates structured ledger statement with breakdown', () {
       final msg = generateMessage(
         personName: 'Rahul',
-        netBalance: 450.0,
+        netBalance: Money.fromMajor(450),
         currencyCode: 'INR',
         tone: 'statement',
         entries: testEntries,
@@ -163,22 +164,22 @@ void main() {
   group('PDF Currency Formatting Tests', () {
     test('uses localized symbol when Unicode font is loaded', () {
       expect(
-        ReportService.formatPdfAmount(150000, 'INR', hasUnicodeFont: true),
+        ReportService.formatPdfAmount(Money.fromMajor(150000), 'INR', hasUnicodeFont: true),
         equals('₹1,50,000.00'),
       );
       expect(
-        ReportService.formatPdfAmount(49.5, 'EUR', hasUnicodeFont: true),
+        ReportService.formatPdfAmount(Money.parse('49.50'), 'EUR', hasUnicodeFont: true),
         equals('€49.50'),
       );
     });
 
     test('falls back safely to ASCII currency code when offline', () {
       expect(
-        ReportService.formatPdfAmount(150000, 'INR', hasUnicodeFont: false),
+        ReportService.formatPdfAmount(Money.fromMajor(150000), 'INR', hasUnicodeFont: false),
         equals('INR 1,50,000.00'),
       );
       expect(
-        ReportService.formatPdfAmount(1234.5, 'USD', hasUnicodeFont: false),
+        ReportService.formatPdfAmount(Money.parse('1234.50'), 'USD', hasUnicodeFont: false),
         equals('USD 1,234.50'),
       );
     });
@@ -233,7 +234,7 @@ void main() {
         id: 'e1',
         userId: 'u1',
         categoryId: 'food',
-        amount: 450,
+        amount: Money.fromMajor(450),
         date: DateTime(2026, 10, 5),
         note: 'Swiggy lunch',
         createdAt: DateTime(2026, 10, 5),
@@ -243,7 +244,7 @@ void main() {
         id: 'e2',
         userId: 'u1',
         categoryId: 'travel',
-        amount: 1200,
+        amount: Money.fromMajor(1200),
         date: DateTime(2026, 10, 6),
         note: 'Cab ride',
         createdAt: DateTime(2026, 10, 6),
@@ -303,7 +304,7 @@ void main() {
           id: 'p1',
           userId: 'u1',
           categoryId: 'food',
-          amount: 1000,
+          amount: Money.fromMajor(1000),
           date: DateTime(2026, 9, 10),
           createdAt: DateTime(2026, 9, 10),
         ),
@@ -313,7 +314,7 @@ void main() {
             id: 'o$d',
             userId: 'u1',
             categoryId: 'food',
-            amount: 500,
+            amount: Money.fromMajor(500),
             date: DateTime(2026, 10, d),
             createdAt: DateTime(2026, 10, d),
           ),
@@ -326,7 +327,7 @@ void main() {
           year: 2026,
           month: 10,
           categoryId: null,
-          amount: 4000,
+          amount: Money.fromMinorUnits(400000),
         ),
       ];
 
@@ -337,12 +338,12 @@ void main() {
       );
 
       expect(recap, isNotNull);
-      expect(recap!.totalSpent, equals(2500));
+      expect(recap!.totalSpent, equals(Money.fromMajor(2500)));
       expect(recap.transactionCount, equals(5));
-      expect(recap.budgetDelta, equals(1500));
+      expect(recap.budgetDelta, equals(Money.fromMajor(1500)));
       expect(recap.momPercentChange, equals(150));
       expect(recap.biggestIncrease?.categoryId, equals('food'));
-      expect(recap.biggestIncrease?.delta, equals(1500));
+      expect(recap.biggestIncrease?.delta, equals(Money.fromMajor(1500)));
       expect(recap.noSpendDays, equals(26)); // 31 - 5 active days
     });
 
@@ -352,7 +353,7 @@ void main() {
           id: 'o1',
           userId: 'u1',
           categoryId: 'food',
-          amount: 500,
+          amount: Money.fromMajor(500),
           date: DateTime(2026, 10, 1),
           createdAt: DateTime(2026, 10, 1),
         ),
@@ -375,14 +376,14 @@ void main() {
         requireAlertSignals: true,
       );
       expect(parsed, isNotNull);
-      expect(parsed!.amount, equals(450.50));
+      expect(parsed!.amount, equals(Money.parse('450.50')));
       expect(parsed.isBankAlert, isTrue);
     });
 
     test('parses NL snippet when alert signals not required, rejects when required', () {
       final nl = parseTransactionText('320 coffee');
       expect(nl, isNotNull);
-      expect(nl!.amount, equals(320));
+      expect(nl!.amount, equals(Money.fromMajor(320)));
       expect(nl.isBankAlert, isFalse);
 
       final strict = parseTransactionText('320 coffee', requireAlertSignals: true);
@@ -401,7 +402,7 @@ void main() {
   group('Phase 2: Weekly Heatmap True Calendar Occurrence Average', () {
     test('returns zeros for empty list and divides by actual weekday occurrences', () {
       final emptyAvg = computeAverageSpendByWeekday(const []);
-      expect(emptyAvg.values.every((v) => v == 0.0), isTrue);
+      expect(emptyAvg.values.every((v) => v.isZero), isTrue);
 
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
@@ -411,7 +412,7 @@ void main() {
           id: 'w1',
           userId: 'u1',
           categoryId: 'food',
-          amount: 100,
+          amount: Money.fromMajor(100),
           date: weekAgo,
           createdAt: weekAgo,
         ),
@@ -419,7 +420,7 @@ void main() {
           id: 'w2',
           userId: 'u1',
           categoryId: 'food',
-          amount: 300,
+          amount: Money.fromMajor(300),
           date: today,
           createdAt: today,
         ),
@@ -427,7 +428,7 @@ void main() {
 
       final avg = computeAverageSpendByWeekday(expenses);
       // Window is [today-7d .. today] -> today's weekday occurs twice (t-7 and t).
-      expect(avg[today.weekday], equals(200.0));
+      expect(avg[today.weekday], equals(Money.fromMajor(200)));
     });
   });
 
@@ -437,20 +438,20 @@ void main() {
       final midMonth = DateTime(2026, 11, 15);
 
       final onTrack = computeBudgetPaceProjection(
-        spent: 1500,
-        budget: 6000,
+        spent: Money.fromMajor(1500),
+        budget: Money.fromMajor(6000),
         month: activeMonth,
         now: midMonth,
       );
       expect(onTrack, isNotNull);
       expect(onTrack!.isOverBudget, isFalse);
       expect(onTrack.willExceed, isFalse);
-      expect(onTrack.dailyRate, equals(100));
-      expect(onTrack.projectedEndSpend, equals(3000));
+      expect(onTrack.dailyRate, equals(Money.fromMajor(100)));
+      expect(onTrack.projectedEndSpend, equals(Money.fromMajor(3000)));
 
       final fastPace = computeBudgetPaceProjection(
-        spent: 4500,
-        budget: 6000,
+        spent: Money.fromMajor(4500),
+        budget: Money.fromMajor(6000),
         month: activeMonth,
         now: midMonth,
       );
@@ -460,8 +461,8 @@ void main() {
       expect(fastPace.estimatedDaysUntilExhausted, equals(5.0));
 
       final exceeded = computeBudgetPaceProjection(
-        spent: 6500,
-        budget: 6000,
+        spent: Money.fromMajor(6500),
+        budget: Money.fromMajor(6000),
         month: activeMonth,
         now: midMonth,
       );
@@ -470,8 +471,8 @@ void main() {
       expect(exceeded.estimatedDaysUntilExhausted, equals(0.0));
 
       final pastMonth = computeBudgetPaceProjection(
-        spent: 1000,
-        budget: 5000,
+        spent: Money.fromMajor(1000),
+        budget: Money.fromMajor(5000),
         month: DateTime(2026, 10, 1),
         now: midMonth,
       );
@@ -536,34 +537,34 @@ void main() {
         SplitReimbursement(
           entryId: 'e1',
           personName: 'Aarav',
-          amount: 450,
+          amount: Money.fromMajor(450),
           recoveredAt: DateTime(2026, 11, 5),
         ),
         SplitReimbursement(
           entryId: 'e2',
           personName: 'Meera',
-          amount: 250,
+          amount: Money.fromMajor(250),
           recoveredAt: DateTime(2026, 11, 20),
         ),
         SplitReimbursement(
           entryId: 'e3',
           personName: 'Old',
-          amount: 900,
+          amount: Money.fromMajor(900),
           recoveredAt: DateTime(2026, 10, 28),
         ),
       ];
 
       expect(
         computeMonthReimbursementTotal(items, DateTime(2026, 11, 1)),
-        equals(700),
+        equals(Money.fromMajor(700)),
       );
       expect(
         computeMonthReimbursementTotal(items, DateTime(2026, 10, 1)),
-        equals(900),
+        equals(Money.fromMajor(900)),
       );
       expect(
         computeMonthReimbursementTotal(items, DateTime(2026, 9, 1)),
-        equals(0),
+        equals(Money.zero),
       );
     });
   });

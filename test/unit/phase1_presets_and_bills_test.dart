@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:artha/core/utils/money.dart';
 import 'package:artha/features/expenses/models/expense_preset.dart';
 import 'package:artha/features/settings/models/upcoming_bill.dart';
 
@@ -8,7 +9,7 @@ void main() {
       const preset = ExpensePreset(
         id: 'preset-1',
         title: 'Morning Coffee',
-        amount: 3.50,
+        amount: Money.fromMinorUnits(350),
         categoryId: 'food',
         tags: ['beverage', 'morning'],
         isCustom: true,
@@ -20,7 +21,7 @@ void main() {
 
       expect(restored.id, equals('preset-1'));
       expect(restored.title, equals('Morning Coffee'));
-      expect(restored.amount, equals(3.50));
+      expect(restored.amount, equals(Money.parse('3.50')));
       expect(restored.categoryId, equals('food'));
       expect(restored.tags, equals(['beverage', 'morning']));
       expect(restored.isCustom, isTrue);
@@ -31,19 +32,19 @@ void main() {
       const original = ExpensePreset(
         id: 'preset-1',
         title: 'Coffee',
-        amount: 3.0,
+        amount: Money.fromMinorUnits(300),
         categoryId: 'food',
       );
 
       final updated = original.copyWith(
-        amount: 4.5,
+        amount: Money.parse('4.50'),
         title: 'Specialty Coffee',
         isCustom: true,
       );
 
       expect(updated.id, equals('preset-1'));
       expect(updated.title, equals('Specialty Coffee'));
-      expect(updated.amount, equals(4.5));
+      expect(updated.amount, equals(Money.parse('4.50')));
       expect(updated.isCustom, isTrue);
       expect(updated.categoryId, equals('food'));
     });
@@ -55,7 +56,7 @@ void main() {
       final todayBill = UpcomingBill(
         id: 'bill-1',
         name: 'Internet Fiber',
-        amount: 60.0,
+        amount: Money.fromMajor(60),
         dueDate: now,
         isSubscription: true,
       );
@@ -71,7 +72,7 @@ void main() {
       final futureBill = UpcomingBill(
         id: 'bill-2',
         name: 'Netflix',
-        amount: 15.99,
+        amount: Money.parse('15.99'),
         dueDate: tomorrow,
         isSubscription: true,
       );
@@ -84,7 +85,7 @@ void main() {
       final overdueBill = UpcomingBill(
         id: 'bill-3',
         name: 'Electric Bill',
-        amount: 110.0,
+        amount: Money.fromMajor(110),
         dueDate: pastDate,
         isSubscription: false,
       );

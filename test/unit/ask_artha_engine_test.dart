@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:artha/core/categories/app_categories.dart';
+import 'package:artha/core/utils/money.dart';
 import 'package:artha/features/analytics/models/budget.dart';
 import 'package:artha/features/expenses/models/expense.dart';
 import 'package:artha/features/insights/models/insight_data.dart';
@@ -27,20 +28,20 @@ void main() {
     ),
     spendingPatterns: const SpendingPatterns(
       highestSpendingDayOfWeek: 6,
-      perDayAverages: {'6': 600},
+      perDayAverages: {'6': Money.fromMinorUnits(60000)},
       mostFrequentCategoryId: 'food',
-      averageExpenseAmount: 350,
+      averageExpenseAmount: Money.fromMinorUnits(35000),
       totalTransactionCount: 4,
     ),
     forecast: const Forecast(
-      projectedMonthTotal: 15000,
-      trailing3MonthAverageDailyRate: 450,
+      projectedMonthTotal: Money.fromMinorUnits(1500000),
+      trailing3MonthAverageDailyRate: Money.fromMinorUnits(45000),
       onTrack: true,
-      subscriptionCost: 1149,
+      subscriptionCost: Money.fromMinorUnits(114900),
     ),
     monthComparison: const MonthComparison(
-      currentTotal: 7200,
-      previousTotal: 6000,
+      currentTotal: Money.fromMinorUnits(720000),
+      previousTotal: Money.fromMinorUnits(600000),
       percentageChange: 20,
       categoryBreakdown: [],
     ),
@@ -51,7 +52,7 @@ void main() {
       id: '1',
       userId: 'u1',
       categoryId: 'food',
-      amount: 1200,
+      amount: Money.fromMajor(1200),
       date: DateTime(2026, 11, 5),
       note: 'Swiggy Dinner',
       createdAt: DateTime(2026, 11, 5),
@@ -60,7 +61,7 @@ void main() {
       id: '2',
       userId: 'u1',
       categoryId: 'transport',
-      amount: 3000,
+      amount: Money.fromMajor(3000),
       date: DateTime(2026, 11, 10),
       note: 'Uber Airport',
       createdAt: DateTime(2026, 11, 10),
@@ -69,7 +70,7 @@ void main() {
       id: '3',
       userId: 'u1',
       categoryId: 'food',
-      amount: 800,
+      amount: Money.fromMajor(800),
       date: DateTime(2026, 11, 18),
       note: 'Swiggy Lunch',
       createdAt: DateTime(2026, 11, 18),
@@ -78,7 +79,7 @@ void main() {
       id: '4',
       userId: 'u1',
       categoryId: 'food',
-      amount: 4000,
+      amount: Money.fromMajor(4000),
       date: DateTime(2026, 10, 12),
       note: 'Grocery',
       createdAt: DateTime(2026, 10, 12),
@@ -92,7 +93,7 @@ void main() {
       year: 2026,
       month: 11,
       categoryId: null,
-      amount: 10000,
+      amount: Money.fromMinorUnits(1000000),
     ),
   ];
 
@@ -101,7 +102,7 @@ void main() {
       id: 's1',
       userId: 'u1',
       name: 'Netflix',
-      amount: 649,
+      amount: Money.fromMajor(649),
       categoryId: 'entertainment',
       billingCycle: 'monthly',
       nextRenewalDate: DateTime(2026, 11, 24),
@@ -111,7 +112,7 @@ void main() {
       id: 's2',
       userId: 'u1',
       name: 'Old Gym',
-      amount: 2000,
+      amount: Money.fromMajor(2000),
       categoryId: 'health',
       billingCycle: 'monthly',
       nextRenewalDate: DateTime(2026, 12, 1),
@@ -124,7 +125,7 @@ void main() {
       id: 'r1',
       userId: 'u1',
       name: 'Wifi',
-      amount: 999,
+      amount: Money.fromMajor(999),
       frequency: 'monthly',
       nextDate: DateTime(2026, 12, 1),
       isActive: true,
@@ -140,7 +141,7 @@ void main() {
         name: 'Kabir',
         createdAt: DateTime(2026, 10, 1),
       ),
-      netBalance: 1500,
+      netBalance: Money.fromMajor(1500),
     ),
   ];
 

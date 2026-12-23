@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:artha/core/services/offline_cache_service.dart';
+import 'package:artha/core/utils/money.dart';
 import 'package:artha/features/categories/models/category.dart';
 import 'package:artha/features/expenses/models/expense.dart';
 import 'package:artha/features/ledger/models/ledger_entry.dart';
@@ -26,7 +27,7 @@ void main() {
         id: 'exp-1',
         userId: 'user-1',
         categoryId: 'food',
-        amount: 250.0,
+        amount: Money.fromMajor(250),
         date: now,
         note: 'Coffee',
         createdAt: now,
@@ -38,7 +39,7 @@ void main() {
       expect(cached, isNotNull);
       expect(cached!.length, 1);
       expect(cached.first.id, 'exp-1');
-      expect(cached.first.amount, 250.0);
+      expect(cached.first.amount, Money.fromMajor(250));
     });
 
     test('saveLocalExpense updates monthly and all expenses cache optimistically', () async {
@@ -47,7 +48,7 @@ void main() {
         id: 'exp-1',
         userId: 'user-1',
         categoryId: 'food',
-        amount: 100.0,
+        amount: Money.fromMajor(100),
         date: now,
         createdAt: now,
       );
@@ -65,12 +66,12 @@ void main() {
       expect(all.first.id, 'exp-1');
 
       // Update existing
-      final exp1Updated = exp1.copyWith(amount: 120.0);
+      final exp1Updated = exp1.copyWith(amount: Money.fromMajor(120));
       await service.saveLocalExpense(exp1Updated);
 
       final monthlyUpdated = service.getCachedMonthlyExpenses('user-1', now);
       expect(monthlyUpdated!.length, 1);
-      expect(monthlyUpdated.first.amount, 120.0);
+      expect(monthlyUpdated.first.amount, Money.fromMajor(120));
     });
 
     test('removeLocalExpense purges item from all cached months and all-expenses', () async {
@@ -79,7 +80,7 @@ void main() {
         id: 'exp-to-delete',
         userId: 'user-1',
         categoryId: 'bills',
-        amount: 50.0,
+        amount: Money.fromMajor(50),
         date: now,
         createdAt: now,
       );
@@ -107,7 +108,7 @@ void main() {
         id: 'entry-1',
         userId: 'user-1',
         personId: 'person-1',
-        amount: 500.0,
+        amount: Money.fromMajor(500),
         direction: LedgerDirection.owedToMe,
         date: DateTime(2026, 10, 15),
         isSettled: false,
@@ -125,7 +126,7 @@ void main() {
       final entries = service.getCachedLedgerEntries('user-1');
       expect(entries, isNotNull);
       expect(entries!.length, 1);
-      expect(entries.first.amount, 500.0);
+      expect(entries.first.amount, Money.fromMajor(500));
       expect(entries.first.isSettled, false);
 
       // Settle locally
@@ -197,6 +198,39 @@ void main() {
       expect(service.getPendingCount('user-1'), 0);
       expect(service.getPendingCount('user-2'), 1);
     });
+
+    test('converts legacy queued decimal payloads and v2 paise payloads accurately for Supabase sync', () async {
+      final legacyDecimal = OfflineMutation(
+        id: 'm-legacy-dec',
+        userId: 'user-1',
+        action: OfflineAction.insertExpense,
+        payload: {'id': 'e-legacy-1', 'amount': 19.99},
+        createdAt: DateTime(2026, 10, 15, 12, 0),
+      );
+      final legacyWhole = OfflineMutation(
+        id: 'm-legacy-int',
+        userId: 'user-1',
+        action: OfflineAction.insertExpense,
+        payload: {'id': 'e-legacy-2', 'amount': 100},
+        createdAt: DateTime(2026, 10, 15, 12, 1),
+      );
+      final v2Paise = OfflineMutation(
+        id: 'm-v2',
+        userId: 'user-1',
+        action: OfflineAction.insertExpense,
+        payload: {'id': 'e-v2', 'amount_paise': 25075},
+        createdAt: DateTime(2026, 10, 15, 12, 2),
+      );
+
+      await service.enqueueMutation(legacyDecimal);
+      await service.enqueueMutation(legacyWhole);
+      await service.enqueueMutation(v2Paise);
+
+      final queue = service.getPendingMutations('user-1');
+      expect(Money.fromMap(queue[0].payload).toDecimalString(), '19.99');
+      expect(Money.fromMap(queue[1].payload).toDecimalString(), '100.00');
+      expect(Money.fromMap(queue[2].payload).toDecimalString(), '250.75');
+    });
   });
 
   group('OfflineCacheService - Custom Categories', () {
@@ -260,7 +294,7 @@ void main() {
         id: 'exp-sep',
         userId: 'user-1',
         categoryId: 'bills',
-        amount: 300.0,
+        amount: Money.fromMajor(300),
         date: date1,
         createdAt: date1,
       );
@@ -268,7 +302,7 @@ void main() {
         id: 'exp-oct',
         userId: 'user-1',
         categoryId: 'food',
-        amount: 150.0,
+        amount: Money.fromMajor(150),
         date: date2,
         createdAt: date2,
       );

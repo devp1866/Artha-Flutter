@@ -20,7 +20,7 @@ void main() {
 
       final subtracted = maxVal - Money.parse('0.01');
       expect(subtracted.toDecimalString(), equals('999999999999.98'));
-      expect(subtracted + Money.fromMinorUnits(1), equals(maxVal));
+      expect(subtracted + const Money.fromMinorUnits(1), equals(maxVal));
     });
 
     test('handles negative balances cleanly without negative zero', () {
