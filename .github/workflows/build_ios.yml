@@ -17,7 +17,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: macos-26
     environment: ${{ inputs.environment || 'production' }}
     steps:
       - name: Checkout Code

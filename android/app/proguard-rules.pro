@@ -22,7 +22,9 @@
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_vision_text_common.** { *; }
 
-# SQLCipher (encrypted on-device SQLite database)
--keep class net.sqlcipher.** { *; }
--keep class net.sqlcipher.database.** { *; }
+# SQLCipher 4 (net.zetetic:sqlcipher-android bundled by sqflite_sqlcipher 3.4.x)
+-keep class net.zetetic.** { *; }
+-keep class net.zetetic.database.sqlcipher.** { *; }
+-keep class com.davidmartos96.sqflite_sqlcipher.** { *; }
+-keep class androidx.sqlite.** { *; }
 

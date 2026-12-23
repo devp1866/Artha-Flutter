@@ -131,7 +131,8 @@ void main() {
 
       final proguard =
           File('android/app/proguard-rules.pro').readAsStringSync();
-      expect(proguard, contains('net.sqlcipher.**'));
+      expect(proguard, contains('net.zetetic.database.sqlcipher.**'));
+      expect(proguard, contains('com.davidmartos96.sqflite_sqlcipher.**'));
     });
 
     test('Workflows contain no hardcoded Supabase URL, anon JWT, or Sentry DSN', () {

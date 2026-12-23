@@ -22,11 +22,31 @@ ON CONFLICT (id) DO NOTHING;
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Test 1: RLS Enabled on All Core Tables
 -- ─────────────────────────────────────────────────────────────────────────────
-SELECT row_level_security_is('public', 'expenses', 'on', 'RLS should be enabled on expenses');
-SELECT row_level_security_is('public', 'tags', 'on', 'RLS should be enabled on tags');
-SELECT row_level_security_is('public', 'expense_tags', 'on', 'RLS should be enabled on expense_tags');
-SELECT row_level_security_is('public', 'ledger_entries', 'on', 'RLS should be enabled on ledger_entries');
-SELECT row_level_security_is('public', 'budgets', 'on', 'RLS should be enabled on budgets');
+SELECT is(
+    (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'expenses'),
+    true,
+    'RLS should be enabled on expenses'
+);
+SELECT is(
+    (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'tags'),
+    true,
+    'RLS should be enabled on tags'
+);
+SELECT is(
+    (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'expense_tags'),
+    true,
+    'RLS should be enabled on expense_tags'
+);
+SELECT is(
+    (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'ledger_entries'),
+    true,
+    'RLS should be enabled on ledger_entries'
+);
+SELECT is(
+    (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'budgets'),
+    true,
+    'RLS should be enabled on budgets'
+);
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Test 2: Cross-Tenant Tag Linking Prevention (Composite Foreign Key & RLS)
@@ -186,8 +206,16 @@ SELECT ok(
 -- Test 9: Phase 5A & 5B accounts/incomes RLS, composite FK & aal2
 -- ─────────────────────────────────────────────────────────────────────────────
 RESET ROLE;
-SELECT row_level_security_is('public', 'accounts', 'on', 'RLS should be enabled on accounts');
-SELECT row_level_security_is('public', 'incomes', 'on', 'RLS should be enabled on incomes');
+SELECT is(
+    (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'accounts'),
+    true,
+    'RLS should be enabled on accounts'
+);
+SELECT is(
+    (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'incomes'),
+    true,
+    'RLS should be enabled on incomes'
+);
 
 INSERT INTO public.accounts (id, user_id, name, type)
 VALUES
