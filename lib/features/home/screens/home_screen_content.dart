@@ -68,6 +68,10 @@ class _HomeContent extends ConsumerWidget {
               ),
             ),
           ];
+        case HomeSectionId.cashFlow:
+          return const [
+            SliverToBoxAdapter(child: CashFlowSummaryCard()),
+          ];
         case HomeSectionId.alerts:
           return const [
             SliverToBoxAdapter(child: DueBillsBanner()),

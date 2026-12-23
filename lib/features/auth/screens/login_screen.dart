@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
+import '../../demo/demo_mode_service.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -244,6 +245,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 icon: Icons.arrow_forward_rounded,
                                 isLoading: isLoading,
                                 onPressed: _signIn,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              OutlinedButton.icon(
+                                onPressed: isLoading
+                                    ? null
+                                    : () async {
+                                        final demoDb =
+                                            await DemoModeManager.openAndSeed();
+                                        ref
+                                            .read(demoLocalDbProvider.notifier)
+                                            .state = demoDb;
+                                        ref
+                                            .read(
+                                              demoModeActiveProvider.notifier,
+                                            )
+                                            .state = true;
+                                        if (context.mounted) {
+                                          context.go(AppRoutes.home);
+                                        }
+                                      },
+                                icon: const Icon(
+                                  Icons.science_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('Try with sample data'),
                               ),
                             ],
                           ),

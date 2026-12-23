@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../features/analytics/providers/budget_provider.dart';
 import '../../features/categories/providers/category_provider.dart';
+import '../../features/demo/demo_mode_service.dart';
 import '../../features/expenses/providers/expense_provider.dart';
 import '../../features/ledger/models/ledger_entry.dart';
 import '../../features/ledger/providers/ledger_provider.dart';
@@ -19,6 +20,7 @@ import 'widget_service.dart';
 /// from the offline-first repositories so widgets never drift or reset to zero.
 Future<void> refreshWidgetsFromRepo(dynamic ref) async {
   try {
+    if ((ref.read(demoModeActiveProvider) as bool?) == true) return;
     final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
     if (userId == null) return;
 

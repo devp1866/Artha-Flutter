@@ -11,10 +11,16 @@ import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/database/artha_local_db.dart';
+import 'core/providers/app_lock_provider.dart';
+import 'core/providers/locale_provider.dart';
 import 'core/security/secure_storage_service.dart';
 import 'core/services/offline_cache_service.dart';
+import 'core/services/share_inbox_service.dart';
 import 'features/auth/widgets/biometric_lock_overlay.dart';
 import 'features/auth/widgets/app_switcher_privacy_veil.dart';
+import 'features/demo/demo_mode_service.dart';
+import 'features/demo/widgets/demo_mode_banner.dart';
+import 'l10n/app_localizations.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/recurring_processor_service.dart';
 import 'core/widgets/auto_logout_overlay.dart';
@@ -132,19 +138,27 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
       if (data.event == AuthChangeEvent.passwordRecovery) {
         ref.read(appRouterProvider).go('/update-password');
       } else if (data.event == AuthChangeEvent.signedIn || data.event == AuthChangeEvent.initialSession) {
-        if (data.session != null) {
+        if (data.session != null && !ref.read(demoModeActiveProvider)) {
           unawaited(ref.read(offlineCacheServiceProvider).initAndWarm(data.session!.user.id));
           ref.read(recurringProcessorProvider).processAll();
           unawaited(refreshWidgetsFromRepo(ref));
+          _flushPendingSharedItem();
         }
       }
     });
 
-    // Initialize app shortcuts & home screen widget actions
+    ref.listenManual<bool>(appLockedProvider, (prev, locked) {
+      if (prev == true && !locked) {
+        _flushPendingSharedItem();
+      }
+    });
+
+    // Initialize app shortcuts, Share-to-Artha & home screen widget actions
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ShortcutsService.init(ref.read(appRouterProvider));
+      ShareInboxService.init(_handleIncomingShare);
       WidgetService.init((uri) {
-        if (uri == null) return;
+        if (uri == null || ref.read(demoModeActiveProvider)) return;
         final router = ref.read(appRouterProvider);
         final uriStr = uri.toString();
         if (uri.scheme == 'artha' || uriStr.contains('add-expense') || uriStr.contains('insights') || uriStr.contains('ledger')) {
@@ -161,10 +175,33 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
           }
         }
       });
-      NotificationService().checkColdStartDeepLink(ref);
-      NotificationService().calculateAndScheduleWeeklyDigest(ref);
-      NotificationService().rescheduleAll(ref);
+      if (!ref.read(demoModeActiveProvider)) {
+        NotificationService().checkColdStartDeepLink(ref);
+        NotificationService().calculateAndScheduleWeeklyDigest(ref);
+        NotificationService().rescheduleAll(ref);
+      }
     });
+  }
+
+  void _handleIncomingShare(SharedInboxItem item) {
+    final isLocked = ref.read(appLockedProvider);
+    final hasSession = Supabase.instance.client.auth.currentSession != null;
+    final isDemo = ref.read(demoModeActiveProvider);
+    if (isLocked || (!hasSession && !isDemo)) {
+      ref.read(pendingSharedItemProvider.notifier).state = item;
+      return;
+    }
+    ref.read(appRouterProvider).push(AppRoutes.shareReview, extra: item);
+  }
+
+  void _flushPendingSharedItem() {
+    final pending = ref.read(pendingSharedItemProvider);
+    if (pending == null) return;
+    if (ref.read(appLockedProvider)) return;
+    final hasSession = Supabase.instance.client.auth.currentSession != null;
+    if (!hasSession && !ref.read(demoModeActiveProvider)) return;
+    ref.read(pendingSharedItemProvider.notifier).state = null;
+    ref.read(appRouterProvider).push(AppRoutes.shareReview, extra: pending);
   }
 
   @override
@@ -180,6 +217,9 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
     return MaterialApp.router(
       title: 'Artha',
       debugShowCheckedModeBanner: false,
+      locale: ref.watch(localeProvider),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: AppTheme.buildTheme(brightness: Brightness.light),
       darkTheme: AppTheme.buildTheme(
         brightness: Brightness.dark,
@@ -191,7 +231,12 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
         return AppSwitcherPrivacyVeil(
           child: AutoLogoutOverlay(
             child: BiometricLockOverlay(
-              child: child ?? const SizedBox.shrink(),
+              child: Column(
+                children: [
+                  const DemoModeBanner(),
+                  Expanded(child: child ?? const SizedBox.shrink()),
+                ],
+              ),
             ),
           ),
         );
