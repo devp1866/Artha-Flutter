@@ -136,19 +136,20 @@ class SentryService {
       '[email]',
     );
 
-    // Replace phone numbers (10-15 digits with optional + and separators)
-    result = result.replaceAll(
-      RegExp(r'(?<!\w)\+?\d[\d\s\-()]{8,14}\d(?!\w)'),
-      '[phone]',
-    );
-
-    // Replace UUIDs so individual record IDs aren't logged
+    // Replace UUIDs before phone numbers so trailing 12-hex-digit segments
+    // aren't misread as phone numbers.
     result = result.replaceAll(
       RegExp(
         r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',
         caseSensitive: false,
       ),
       '[id]',
+    );
+
+    // Replace phone numbers (10-15 digits with optional + and separators)
+    result = result.replaceAll(
+      RegExp(r'(?<!\w)\+?\d[\d\s\-()]{8,14}\d(?!\w)'),
+      '[phone]',
     );
 
     return result;
