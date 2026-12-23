@@ -1,7 +1,9 @@
+import '../../../core/utils/money.dart';
+
 class UpcomingBill {
   final String id;
   final String name;
-  final double amount;
+  final Money amount;
   final String? categoryId;
   final DateTime dueDate;
   final bool isSubscription;

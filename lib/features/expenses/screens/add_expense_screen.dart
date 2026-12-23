@@ -22,6 +22,7 @@ import '../../insights/providers/insight_provider.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/utils/transaction_text_parser.dart';
 import '../widgets/fintech_keypad.dart';
 import '../models/expense_split.dart';
@@ -52,13 +53,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   bool _isAutoSuggested = false;
   ParsedTransactionAlert? _clipboardAlert;
   Timer? _debounce;
-  ExpenseSplitData _splitData = ExpenseSplitData.initial(0.0);
+  ExpenseSplitData _splitData = ExpenseSplitData.initial(Money.zero);
 
   @override
   void initState() {
     super.initState();
     if (widget.existing != null) {
-      _amountCtrl.text = widget.existing!.amount.toStringAsFixed(2);
+      _amountCtrl.text = widget.existing!.amount.toDecimalString();
       _noteCtrl.text = widget.existing!.note ?? '';
       _selectedCategoryId = widget.existing!.categoryId;
       _selectedDate = widget.existing!.date;
@@ -95,9 +96,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   void _applyParsedAlert(ParsedTransactionAlert parsed) {
     AppHaptics.selectionClick();
-    final amtStr = parsed.amount == parsed.amount.roundToDouble()
-        ? parsed.amount.toInt().toString()
-        : parsed.amount.toStringAsFixed(2);
+    final amtStr = parsed.amount.toInputString();
     String matchedCategoryId = _selectedCategoryId;
     if (parsed.categoryHint != null) {
       final categories = ref.read(categoryProvider);
@@ -175,9 +174,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       );
       if (review == null || !mounted) return;
 
-      final amtStr = review.amount == review.amount.roundToDouble()
-          ? review.amount.toInt().toString()
-          : review.amount.toStringAsFixed(2);
+      final amtStr = review.amount.toInputString();
       setState(() {
         _amountCtrl.text = amtStr;
         if (review.note != null && review.note!.isNotEmpty) {
@@ -245,7 +242,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   void _onAmountChanged() {
     if (!_splitData.isSplitEnabled) return;
-    final evaluated = MathEvaluator.evaluate(_amountCtrl.text.trim().replaceAll(',', '')) ?? 0.0;
+    final evaluated = MathEvaluator.evaluateMoney(_amountCtrl.text) ?? Money.zero;
     if (_splitData.isEquallySplit) {
       setState(() {
         _splitData = ExpenseSplitData.computeEqualSplit(
@@ -338,9 +335,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   String? _validateAmount() {
     final text = _amountCtrl.text.trim().replaceAll(',', '');
     if (text.isEmpty) return 'Amount is required';
-    final val = MathEvaluator.evaluate(text);
+    final val = MathEvaluator.evaluateMoney(text);
     if (val == null) return 'Enter a valid amount or formula';
-    if (val <= 0) return 'Amount must be greater than 0';
+    if (!val.isPositive) return 'Amount must be greater than 0';
     return null;
   }
 
@@ -372,8 +369,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
       if (userId == null) throw Exception('Not signed in');
 
-      final evaluated = MathEvaluator.evaluate(_amountCtrl.text.trim().replaceAll(',', ''));
-      if (evaluated == null || evaluated <= 0) {
+      final evaluated = MathEvaluator.evaluateMoney(_amountCtrl.text);
+      if (evaluated == null || !evaluated.isPositive) {
         _showSnack('Enter a valid amount', isError: true);
         setState(() => _isSaving = false);
         return;
@@ -433,7 +430,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       if (isSplitting) {
         final currency = ref.read(currencyProvider);
         final breakdown = _splitData.participants
-            .where((p) => p.amount > 0)
+            .where((p) => p.amount.isPositive)
             .map((p) => '${p.personName} (${formatCurrency(p.amount, currency)})')
             .join(', ');
         final splitSummary = '[Split Bill: Total ${formatCurrency(amount, currency)} | Friends: $breakdown]';
@@ -473,7 +470,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             .name;
 
         for (final p in _splitData.participants) {
-          if (p.amount <= 0) continue;
+          if (!p.amount.isPositive) continue;
           final ledgerEntry = LedgerEntry(
             id: '',
             userId: userId,
@@ -535,7 +532,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         setState(() {
           _amountCtrl.clear();
           _noteCtrl.clear();
-          _splitData = ExpenseSplitData.initial(0.0);
+          _splitData = ExpenseSplitData.initial(Money.zero);
           _isSaving = false;
         });
         AppHaptics.success();
@@ -828,7 +825,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   // ── Split with Friends (Ledger Bridge) ─────────────
                   const SizedBox(height: AppSpacing.stackGap),
                   SplitExpenseSection(
-                    totalBill: MathEvaluator.evaluate(_amountCtrl.text.trim().replaceAll(',', '')) ?? 0.0,
+                    totalBill: MathEvaluator.evaluateMoney(_amountCtrl.text) ?? Money.zero,
                     splitData: _splitData,
                     onSplitChanged: (splitData) {
                       setState(() => _splitData = splitData);
@@ -1168,7 +1165,7 @@ class _AmountSection extends ConsumerWidget {
             final text = value.text.trim();
             final containsOp = text.contains(RegExp(r'[+\-*/×÷]'));
             if (!containsOp) return const SizedBox(height: AppSpacing.xs);
-            final result = MathEvaluator.evaluate(text);
+            final result = MathEvaluator.evaluateMoney(text);
             if (result == null) return const SizedBox(height: AppSpacing.xs);
 
             return Padding(
@@ -1176,9 +1173,7 @@ class _AmountSection extends ConsumerWidget {
               child: GestureDetector(
                 onTap: () {
                   AppHaptics.lightImpact();
-                  controller.text = result == result.roundToDouble()
-                      ? result.toInt().toString()
-                      : result.toStringAsFixed(2);
+                  controller.text = result.toInputString();
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1266,9 +1261,7 @@ class _AmountSection extends ConsumerWidget {
                   initialValue: controller.text,
                   currencyCode: currencyCode,
                   onApply: (val) {
-                    controller.text = val == val.roundToDouble()
-                        ? val.toInt().toString()
-                        : val.toStringAsFixed(2);
+                    controller.text = val.toInputString();
                   },
                 );
               },
@@ -1315,13 +1308,9 @@ class _AmountSection extends ConsumerWidget {
                   child: InkWell(
                     onTap: () {
                       AppHaptics.selectionClick();
-                      final current = double.tryParse(
-                              controller.text.trim().replaceAll(',', '')) ??
-                          0;
-                      final total = current + amt;
-                      controller.text = total == total.roundToDouble()
-                          ? total.toInt().toString()
-                          : total.toStringAsFixed(2);
+                      final current = Money.tryParse(controller.text) ?? Money.zero;
+                      final total = current + Money.fromMajor(amt);
+                      controller.text = total.toInputString();
                     },
                     borderRadius: AppRadius.pill,
                     child: Container(

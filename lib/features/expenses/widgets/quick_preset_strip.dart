@@ -5,6 +5,7 @@ import '../../../core/providers/currency_provider.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/expense_preset.dart';
 import '../providers/expense_preset_provider.dart';
@@ -320,8 +321,8 @@ class QuickPresetStrip extends ConsumerWidget {
               FilledButton(
                 onPressed: () {
                   final title = titleCtrl.text.trim();
-                  final amount = double.tryParse(amountCtrl.text.trim());
-                  if (title.isEmpty || amount == null || amount <= 0) return;
+                  final amount = Money.tryParse(amountCtrl.text);
+                  if (title.isEmpty || amount == null || !amount.isPositive) return;
 
                   ref.read(expensePresetsProvider.notifier).addCustomPreset(
                         title: title,

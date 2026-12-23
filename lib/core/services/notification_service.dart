@@ -10,6 +10,7 @@ import '../../features/settings/providers/notification_settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../supabase/supabase_provider.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/money.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -520,7 +521,7 @@ class NotificationService {
     required DateTime entryDate,
     required String personId,
     required String personName,
-    required double amount,
+    required Money amount,
     required bool isOwedToMe,
   }) async {
     final settings = await _getSettings();
@@ -700,10 +701,10 @@ class NotificationService {
 
   Future<void> checkBudgets({
     required dynamic ref,
-    required double amount,
+    required Money amount,
     required String categoryId,
     required DateTime date,
-    required double? existingAmount,
+    required Money? existingAmount,
   }) async {
     final settings = await _getSettings();
     if (!settings.budgetAlertsEnabled) return;
@@ -724,18 +725,19 @@ class NotificationService {
         .gte('expense_date', start.toIso8601String().split('T')[0])
         .lt('expense_date', end.toIso8601String().split('T')[0]);
 
-    double currentTotal = 0;
-    double currentCategoryTotal = 0;
+    Money currentTotal = Money.zero;
+    Money currentCategoryTotal = Money.zero;
     
     for (final row in rows as List) {
-      final amt = double.parse(row['amount'].toString());
+      final amt = Money.fromSupabase(row['amount']);
       final catId = row['category_id'] as String;
       currentTotal += amt;
       if (catId == categoryId) currentCategoryTotal += amt;
     }
 
-    final newTotal = currentTotal + (existingAmount != null ? (amount - existingAmount) : amount);
-    final newCategoryTotal = currentCategoryTotal + (existingAmount != null ? (amount - existingAmount) : amount);
+    final delta = existingAmount != null ? (amount - existingAmount) : amount;
+    final newTotal = currentTotal + delta;
+    final newCategoryTotal = currentCategoryTotal + delta;
 
     final budgetsRows = await client
         .from('budgets')
@@ -744,12 +746,12 @@ class NotificationService {
         .eq('year', date.year)
         .eq('month', date.month);
         
-    double? overallBudgetAmt;
-    double? categoryBudgetAmt;
+    Money? overallBudgetAmt;
+    Money? categoryBudgetAmt;
     
     for (final row in budgetsRows as List) {
       final catId = row['category_id'] as String?;
-      final amt = double.parse(row['amount'].toString());
+      final amt = Money.fromSupabase(row['amount']);
       if (catId == null) {
         overallBudgetAmt = amt;
       } else if (catId == categoryId) {
@@ -766,8 +768,8 @@ class NotificationService {
     final daysLeft = DateTime(date.year, date.month + 1, 0).day - date.day;
     bool shouldHaptic = false;
 
-    Future<void> evaluate(double next, double limit, String catId, String catName) async {
-      if (limit <= 0) return;
+    Future<void> evaluate(Money next, Money limit, String catId, String catName) async {
+      if (!limit.isPositive) return;
       final key80 = 'budget_alert_${monthKey}_${catId}_80';
       final key100 = 'budget_alert_${monthKey}_${catId}_100';
 
@@ -777,11 +779,11 @@ class NotificationService {
           await prefs.setBool(key100, true);
           alerts.add('🚨 $catName budget exceeded — ${formatCurrency(next - limit, curCode)} over.');
         }
-      } else if (next >= limit * 0.8) {
+      } else if (next >= limit.multiplyByRatio(0.8)) {
         if (!(prefs.getBool(key80) ?? false)) {
           shouldHaptic = true;
           await prefs.setBool(key80, true);
-          alerts.add('⚠️ $catName budget is ${(next / limit * 100).toStringAsFixed(0)}% used. ${formatCurrency(limit - next, curCode)} remaining for $daysLeft days.');
+          alerts.add('⚠️ $catName budget is ${(next.ratioTo(limit) * 100).toStringAsFixed(0)}% used. ${formatCurrency(limit - next, curCode)} remaining for $daysLeft days.');
         }
       }
     }
@@ -841,18 +843,18 @@ class NotificationService {
         .gte('expense_date', start.toIso8601String().split('T')[0])
         .lte('expense_date', end.toIso8601String().split('T')[0]);
         
-    double totalSpent = 0;
-    Map<String, double> categoryTotals = {};
+    Money totalSpent = Money.zero;
+    Map<String, Money> categoryTotals = {};
     for (final row in rows as List) {
-      final amount = double.parse(row['amount'].toString());
+      final amount = Money.fromSupabase(row['amount']);
       final catId = row['category_id'] as String;
       totalSpent += amount;
-      categoryTotals[catId] = (categoryTotals[catId] ?? 0) + amount;
+      categoryTotals[catId] = (categoryTotals[catId] ?? Money.zero) + amount;
     }
 
     // Find top category id
     String? topCatId;
-    double maxCatTotal = -1;
+    Money maxCatTotal = const Money.fromMinorUnits(-1);
     categoryTotals.forEach((key, val) {
       if (val > maxCatTotal) {
         maxCatTotal = val;
@@ -885,14 +887,14 @@ class NotificationService {
         .eq('month', now.month)
         .isFilter('category_id', null)
         .maybeSingle();
-    double monthlyBudget = 0;
+    Money monthlyBudget = Money.zero;
     if (budgetRows != null) {
-      monthlyBudget = double.parse(budgetRows['amount'].toString());
+      monthlyBudget = Money.fromSupabase(budgetRows['amount']);
     }
 
-    double pace = 0;
-    if (monthlyBudget > 0) {
-      final targetPace = (monthlyBudget / 30) * 7;
+    Money pace = Money.zero;
+    if (monthlyBudget.isPositive) {
+      final targetPace = monthlyBudget.multiplyByFraction(7, 30);
       pace = targetPace - totalSpent; // Positive = under pace, Negative = over pace
     }
 
@@ -907,7 +909,7 @@ class NotificationService {
   }
 
   /// Instant notification shown when a recurring expense is auto-logged today.
-  Future<void> showAutoLogged({required String name, required double amount}) async {
+  Future<void> showAutoLogged({required String name, required Money amount}) async {
     final prefs = await SharedPreferences.getInstance();
     final curCode = prefs.getString('app_currency_code') ?? 'INR';
     const androidDetails = AndroidNotificationDetails(
@@ -937,8 +939,8 @@ class NotificationService {
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
 
-  final Map<String, double> _monthTotals = {};
-  double? _overallBudget;
+  final Map<String, Money> _monthTotals = {};
+  Money? _overallBudget;
   String _currencySymbol = '₹';
 
   String _dateKey(DateTime d) =>
@@ -973,7 +975,7 @@ class NotificationService {
       final d = DateTime.tryParse(row['expense_date'].toString());
       if (d == null) continue;
       final k = _monthKey(d);
-      _monthTotals[k] = (_monthTotals[k] ?? 0) + double.parse(row['amount'].toString());
+      _monthTotals[k] = (_monthTotals[k] ?? Money.zero) + Money.fromSupabase(row['amount']);
     }
     final b = await client
         .from('budgets')
@@ -983,49 +985,49 @@ class NotificationService {
         .eq('month', now.month)
         .isFilter('category_id', null)
         .maybeSingle();
-    if (b != null) _overallBudget = double.parse(b['amount'].toString());
+    if (b != null) _overallBudget = Money.fromSupabase(b['amount']);
   }
 
   String _midMonthBody() {
     final now = DateTime.now();
-    final spent = _monthTotals[_monthKey(now)] ?? 0;
+    final spent = _monthTotals[_monthKey(now)] ?? Money.zero;
     final dim = DateTime(now.year, now.month + 1, 0).day;
     final monthPct = now.day / dim * 100;
     final budget = _overallBudget;
-    if (budget != null && budget > 0) {
-      final usedPct = spent / budget * 100;
-      final projected = spent / now.day * dim;
+    if (budget != null && budget.isPositive) {
+      final usedPct = spent.ratioTo(budget) * 100;
+      final projected = spent.multiplyByFraction(dim, now.day);
       if (projected <= budget) {
         return "You've spent ${usedPct.round()}% of your budget in ${monthPct.round()}% of the month. You're pacing well! ✅";
       }
-      return "Pace alert: At this spend rate, you may exceed your budget by $_currencySymbol${(projected - budget).toStringAsFixed(0)}.";
+      return "Pace alert: At this spend rate, you may exceed your budget by $_currencySymbol${(projected - budget).toRoundedWholeUnits()}.";
     }
-    return "You've spent $_currencySymbol${spent.toStringAsFixed(0)} so far this month. Check Insights for your breakdown!";
+    return "You've spent $_currencySymbol${spent.toRoundedWholeUnits()} so far this month. Check Insights for your breakdown!";
   }
 
   String _monthlyReviewBody(DateTime target) {
     final prev = DateTime(target.year, target.month - 1, 1);
     final prev2 = DateTime(target.year, target.month - 2, 1);
-    final p = _monthTotals[_monthKey(prev)] ?? 0;
-    final p2 = _monthTotals[_monthKey(prev2)] ?? 0;
+    final p = _monthTotals[_monthKey(prev)] ?? Money.zero;
+    final p2 = _monthTotals[_monthKey(prev2)] ?? Money.zero;
     final name = _monthNames[prev.month - 1];
-    if (p == 0) return 'A new month has started! Log your expenses to build financial clarity.';
-    if (p2 == 0) return "$name wrap-up: You spent $_currencySymbol${p.toStringAsFixed(0)}. Let's make this month count! 💪";
+    if (p.isZero) return 'A new month has started! Log your expenses to build financial clarity.';
+    if (p2.isZero) return "$name wrap-up: You spent $_currencySymbol${p.toRoundedWholeUnits()}. Let's make this month count! 💪";
     final other = _monthNames[prev2.month - 1];
-    final diff = (p - p2).abs().toStringAsFixed(0);
+    final diff = (p - p2).abs().toRoundedWholeUnits();
     if (p <= p2) {
-      return '$name wrap-up: You spent $_currencySymbol${p.toStringAsFixed(0)} — $_currencySymbol$diff less than $other. Great discipline! 📉';
+      return '$name wrap-up: You spent $_currencySymbol${p.toRoundedWholeUnits()} — $_currencySymbol$diff less than $other. Great discipline! 📉';
     }
-    return "$name wrap-up: $_currencySymbol${p.toStringAsFixed(0)} spent — $_currencySymbol$diff more than $other. Let's optimize this month!";
+    return "$name wrap-up: $_currencySymbol${p.toRoundedWholeUnits()} spent — $_currencySymbol$diff more than $other. Let's optimize this month!";
   }
 
   Future<void> _scheduleEndOfMonthEncouragement(NotificationSettings settings) async {
     final now = DateTime.now();
     final dim = DateTime(now.year, now.month + 1, 0).day;
     var target = DateTime(now.year, now.month, dim - 3, 10, 0);
-    final spent = _monthTotals[_monthKey(now)] ?? 0;
+    final spent = _monthTotals[_monthKey(now)] ?? Money.zero;
     final budget = _overallBudget;
-    if (budget == null || budget <= 0 || spent > budget || !target.isAfter(now)) {
+    if (budget == null || !budget.isPositive || spent > budget || !target.isAfter(now)) {
       await _notificationsPlugin.cancel(9995);
       return;
     }
@@ -1054,11 +1056,11 @@ class NotificationService {
         .eq('user_id', userId)
         .eq('is_settled', false);
     int count = 0;
-    double total = 0;
+    Money total = Money.zero;
     for (final row in rows as List) {
       if (row['direction'] == 'settlement') continue;
       count++;
-      total += double.parse(row['amount'].toString());
+      total += Money.fromSupabase(row['amount']);
     }
     if (count == 0) {
       await _notificationsPlugin.cancel(9994);
@@ -1079,7 +1081,7 @@ class NotificationService {
     await _zonedScheduleSafe(
       9994,
       '🤝 Pending Settlements',
-      'You have $count pending settlement${count == 1 ? '' : 's'} totaling $_currencySymbol${total.toStringAsFixed(0)}.',
+      'You have $count pending settlement${count == 1 ? '' : 's'} totaling $_currencySymbol${total.toRoundedWholeUnits()}.',
       tz.TZDateTime.from(target, tz.local),
       const NotificationDetails(android: androidDetails, iOS: DarwinNotificationDetails()),
       matchDateTimeComponents: DateTimeComponents.time,
@@ -1088,8 +1090,8 @@ class NotificationService {
   }
 
   Future<void> scheduleWeeklyDigest({
-    required double totalSpent,
-    required double pace,
+    required Money totalSpent,
+    required Money pace,
     required String? topCategory,
   }) async {
     final settings = await _getSettings();
@@ -1121,7 +1123,7 @@ class NotificationService {
 
     final prefs = await SharedPreferences.getInstance();
     final curCode = prefs.getString('app_currency_code') ?? 'INR';
-    final paceStr = pace >= 0
+    final paceStr = !pace.isNegative
         ? 'Under pace by ${formatCurrency(pace, curCode)}'
         : 'Over pace by ${formatCurrency(-pace, curCode)}';
 

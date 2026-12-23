@@ -7,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/services/app_haptics.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/empty_state_widget.dart';
 import '../../../analytics/providers/budget_provider.dart';
 import '../../../categories/providers/category_provider.dart';
@@ -62,11 +63,11 @@ class CategoryDrilldownSheet extends ConsumerWidget {
       ..sort((a, b) => b.date.compareTo(a.date));
 
     final totalCategorySpend =
-        categoryExpenses.fold<double>(0.0, (sum, e) => sum + e.amount);
+        Money.sum(categoryExpenses.map((e) => e.amount));
     final totalMonthSpend =
-        allMonthExpenses.fold<double>(0.0, (sum, e) => sum + e.amount);
-    final spendPercentage = totalMonthSpend > 0
-        ? (totalCategorySpend / totalMonthSpend * 100)
+        Money.sum(allMonthExpenses.map((e) => e.amount));
+    final spendPercentage = totalMonthSpend.isPositive
+        ? totalCategorySpend.ratioTo(totalMonthSpend) * 100
         : 0.0;
 
     // Check category budget
@@ -74,14 +75,16 @@ class CategoryDrilldownSheet extends ConsumerWidget {
     final categoryBudget = budgets
         .where((b) => b.categoryId == categoryId)
         .firstOrNull;
-    final hasBudget = categoryBudget != null && categoryBudget.amount > 0;
-    final budgetAmount = categoryBudget?.amount ?? 0.0;
+    final hasBudget = categoryBudget != null && categoryBudget.amount.isPositive;
+    final budgetAmount = categoryBudget?.amount ?? Money.zero;
     final isOverBudget = hasBudget && totalCategorySpend > budgetAmount;
-    final budgetProgress = hasBudget ? (totalCategorySpend / budgetAmount).clamp(0.0, 1.0) : 0.0;
+    final budgetProgress = hasBudget
+        ? totalCategorySpend.ratioTo(budgetAmount).clamp(0.0, 1.0)
+        : 0.0;
 
     // KPI computations
     final txCount = categoryExpenses.length;
-    final avgPerTx = txCount > 0 ? totalCategorySpend / txCount : 0.0;
+    final avgPerTx = txCount > 0 ? totalCategorySpend.divideByInt(txCount) : Money.zero;
     final peakExpense = categoryExpenses.isNotEmpty
         ? categoryExpenses.reduce((a, b) => a.amount > b.amount ? a : b)
         : null;
@@ -221,7 +224,7 @@ class CategoryDrilldownSheet extends ConsumerWidget {
                           budget: budgetAmount,
                           month: selectedMonth,
                         );
-                        if (pace == null || pace.dailyRate <= 0) {
+                        if (pace == null || !pace.dailyRate.isPositive) {
                           return const SizedBox.shrink();
                         }
                         final Color paceColor;

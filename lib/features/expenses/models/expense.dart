@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../../core/utils/money.dart';
 import '../../tags/models/tag.dart';
 
 /// Domain model for a single expense row.
@@ -6,7 +7,7 @@ class Expense {
   final String id;
   final String userId;
   final String categoryId;
-  final double amount;
+  final Money amount;
   final DateTime date;
   final String? note;
   final String? importJobId;
@@ -30,7 +31,7 @@ class Expense {
       id: map['id'] as String,
       userId: map['user_id'] as String,
       categoryId: map['category_id'] as String,
-      amount: map['amount'] is num ? (map['amount'] as num).toDouble() : (double.tryParse(map['amount']?.toString() ?? '0') ?? 0.0),
+      amount: Money.tryFromMap(map) ?? Money.zero,
       date: DateTime.parse(map['expense_date'] as String),
       note: map['note'] as String?,
       importJobId: map['import_job_id'] as String?,
@@ -43,7 +44,7 @@ class Expense {
     final map = <String, dynamic>{
       'user_id': userId,
       'category_id': categoryId,
-      'amount': amount,
+      'amount': amount.toDecimalString(),
       'expense_date': DateFormat('yyyy-MM-dd').format(date),
       'note': note,
       if (importJobId != null) 'import_job_id': importJobId,
@@ -59,7 +60,7 @@ class Expense {
       'id': id,
       'user_id': userId,
       'category_id': categoryId,
-      'amount': amount,
+      'amount_paise': amount.minorUnits,
       'expense_date': date.toIso8601String(),
       'note': note,
       if (importJobId != null) 'import_job_id': importJobId,
@@ -72,7 +73,7 @@ class Expense {
     String? id,
     String? userId,
     String? categoryId,
-    double? amount,
+    Money? amount,
     DateTime? date,
     String? note,
     String? importJobId,

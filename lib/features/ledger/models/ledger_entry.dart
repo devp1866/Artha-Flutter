@@ -1,3 +1,5 @@
+import '../../../core/utils/money.dart';
+
 enum LedgerDirection {
   owedToMe,  // They owe me — displayed in teal (secondaryContainer)
   iOwe;      // I owe them — displayed in violet (tertiaryContainer)
@@ -12,7 +14,7 @@ class LedgerEntry {
   final String id;
   final String userId;
   final String personId;
-  final double amount;
+  final Money amount;
   final LedgerDirection direction;
   final String? note;
   final DateTime date;
@@ -36,7 +38,7 @@ class LedgerEntry {
       id: map['id'] as String,
       userId: map['user_id'] as String,
       personId: map['person_id'] as String,
-      amount: (map['amount'] as num).toDouble(),
+      amount: Money.fromMap(map),
       direction: LedgerDirection.fromString(map['direction'] as String),
       note: map['note'] as String?,
       date: DateTime.parse(map['entry_date'] as String),
@@ -48,7 +50,7 @@ class LedgerEntry {
   Map<String, dynamic> toInsertMap() => {
         'user_id': userId,
         'person_id': personId,
-        'amount': amount,
+        'amount': amount.toDecimalString(),
         'direction': direction.toDbString(),
         'note': note,
         'entry_date': date.toIso8601String().split('T').first,
@@ -59,7 +61,7 @@ class LedgerEntry {
         'id': id,
         'user_id': userId,
         'person_id': personId,
-        'amount': amount,
+        'amount_paise': amount.minorUnits,
         'direction': direction.toDbString(),
         'note': note,
         'entry_date': date.toIso8601String(),
@@ -71,7 +73,7 @@ class LedgerEntry {
     String? id,
     String? userId,
     String? personId,
-    double? amount,
+    Money? amount,
     LedgerDirection? direction,
     String? note,
     DateTime? date,

@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/services/recurring_processor_service.dart';
+import '../../../core/utils/money.dart';
 import '../providers/subscription_provider.dart';
 import '../models/subscription.dart';
 import '../../../core/supabase/supabase_provider.dart';
@@ -36,7 +37,7 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
     super.initState();
     if (widget.existing != null) {
       _nameCtrl.text = widget.existing!.name;
-      _amountCtrl.text = widget.existing!.amount.toString();
+      _amountCtrl.text = widget.existing!.amount.toInputString();
       _selectedCategoryId = widget.existing!.categoryId;
       _billingCycle = widget.existing!.billingCycle;
       _nextRenewalDate = widget.existing!.nextRenewalDate;
@@ -90,7 +91,7 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
         id: widget.existing?.id ?? '',
         userId: ref.read(supabaseClientProvider).auth.currentUser!.id,
         name: _nameCtrl.text.trim(),
-        amount: double.parse(_amountCtrl.text.trim()),
+        amount: Money.parse(_amountCtrl.text.trim()),
         categoryId: _selectedCategoryId!,
         billingCycle: _billingCycle,
         nextRenewalDate: _nextRenewalDate,
@@ -149,9 +150,9 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
                     decoration: const InputDecoration(labelText: 'Amount'),
                     validator: (val) {
                       if (val == null || val.isEmpty) return 'Required';
-                      final parsed = double.tryParse(val);
+                      final parsed = Money.tryParse(val);
                       if (parsed == null) return 'Invalid amount';
-                      if (parsed <= 0) return 'Must be greater than 0';
+                      if (!parsed.isPositive) return 'Must be greater than 0';
                       return null;
                     },
                   ),

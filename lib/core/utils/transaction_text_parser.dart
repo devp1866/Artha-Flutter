@@ -1,5 +1,7 @@
+import 'money.dart';
+
 class ParsedTransactionAlert {
-  final double amount;
+  final Money amount;
   final String? note;
   final String? categoryHint; // Keyword like 'food', 'transport', 'shopping'
   final bool isBankAlert;
@@ -43,14 +45,14 @@ ParsedTransactionAlert? parseTransactionText(
   }
 
   // Extract primary monetary amount
-  double? amount;
+  Money? amount;
   final currencyAmountRegex = RegExp(
     r'(?:rs\.?|inr|usd|eur|gbp|[₹$€£])\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)',
     caseSensitive: false,
   );
   final currencyMatch = currencyAmountRegex.firstMatch(text);
   if (currencyMatch != null) {
-    amount = double.tryParse(currencyMatch.group(1)!.replaceAll(',', ''));
+    amount = Money.tryParse(currencyMatch.group(1));
   }
 
   if (amount == null && !requireAlertSignals) {
@@ -60,12 +62,14 @@ ParsedTransactionAlert? parseTransactionText(
       final nlRegex = RegExp(r'(?:^|\s)([0-9][0-9,]*(?:\.[0-9]{1,2})?)(?:\s|$)');
       final nlMatch = nlRegex.firstMatch(text);
       if (nlMatch != null) {
-        amount = double.tryParse(nlMatch.group(1)!.replaceAll(',', ''));
+        amount = Money.tryParse(nlMatch.group(1));
       }
     }
   }
 
-  if (amount == null || amount <= 0 || amount > 100000000) return null;
+  if (amount == null || !amount.isPositive || amount > Money.fromMajor(100000000)) {
+    return null;
+  }
 
   // Extract merchant / payee / clean note
   String? merchant = _extractMerchant(text);

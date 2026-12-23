@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/providers/currency_provider.dart';
+import '../../../core/utils/money.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/budget.dart';
 import '../providers/budget_provider.dart';
@@ -23,7 +24,7 @@ class _EditBudgetScreenState extends ConsumerState<EditBudgetScreen> {
   @override
   void initState() {
     super.initState();
-    _amountCtrl = TextEditingController(text: widget.budget.amount.toString());
+    _amountCtrl = TextEditingController(text: widget.budget.amount.toInputString());
   }
 
   @override
@@ -34,10 +35,9 @@ class _EditBudgetScreenState extends ConsumerState<EditBudgetScreen> {
 
   Future<void> _save() async {
     AppHaptics.mediumImpact();
-    final amountText = _amountCtrl.text.trim().replaceAll(',', '');
-    final amount = double.tryParse(amountText);
+    final amount = Money.tryParse(_amountCtrl.text);
 
-    if (amount == null || amount <= 0) {
+    if (amount == null || !amount.isPositive) {
       _showSnack('Please enter a valid amount', isError: true);
       return;
     }

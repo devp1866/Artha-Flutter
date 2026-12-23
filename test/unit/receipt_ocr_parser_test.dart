@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:artha/core/services/receipt_ocr_service.dart';
+import 'package:artha/core/utils/money.dart';
 
 void main() {
   group('ReceiptOcrParser - Spatial Clustering & Accuracy', () {
@@ -19,9 +20,9 @@ void main() {
 
       final parsed = ReceiptOcrParser.parseObservations(observations);
 
-      expect(parsed.totalAmount, 420.0);
-      expect(parsed.subtotalAmount, 400.0);
-      expect(parsed.taxAmount, 20.0);
+      expect(parsed.totalAmount, Money.fromMajor(420));
+      expect(parsed.subtotalAmount, Money.fromMajor(400));
+      expect(parsed.taxAmount, Money.fromMajor(20));
       expect(parsed.merchantName, 'THIRD WAVE COFFEE');
       expect(parsed.date, DateTime(2026, 11, 29));
       expect(parsed.confidence, ReceiptScanConfidence.high);
@@ -42,7 +43,7 @@ Thank you visit again
 
       final parsed = ReceiptOcrParser.parseRawText(receipt);
 
-      expect(parsed.totalAmount, 108.0);
+      expect(parsed.totalAmount, Money.fromMajor(108));
       expect(parsed.merchantName, 'APOLLO PHARMACY');
       expect(parsed.date, DateTime(2026, 11, 18));
       expect(parsed.categoryHint, 'health');
@@ -60,9 +61,9 @@ Amount Paid 2,520.00
 
       final parsed = ReceiptOcrParser.parseRawText(receipt);
 
-      expect(parsed.totalAmount, 2520.0);
-      expect(parsed.subtotalAmount, 2400.0);
-      expect(parsed.taxAmount, 120.0);
+      expect(parsed.totalAmount, Money.fromMajor(2520));
+      expect(parsed.subtotalAmount, Money.fromMajor(2400));
+      expect(parsed.taxAmount, Money.fromMajor(120));
       expect(parsed.date, DateTime(2026, 11, 14));
       expect(parsed.confidence, ReceiptScanConfidence.high);
     });

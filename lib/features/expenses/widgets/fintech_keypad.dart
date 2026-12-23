@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/app_haptics.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/currency_decimal.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
+import '../../../core/utils/money.dart';
 
 /// Interactive modal calculator sheet for financial amounts.
 class FintechCalculatorSheet extends StatefulWidget {
   final String initialValue;
   final String currencyCode;
-  final ValueChanged<double> onApply;
+  final ValueChanged<Money> onApply;
 
   const FintechCalculatorSheet({
     super.key,
@@ -23,7 +23,7 @@ class FintechCalculatorSheet extends StatefulWidget {
     required BuildContext context,
     required String initialValue,
     required String currencyCode,
-    required ValueChanged<double> onApply,
+    required ValueChanged<Money> onApply,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -43,26 +43,23 @@ class FintechCalculatorSheet extends StatefulWidget {
 
 class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
   late String _expression;
-  double? _evaluatedResult;
+  Money? _evaluatedResult;
 
   @override
   void initState() {
     super.initState();
-    final init = widget.initialValue.trim().replaceAll(',', '');
-    final parsed = double.tryParse(init);
-    _expression = (parsed != null && parsed > 0)
-        ? (parsed == parsed.roundToDouble()
-            ? parsed.toInt().toString()
-            : parsed.toString())
+    final parsed = Money.tryParse(widget.initialValue);
+    _expression = (parsed != null && parsed.isPositive)
+        ? parsed.toInputString()
         : '';
     _evaluate();
   }
 
   void _evaluate() {
     if (_expression.isEmpty) {
-      _evaluatedResult = 0.0;
+      _evaluatedResult = Money.zero;
     } else {
-      _evaluatedResult = MathEvaluator.evaluate(_expression);
+      _evaluatedResult = MathEvaluator.evaluateMoney(_expression);
     }
   }
 
@@ -77,10 +74,8 @@ class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
         }
       } else if (key == '=') {
         AppHaptics.mediumImpact();
-        if (_evaluatedResult != null && _evaluatedResult! > 0) {
-          _expression = _evaluatedResult == _evaluatedResult!.roundToDouble()
-              ? _evaluatedResult!.toInt().toString()
-              : _evaluatedResult!.toStringAsFixed(2);
+        if (_evaluatedResult != null && _evaluatedResult!.isPositive) {
+          _expression = _evaluatedResult!.toInputString();
         }
       } else if (key == '+' || key == '-' || key == '×' || key == '÷') {
         if (_expression.isEmpty) {
@@ -113,12 +108,10 @@ class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
   void _applyPercentage(double percent) {
     AppHaptics.mediumImpact();
     setState(() {
-      final base = MathEvaluator.evaluateDecimal(_expression);
-      if (base != null && !base.isZero && !base.isNegative) {
-        final percentDec = CurrencyDecimal.fromDouble(percent) / CurrencyDecimal.parse('100');
-        final total = base + (base * percentDec);
-        final formatted = total.toStringAsFixed(2);
-        _expression = formatted.endsWith('.00') ? formatted.substring(0, formatted.length - 3) : formatted;
+      final base = MathEvaluator.evaluateMoney(_expression);
+      if (base != null && base.isPositive) {
+        final total = base.multiplyByRatio(1.0 + (percent / 100.0));
+        _expression = total.toInputString();
         _evaluate();
       }
     });
@@ -126,7 +119,8 @@ class _FintechCalculatorSheetState extends State<FintechCalculatorSheet> {
 
   void _confirm() {
     AppHaptics.mediumImpact();
-    final result = _evaluatedResult ?? MathEvaluator.evaluate(_expression) ?? 0.0;
+    final result =
+        _evaluatedResult ?? MathEvaluator.evaluateMoney(_expression) ?? Money.zero;
     widget.onApply(result);
     Navigator.of(context).pop();
   }

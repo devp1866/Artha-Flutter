@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:artha/core/utils/money.dart';
 import 'package:artha/features/ledger/models/ledger_entry.dart';
 import 'package:artha/features/ledger/models/ledger_person.dart';
 
@@ -18,7 +19,7 @@ void main() {
         id: 'entry-123',
         userId: 'user-abc',
         personId: 'person-xyz',
-        amount: 450.50,
+        amount: Money.parse('450.50'),
         direction: LedgerDirection.owedToMe,
         note: 'Dinner split',
         date: now,
@@ -29,11 +30,15 @@ void main() {
       final insertMap = entry.toInsertMap();
       expect(insertMap['user_id'], 'user-abc');
       expect(insertMap['person_id'], 'person-xyz');
-      expect(insertMap['amount'], 450.50);
+      expect(insertMap['amount'], '450.50');
       expect(insertMap['direction'], 'gave');
       expect(insertMap['note'], 'Dinner split');
       expect(insertMap['entry_date'], '2026-10-14');
       expect(insertMap['is_settled'], false);
+
+      final localMap = entry.toMap();
+      expect(localMap['amount_paise'], 45050);
+      expect(LedgerEntry.fromMap(localMap).amount, Money.parse('450.50'));
 
       final dbMap = {
         'id': 'entry-123',
@@ -49,7 +54,7 @@ void main() {
 
       final fromMap = LedgerEntry.fromMap(dbMap);
       expect(fromMap.id, 'entry-123');
-      expect(fromMap.amount, 450.50);
+      expect(fromMap.amount, Money.parse('450.50'));
       expect(fromMap.direction, LedgerDirection.owedToMe);
       expect(fromMap.isSettled, false);
       expect(fromMap.note, 'Dinner split');
@@ -81,8 +86,8 @@ void main() {
     });
 
     test('calculates net balance correctly across gave and received entries', () {
-      double computeNetBalance(List<LedgerEntry> entries) {
-        double net = 0.0;
+      Money computeNetBalance(List<LedgerEntry> entries) {
+        var net = Money.zero;
         for (final e in entries.where((e) => !e.isSettled)) {
           if (e.direction == LedgerDirection.owedToMe) {
             net += e.amount; // They owe me
@@ -98,7 +103,7 @@ void main() {
           id: '1',
           userId: 'u',
           personId: 'p',
-          amount: 1000.0,
+          amount: Money.fromMajor(1000),
           direction: LedgerDirection.owedToMe, // +1000
           date: DateTime.now(),
           isSettled: false,
@@ -108,7 +113,7 @@ void main() {
           id: '2',
           userId: 'u',
           personId: 'p',
-          amount: 300.0,
+          amount: Money.fromMajor(300),
           direction: LedgerDirection.iOwe, // -300
           date: DateTime.now(),
           isSettled: false,
@@ -118,7 +123,7 @@ void main() {
           id: '3',
           userId: 'u',
           personId: 'p',
-          amount: 500.0,
+          amount: Money.fromMajor(500),
           direction: LedgerDirection.owedToMe,
           date: DateTime.now(),
           isSettled: true, // Settled -> ignored
@@ -127,7 +132,39 @@ void main() {
       ];
 
       final net = computeNetBalance(entries);
-      expect(net, 700.0); // 1000 - 300 = 700
+      expect(net, Money.fromMajor(700)); // 1000 - 300 = 700
+    });
+
+    test('calculates negative net balance accurately', () {
+      final entries = [
+        LedgerEntry(
+          id: '1',
+          userId: 'u',
+          personId: 'p',
+          amount: Money.parse('120.25'),
+          direction: LedgerDirection.owedToMe,
+          date: DateTime.now(),
+          isSettled: false,
+          createdAt: DateTime.now(),
+        ),
+        LedgerEntry(
+          id: '2',
+          userId: 'u',
+          personId: 'p',
+          amount: Money.parse('500.00'),
+          direction: LedgerDirection.iOwe,
+          date: DateTime.now(),
+          isSettled: false,
+          createdAt: DateTime.now(),
+        ),
+      ];
+
+      var net = Money.zero;
+      for (final e in entries) {
+        net += e.direction == LedgerDirection.owedToMe ? e.amount : -e.amount;
+      }
+      expect(net.isNegative, isTrue);
+      expect(net, Money.parse('-379.75'));
     });
 
     test('avatarInitials alias correctly returns avatar initials', () {
@@ -154,7 +191,7 @@ void main() {
         id: '1',
         userId: 'u',
         personId: 'p',
-        amount: 1500.0,
+        amount: Money.fromMajor(1500),
         direction: LedgerDirection.owedToMe,
         date: DateTime.now(),
         isSettled: false,
@@ -166,7 +203,7 @@ void main() {
         id: '2',
         userId: 'u',
         personId: 'p',
-        amount: 600.0,
+        amount: Money.fromMajor(600),
         direction: LedgerDirection.iOwe,
         date: DateTime.now(),
         isSettled: false,
@@ -175,12 +212,12 @@ void main() {
       );
 
       final entries = [loan, partialRepayment];
-      double net = 0.0;
+      var net = Money.zero;
       for (final e in entries.where((e) => !e.isSettled)) {
         net += e.direction == LedgerDirection.owedToMe ? e.amount : -e.amount;
       }
 
-      expect(net, 900.0);
+      expect(net, Money.fromMajor(900));
     });
   });
 }

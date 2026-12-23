@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../categories/providers/category_provider.dart';
@@ -94,7 +95,7 @@ class HomeScreen extends ConsumerWidget {
       e.date.day == now.day
     ).toList();
     final todayCount = todayExpenses.length;
-    final todayTotal = todayExpenses.fold(0.0, (s, e) => s + e.amount);
+    final todayTotal = Money.sum(todayExpenses.map((e) => e.amount));
     final currencyCode = ref.watch(currencyProvider);
     final isPrivacy = ref.watch(privacyModeProvider);
 
@@ -302,13 +303,13 @@ class _HomeContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final total = expenses.fold(0.0, (s, e) => s + e.amount);
+    final total = Money.sum(expenses.map((e) => e.amount));
     final layout = ref.watch(homeLayoutProvider);
 
     // Category totals
-    final Map<String, double> catTotals = {};
+    final Map<String, Money> catTotals = {};
     for (final e in expenses) {
-      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? 0) + e.amount;
+      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? Money.zero) + e.amount;
     }
     final topCategories = catTotals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -335,9 +336,11 @@ class _HomeContent extends ConsumerWidget {
                     final currencyCode = ref.watch(currencyProvider);
                     return budgetsAsync.when(
                       data: (budgets) {
-                        final overallBudget = budgets
-                            .where((b) => b.categoryId == null)
-                            .fold(0.0, (s, b) => s + b.amount);
+                        final overallBudget = Money.sum(
+                          budgets
+                              .where((b) => b.categoryId == null)
+                              .map((b) => b.amount),
+                        );
                         return _RotatingStatCard(
                           total: total,
                           expenses: expenses,
@@ -349,7 +352,7 @@ class _HomeContent extends ConsumerWidget {
                       error: (_, __) => _RotatingStatCard(
                         total: total,
                         expenses: expenses,
-                        budget: 0,
+                        budget: Money.zero,
                         currencyCode: currencyCode,
                       ),
                     );
@@ -581,9 +584,9 @@ class _HomeContent extends ConsumerWidget {
 // =============================================================================
 
 class _RotatingStatCard extends ConsumerStatefulWidget {
-  final double total;
+  final Money total;
   final List<Expense> expenses;
-  final double budget;
+  final Money budget;
   final String currencyCode;
   const _RotatingStatCard({
     required this.total,
@@ -600,7 +603,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
   final PageController _pageController = PageController();
   Timer? _timer;
   int _currentPage = 0;
-  double _prevTotal = 0;
+  Money _prevTotal = Money.zero;
   int? _scrubbedDay;
 
   @override
@@ -659,28 +662,32 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
     final isMasked = ref.watch(privacyModeProvider);
 
     // Compute cumulative spending trajectory for sparkline
-    final Map<int, double> dailyMap = {};
+    final Map<int, Money> dailyMap = {};
     for (final e in widget.expenses) {
       if (e.date.year == selectedMonth.year && e.date.month == selectedMonth.month) {
-        dailyMap[e.date.day] = (dailyMap[e.date.day] ?? 0.0) + e.amount;
+        dailyMap[e.date.day] = (dailyMap[e.date.day] ?? Money.zero) + e.amount;
       }
     }
-    final List<double> cumulativeData = [];
-    double running = 0.0;
+    final List<Money> cumulativeData = [];
+    Money running = Money.zero;
     for (int d = 1; d <= currentDay; d++) {
-      running += (dailyMap[d] ?? 0.0);
+      running += (dailyMap[d] ?? Money.zero);
       cumulativeData.add(running);
     }
 
     // Safe-to-Spend Pacing calculations
-    final hasBudget = widget.budget > 0;
+    final hasBudget = widget.budget.isPositive;
     final remainingBudget = widget.budget - widget.total;
     final isOverBudget = hasBudget && widget.total > widget.budget;
-    final safePerDay = (hasBudget && !isOverBudget) ? remainingBudget / remainingDays : 0.0;
-    final avgPerDay = (widget.total > 0 && currentDay > 0) ? widget.total / currentDay : 0.0;
+    final safePerDay = (hasBudget && !isOverBudget)
+        ? remainingBudget.divideByInt(remainingDays)
+        : Money.zero;
+    final avgPerDay = (widget.total.isPositive && currentDay > 0)
+        ? widget.total.divideByInt(currentDay)
+        : Money.zero;
 
     // Display values when scrubbed vs normal
-    final double displayTotal = _scrubbedDay != null &&
+    final Money displayTotal = _scrubbedDay != null &&
             _scrubbedDay! >= 1 &&
             _scrubbedDay! <= cumulativeData.length
         ? cumulativeData[_scrubbedDay! - 1]
@@ -698,12 +705,19 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
         ),
         const SizedBox(height: AppSpacing.xs),
         TweenAnimationBuilder<double>(
-          tween: Tween<double>(begin: _prevTotal, end: displayTotal),
+          tween: Tween<double>(
+            begin: _prevTotal.toChartDouble(),
+            end: displayTotal.toChartDouble(),
+          ),
           duration: const Duration(milliseconds: 350),
           curve: Curves.easeOutCubic,
           builder: (context, animatedVal, _) {
             return Text(
-              formatCurrency(animatedVal, widget.currencyCode, isMasked: isMasked),
+              formatCurrency(
+                Money.fromDouble(animatedVal),
+                widget.currencyCode,
+                isMasked: isMasked,
+              ),
               style: AppTextStyles.dataMonoHero(color: context.appColors.primaryContainer),
             );
           },
@@ -922,7 +936,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
                               Icon(Icons.touch_app_rounded, size: 13, color: context.appColors.secondary),
                               const SizedBox(width: 5),
                               Text(
-                                'Day $_scrubbedDay: ${formatCurrency(dailyMap[_scrubbedDay!] ?? 0.0, widget.currencyCode, isMasked: isMasked)} on date • ${formatCurrency(displayTotal, widget.currencyCode, isMasked: isMasked)} cumulative',
+                                'Day $_scrubbedDay: ${formatCurrency(dailyMap[_scrubbedDay!] ?? Money.zero, widget.currencyCode, isMasked: isMasked)} on date • ${formatCurrency(displayTotal, widget.currencyCode, isMasked: isMasked)} cumulative',
                                 style: AppTextStyles.labelCaps(color: context.appColors.secondary).copyWith(fontSize: 9.5),
                               ),
                             ],
@@ -930,8 +944,8 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
                         ),
                       ),
                     _SpendVelocitySparkline(
-                      cumulativeSpend: cumulativeData,
-                      maxBudget: widget.budget,
+                      cumulativeSpend: cumulativeData.map((m) => m.toChartDouble()).toList(),
+                      maxBudget: widget.budget.toChartDouble(),
                       totalDays: daysInMonth,
                       currentDay: currentDay,
                       scrubbedDay: _scrubbedDay,
@@ -966,12 +980,12 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
               ),
 
             // Budget Progress Gauge
-            if (widget.budget > 0) ...[
+            if (widget.budget.isPositive) ...[
               const SizedBox(height: AppSpacing.xs),
               ClipRRect(
                 borderRadius: AppRadius.pill,
                 child: LinearProgressIndicator(
-                  value: (widget.total / widget.budget).clamp(0.0, 1.0),
+                  value: widget.total.ratioTo(widget.budget).clamp(0.0, 1.0),
                   minHeight: 6,
                   color: isOverBudget ? context.appColors.error : context.appColors.primaryContainer,
                   backgroundColor: context.appColors.surfaceVariant.withValues(alpha: 0.6),
@@ -982,7 +996,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '${((widget.total / widget.budget) * 100).toInt()}% of budget',
+                    '${(widget.total.ratioTo(widget.budget) * 100).toInt()}% of budget',
                     style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant).copyWith(fontSize: 10),
                   ),
                   Text(
@@ -1253,7 +1267,7 @@ class _SpendVelocityPainter extends CustomPainter {
 
 class _CategoryChip extends ConsumerWidget {
   final String categoryId;
-  final double amount;
+  final Money amount;
 
   const _CategoryChip({required this.categoryId, required this.amount});
 
@@ -1271,11 +1285,11 @@ class _CategoryChip extends ConsumerWidget {
       orElse: () => null,
     );
 
-    final hasBudget = categoryBudget != null && categoryBudget.amount > 0;
-    final budgetAmount = hasBudget ? categoryBudget.amount : 0.0;
-    final ratio = hasBudget ? (amount / budgetAmount).clamp(0.0, 1.0) : 0.0;
+    final hasBudget = categoryBudget != null && categoryBudget.amount.isPositive;
+    final budgetAmount = hasBudget ? categoryBudget.amount : Money.zero;
+    final ratio = hasBudget ? amount.ratioTo(budgetAmount).clamp(0.0, 1.0) : 0.0;
     final isOver = hasBudget && amount > budgetAmount;
-    final percent = hasBudget ? ((amount / budgetAmount) * 100).toInt() : 0;
+    final percent = hasBudget ? (amount.ratioTo(budgetAmount) * 100).toInt() : 0;
 
     final progressColor = isOver
         ? context.appColors.error

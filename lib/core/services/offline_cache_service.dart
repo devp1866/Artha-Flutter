@@ -12,6 +12,7 @@ import '../../features/settings/models/recurring_expense.dart';
 import '../../features/subscriptions/models/subscription.dart';
 import '../../features/tags/models/tag.dart';
 import '../database/artha_local_db.dart';
+import '../utils/money.dart';
 import '../theme/theme_provider.dart';
 
 enum OfflineAction {
@@ -125,7 +126,7 @@ class OfflineCacheService {
   final Map<String, List<Tag>> _tags = {};
   final Map<String, List<RecurringExpense>> _recurringExpenses = {};
   final Map<String, List<Subscription>> _subscriptions = {};
-  final Map<String, Map<String, ({double previousAmount, DateTime? changedAt})>>
+  final Map<String, Map<String, ({Money previousAmount, DateTime? changedAt})>>
       _subscriptionPriceChanges = {};
   final Map<String, DateTime> _lastSyncedAt = {};
   List<OfflineMutation> _queueCache = [];
@@ -1428,7 +1429,7 @@ class OfflineCacheService {
 
   Future<void> saveLocalSubscription(
     Subscription sub, {
-    double? explicitPreviousAmount,
+    Money? explicitPreviousAmount,
   }) async {
     final db = _db;
     if (db != null) {
@@ -1461,7 +1462,7 @@ class OfflineCacheService {
     await cacheSubscriptions(sub.userId, list);
   }
 
-  Map<String, ({double previousAmount, DateTime? changedAt})>
+  Map<String, ({Money previousAmount, DateTime? changedAt})>
       getSubscriptionPriceChanges(String userId) {
     return _subscriptionPriceChanges[userId] ?? const {};
   }

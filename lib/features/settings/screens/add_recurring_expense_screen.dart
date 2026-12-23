@@ -10,6 +10,7 @@ import '../../../core/services/recurring_processor_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/recurring_expense.dart';
 import '../providers/recurring_expense_provider.dart';
@@ -42,9 +43,7 @@ class _AddRecurringExpenseScreenState
     final e = widget.existing;
     if (e != null) {
       _nameCtrl.text = e.name;
-      _amountCtrl.text = e.amount == e.amount.roundToDouble()
-          ? e.amount.toInt().toString()
-          : e.amount.toStringAsFixed(2);
+      _amountCtrl.text = e.amount.toInputString();
       _selectedCategoryId = e.categoryId;
       _frequency = e.frequency;
       _nextDate = e.nextDate;
@@ -83,9 +82,8 @@ class _AddRecurringExpenseScreenState
       _showSnack('Please enter a name', isError: true);
       return;
     }
-    final amountText = _amountCtrl.text.trim().replaceAll(',', '');
-    final amount = double.tryParse(amountText);
-    if (amount == null || amount <= 0) {
+    final amount = Money.tryParse(_amountCtrl.text);
+    if (amount == null || !amount.isPositive) {
       _showSnack('Please enter a valid amount', isError: true);
       return;
     }

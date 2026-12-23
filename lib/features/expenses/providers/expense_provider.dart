@@ -451,7 +451,7 @@ class ExpenseRepository {
           .from('expenses')
           .update({
             'category_id': expense.categoryId,
-            'amount': expense.amount,
+            'amount': expense.amount.toDecimalString(),
             'expense_date': _fmt(expense.date),
             'note': expense.note,
           })

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:artha/core/utils/currency_formatter.dart';
+import 'package:artha/core/utils/money.dart';
 import 'package:artha/features/expenses/models/expense.dart';
 import 'package:artha/features/settings/models/recurring_expense.dart';
 import 'package:artha/features/subscriptions/models/subscription.dart';
@@ -34,7 +35,7 @@ void main() {
           id: 's1',
           userId: 'u1',
           name: 'Spotify',
-          amount: 149,
+          amount: Money.fromMajor(149),
           categoryId: 'entertainment',
           billingCycle: 'monthly',
           nextRenewalDate: DateTime(2026, 12, 3),
@@ -44,7 +45,7 @@ void main() {
           id: 's2',
           userId: 'u1',
           name: 'iCloud',
-          amount: 219,
+          amount: Money.fromMajor(219),
           categoryId: 'bills',
           billingCycle: 'monthly',
           nextRenewalDate: DateTime(2026, 12, 10),
@@ -57,7 +58,7 @@ void main() {
           id: 'e-sub',
           userId: 'u1',
           categoryId: 'bills',
-          amount: 199,
+          amount: Money.fromMajor(199),
           date: DateTime(2026, 11, 10),
           note: 'Subscription: iCloud',
           createdAt: DateTime(2026, 11, 10),
@@ -67,15 +68,15 @@ void main() {
       final changes = computeSubscriptionPriceChanges(
         subs: subs,
         cachedChanges: {
-          's1': (previousAmount: 119.0, changedAt: DateTime(2026, 11, 1)),
+          's1': (previousAmount: Money.fromMajor(119), changedAt: DateTime(2026, 11, 1)),
         },
         historicalExpenses: historicalExpenses,
       );
 
-      expect(changes['s1']?.previousAmount, 119.0);
+      expect(changes['s1']?.previousAmount, Money.fromMajor(119));
       expect(changes['s1']?.isIncrease, isTrue);
-      expect(changes['s2']?.previousAmount, 199.0);
-      expect(changes['s2']?.delta, closeTo(20.0, 0.01));
+      expect(changes['s2']?.previousAmount, Money.fromMajor(199));
+      expect(changes['s2']?.delta, Money.fromMajor(20));
     });
   });
 
@@ -90,9 +91,9 @@ void main() {
     });
 
     test('formatCurrencyWhole respects selected currency and privacy masking', () {
-      expect(formatCurrencyWhole(125000, 'INR'), '₹1,25,000');
-      expect(formatCurrencyWhole(1250, 'USD'), r'$1,250');
-      expect(formatCurrencyWhole(500, 'INR', isMasked: true), '₹••••••');
+      expect(formatCurrencyWhole(Money.fromMajor(125000), 'INR'), '₹1,25,000');
+      expect(formatCurrencyWhole(Money.fromMajor(1250), 'USD'), r'$1,250');
+      expect(formatCurrencyWhole(Money.fromMajor(500), 'INR', isMasked: true), '₹••••••');
     });
   });
 

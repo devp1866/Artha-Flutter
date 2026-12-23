@@ -16,6 +16,7 @@ import '../../../core/providers/currency_provider.dart';
 import '../../../core/providers/privacy_provider.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 
@@ -191,35 +192,36 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
     final colors = context.appColors;
     final currencyCode = ref.watch(currencyProvider);
     final isMasked = ref.watch(privacyModeProvider);
-    String fmtWhole(double val) =>
+    String fmtWhole(Money val) =>
         formatCurrencyWhole(val, currencyCode, isMasked: isMasked);
     
     // Total Spent
-    final totalSpent = thisYear.fold(0.0, (s, e) => s + e.amount);
-    final perDay = totalSpent / 365; // Simplify to 365
+    final totalSpent = Money.sum(thisYear.map((e) => e.amount));
+    final perDay = totalSpent.divideByInt(365); // Simplify to 365
 
     // Top Category
-    final catTotals = <String, double>{};
+    final catTotals = <String, Money>{};
     for (var e in thisYear) {
-      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? 0) + e.amount;
+      catTotals[e.categoryId] = (catTotals[e.categoryId] ?? Money.zero) + e.amount;
     }
     final topCatEntry = catTotals.entries.reduce((a, b) => a.value > b.value ? a : b);
     final topCategory = ref.read(categoryProvider.notifier).byId(topCatEntry.key);
-    final topCatPct = (topCatEntry.value / totalSpent) * 100;
+    final topCatPct = totalSpent.isPositive ? topCatEntry.value.ratioTo(totalSpent) * 100 : 0.0;
 
     // Biggest Expense
     final biggestExpense = thisYear.reduce((a, b) => a.amount > b.amount ? a : b);
 
     // Busiest Month
-    final monthlyTotals = List.filled(12, 0.0);
-    final monthlyCatTotals = List.generate(12, (_) => <String, double>{});
+    final monthlyTotals = List.filled(12, Money.zero);
+    final monthlyCatTotals = List.generate(12, (_) => <String, Money>{});
     for (var e in thisYear) {
       final mIdx = e.date.month - 1;
-      monthlyTotals[mIdx] += e.amount;
-      monthlyCatTotals[mIdx][e.categoryId] = (monthlyCatTotals[mIdx][e.categoryId] ?? 0) + e.amount;
+      monthlyTotals[mIdx] = monthlyTotals[mIdx] + e.amount;
+      monthlyCatTotals[mIdx][e.categoryId] =
+          (monthlyCatTotals[mIdx][e.categoryId] ?? Money.zero) + e.amount;
     }
     int busiestMonthIdx = 0;
-    double maxMonthVal = 0;
+    Money maxMonthVal = Money.zero;
     for (int i = 0; i < 12; i++) {
       if (monthlyTotals[i] > maxMonthVal) {
         maxMonthVal = monthlyTotals[i];
@@ -230,16 +232,16 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
     String dominantCatStr = '';
     if (monthlyCatTotals[busiestMonthIdx].isNotEmpty) {
       final dom = monthlyCatTotals[busiestMonthIdx].entries.reduce((a, b) => a.value > b.value ? a : b);
-      if (dom.value > maxMonthVal * 0.4) {
+      if (dom.value > maxMonthVal.multiplyByRatio(0.4)) {
         dominantCatStr = 'driven heavily by ${ref.read(categoryProvider.notifier).byId(dom.key).name}';
       }
     }
 
     // YoY
-    final totalLastYear = lastYear.fold(0.0, (s, e) => s + e.amount);
+    final totalLastYear = Money.sum(lastYear.map((e) => e.amount));
     double? yoy;
-    if (totalLastYear > 0) {
-      yoy = ((totalSpent - totalLastYear) / totalLastYear) * 100;
+    if (totalLastYear.isPositive) {
+      yoy = (totalSpent - totalLastYear).ratioTo(totalLastYear) * 100;
     }
 
     // Personality (Consistent vs Spontaneous)
@@ -249,11 +251,11 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
     int maxUnique = 0;
 
     catTotals.forEach((catId, total) {
-      // For consistency: find months active and variance
+      // For consistency: find months active and variance (ratio math uses chart doubles)
       final monthValues = <double>[];
       for (int i = 0; i < 12; i++) {
         if (monthlyCatTotals[i].containsKey(catId)) {
-          monthValues.add(monthlyCatTotals[i][catId]!);
+          monthValues.add(monthlyCatTotals[i][catId]!.toChartDouble());
         } else {
           monthValues.add(0);
         }
@@ -282,8 +284,8 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
     }
 
     // Ledger Summary
-    double totalLent = 0;
-    double totalBorrowed = 0;
+    Money totalLent = Money.zero;
+    Money totalBorrowed = Money.zero;
     for (var e in ledgerEntries) {
       if (e.direction == LedgerDirection.owedToMe) {
         totalLent += e.amount;
@@ -294,12 +296,12 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
     final netLedger = totalLent - totalBorrowed;
 
     // Heatmap (Day of Week)
-    final dowTotals = List.filled(7, 0.0);
+    final dowTotals = List.filled(7, Money.zero);
     for (var e in thisYear) {
       // weekday is 1..7 (Mon..Sun)
-      dowTotals[e.date.weekday - 1] += e.amount;
+      dowTotals[e.date.weekday - 1] = dowTotals[e.date.weekday - 1] + e.amount;
     }
-    final maxDow = dowTotals.reduce(max);
+    final maxDow = dowTotals.reduce((a, b) => a >= b ? a : b);
     int maxDowIdx = 0;
     for(int i=0; i<7; i++) {
       if(dowTotals[i] == maxDow) maxDowIdx = i;
@@ -315,8 +317,8 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       icon: Icons.auto_awesome_rounded,
       iconColor: colors.primary,
       title: 'In $_selectedYear,\nyou spent',
-      highlightValue: totalSpent,
-      formatHighlight: (v) => fmtWhole(v),
+      highlightValue: totalSpent.toChartDouble(),
+      formatHighlight: (v) => fmtWhole(Money.fromDouble(v)),
       subtitle: "That's about ${fmtWhole(perDay)} per day.",
     ));
 
@@ -334,8 +336,8 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       icon: Icons.receipt_long_rounded,
       iconColor: colors.error,
       title: 'Your single biggest expense',
-      highlightValue: biggestExpense.amount,
-      formatHighlight: (v) => fmtWhole(v),
+      highlightValue: biggestExpense.amount.toChartDouble(),
+      formatHighlight: (v) => fmtWhole(Money.fromDouble(v)),
       subtitle: 'On ${DateFormat('MMMM d').format(biggestExpense.date)} for ${ref.read(categoryProvider.notifier).byId(biggestExpense.categoryId).name}.\n${biggestExpense.note ?? ''}',
     ));
 
@@ -426,7 +428,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: List.generate(7, (index) {
               final val = dowTotals[index];
-              final intensity = maxDow == 0 ? 0.0 : (val / maxDow);
+              final intensity = maxDow.isZero ? 0.0 : val.ratioTo(maxDow);
               // Mon=0, Sun=6
               final dayInitial = ['M','T','W','T','F','S','S'][index];
               return Column(
@@ -473,8 +475,8 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
                   children: [
                     Text('You Lent', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
                     _AnimatedCountText(
-                      value: totalLent,
-                      format: (v) => fmtWhole(v),
+                      value: totalLent.toChartDouble(),
+                      format: (v) => fmtWhole(Money.fromDouble(v)),
                       style: AppTextStyles.headlineLgMobile(color: colors.secondaryContainer),
                     ),
                   ],
@@ -483,8 +485,8 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
                   children: [
                     Text('You Borrowed', style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
                     _AnimatedCountText(
-                      value: totalBorrowed,
-                      format: (v) => fmtWhole(v),
+                      value: totalBorrowed.toChartDouble(),
+                      format: (v) => fmtWhole(Money.fromDouble(v)),
                       style: AppTextStyles.headlineLgMobile(color: colors.tertiaryContainer),
                     ),
                   ],
@@ -495,12 +497,12 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: netLedger >= 0 ? colors.secondaryContainer.withValues(alpha:0.2) : colors.tertiaryContainer.withValues(alpha:0.2),
+                color: !netLedger.isNegative ? colors.secondaryContainer.withValues(alpha:0.2) : colors.tertiaryContainer.withValues(alpha:0.2),
                 borderRadius: AppRadius.pill,
               ),
               child: Text(
-                netLedger >= 0 ? 'Net: +${fmtWhole(netLedger)}' : 'Net: -${fmtWhole(netLedger.abs())}',
-                style: AppTextStyles.titleMd(color: netLedger >= 0 ? colors.secondaryContainer : colors.tertiaryContainer),
+                !netLedger.isNegative ? 'Net: +${fmtWhole(netLedger)}' : 'Net: -${fmtWhole(netLedger.abs())}',
+                style: AppTextStyles.titleMd(color: !netLedger.isNegative ? colors.secondaryContainer : colors.tertiaryContainer),
               ),
             )
           ],

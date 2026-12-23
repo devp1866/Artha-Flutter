@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../../core/utils/money.dart';
 import 'insight_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/insight_data.dart';
@@ -94,7 +95,7 @@ class GeminiService {
     required String? topCategoryName,
     required int overBudgetCategories,
     required String highestSpendDay,
-    double? totalSpend,
+    Money? totalSpend,
     bool forceRefresh = false,
   }) async {
     final cacheKey = 'gemini_tip_${userId}_${month.year}_${month.month}';
@@ -145,7 +146,7 @@ class GeminiService {
           'topCategoryName': topCategoryName,
           'overBudgetCategories': overBudgetCategories,
           'highestSpendDay': highestSpendDay,
-          'totalSpend': totalSpend,
+          'totalSpend': totalSpend?.toChartDouble(),
           'optIn': true,
         },
       );
@@ -179,13 +180,13 @@ class GeminiService {
 
     if (data.healthBreakdown.budgetAdherence < 100) {
       tips.add("You have over-budget categories — reduce next month");
-    } else if (topCategoryName != 'General' && data.spendingPatterns.averageExpenseAmount > 0) {
+    } else if (topCategoryName != 'General' && data.spendingPatterns.averageExpenseAmount.isPositive) {
       tips.add("$topCategoryName is your top spend — worth reviewing");
     }
 
     final monthlyProjected = data.forecast.projectedMonthTotal;
-    final avgMonthly = data.forecast.trailing3MonthAverageDailyRate * 30;
-    if (avgMonthly > 0 && monthlyProjected > avgMonthly * 1.15) {
+    final avgMonthly = data.forecast.trailing3MonthAverageDailyRate.multiplyByInt(30);
+    if (avgMonthly.isPositive && monthlyProjected > avgMonthly.multiplyByRatio(1.15)) {
       tips.add("Tracking >15% above your 3-month average — slow down spending");
     } else if (data.spendingPatterns.highestSpendingDayOfWeek > 0 && data.spendingPatterns.highestSpendingDayOfWeek <= 7) {
       final dowNames = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

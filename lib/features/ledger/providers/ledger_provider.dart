@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/money.dart';
 import '../models/ledger_person.dart';
 import '../models/ledger_entry.dart';
 import '../models/ledger_reminder.dart';
@@ -12,7 +13,7 @@ import '../models/ledger_reminder.dart';
 // ─────────────────────────────────────────────
 class PersonBalance {
   final LedgerPerson person;
-  final double netBalance;       // positive = they owe me, negative = I owe them
+  final Money netBalance;       // positive = they owe me, negative = I owe them
   final DateTime? oldestActiveDate;   // oldest un-settled entry date (for "most overdue" sort)
   final DateTime? latestActivityDate; // most recent entry date, any status (for "recent activity" sort)
 
@@ -480,16 +481,18 @@ final ledgerPeopleProvider =
   final allEntries = await repo.fetchAllEntries(userId);
 
   // personId → net balance (active only)
-  final Map<String, double> balances = {};
+  final Map<String, Money> balances = {};
   // personId → oldest active entry date
   final Map<String, DateTime> oldestActive = {};
   // personId → most recent entry date (any status)
   final Map<String, DateTime> latestActivity = {};
 
   for (final entry in activeEntries) {
-    final sign = entry.direction == LedgerDirection.owedToMe ? 1.0 : -1.0;
+    final delta = entry.direction == LedgerDirection.owedToMe
+        ? entry.amount
+        : -entry.amount;
     balances[entry.personId] =
-        (balances[entry.personId] ?? 0.0) + (sign * entry.amount);
+        (balances[entry.personId] ?? Money.zero) + delta;
     final existing = oldestActive[entry.personId];
     if (existing == null || entry.date.isBefore(existing)) {
       oldestActive[entry.personId] = entry.date;
@@ -506,7 +509,7 @@ final ledgerPeopleProvider =
   return people
       .map((p) => PersonBalance(
             person: p,
-            netBalance: balances[p.id] ?? 0.0,
+            netBalance: balances[p.id] ?? Money.zero,
             oldestActiveDate: oldestActive[p.id],
             latestActivityDate: latestActivity[p.id],
           ))

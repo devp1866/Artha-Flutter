@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/services/app_haptics.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/app_error_view.dart';
@@ -170,19 +171,23 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
       ref.invalidate(ledgerPeopleProvider);
       ref.invalidate(ledgerEntriesProvider);
       ref.invalidate(unsettledEntriesWithPersonProvider);
-      WidgetService.updateLedgerWidget(netBalance: 0, youllGet: 0, youOwe: 0);
+      WidgetService.updateLedgerWidget(
+        netBalance: Money.zero,
+        youllGet: Money.zero,
+        youOwe: Money.zero,
+      );
       AppHaptics.mediumImpact();
     }
   }
 
   void _syncLedgerWidget(List<PersonBalance>? people) {
     if (people == null) return;
-    double totalReceive = 0;
-    double totalPay = 0;
+    Money totalReceive = Money.zero;
+    Money totalPay = Money.zero;
     for (final pb in people) {
-      if (pb.netBalance > 0) {
+      if (pb.netBalance.isPositive) {
         totalReceive += pb.netBalance;
-      } else if (pb.netBalance < 0) {
+      } else if (pb.netBalance.isNegative) {
         totalPay += pb.netBalance.abs();
       }
     }
@@ -199,9 +204,9 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
     var filtered = all.where((pb) {
       return switch (_filter) {
         LedgerFilter.all => true,
-        LedgerFilter.owesYou => pb.netBalance > 0,
-        LedgerFilter.youOwe => pb.netBalance < 0,
-        LedgerFilter.settled => pb.netBalance == 0,
+        LedgerFilter.owesYou => pb.netBalance.isPositive,
+        LedgerFilter.youOwe => pb.netBalance.isNegative,
+        LedgerFilter.settled => pb.netBalance.isZero,
       };
     }).toList();
 
@@ -326,9 +331,9 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
 
           // Compute counts for filter pills
           final totalCount = allPeople.length;
-          final receiveCount = allPeople.where((p) => p.netBalance > 0).length;
-          final payCount = allPeople.where((p) => p.netBalance < 0).length;
-          final settledCount = allPeople.where((p) => p.netBalance == 0).length;
+          final receiveCount = allPeople.where((p) => p.netBalance.isPositive).length;
+          final payCount = allPeople.where((p) => p.netBalance.isNegative).length;
+          final settledCount = allPeople.where((p) => p.netBalance.isZero).length;
 
           return CustomScrollView(
             slivers: [
@@ -685,18 +690,17 @@ class _UnifiedNetPositionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final fmt = NumberFormat('#,##0.00');
 
-    double totalReceive = 0;
-    double totalPay = 0;
+    Money totalReceive = Money.zero;
+    Money totalPay = Money.zero;
     int receiveCount = 0;
     int payCount = 0;
 
     for (final pb in people) {
-      if (pb.netBalance > 0) {
+      if (pb.netBalance.isPositive) {
         totalReceive += pb.netBalance;
         receiveCount++;
-      } else if (pb.netBalance < 0) {
+      } else if (pb.netBalance.isNegative) {
         totalPay += pb.netBalance.abs();
         payCount++;
       }
@@ -707,9 +711,9 @@ class _UnifiedNetPositionCard extends StatelessWidget {
     final negativeColor = colors.error;              // Coral / Rose
     final neutralColor = colors.onSurface;
 
-    final primaryColor = net > 0
+    final primaryColor = net.isPositive
         ? positiveColor
-        : net < 0
+        : net.isNegative
             ? negativeColor
             : neutralColor;
 
@@ -719,7 +723,7 @@ class _UnifiedNetPositionCard extends StatelessWidget {
         color: colors.surfaceContainerHigh,
         borderRadius: AppRadius.lgAll,
         border: Border.all(
-          color: net != 0
+          color: !net.isZero
               ? primaryColor.withValues(alpha: 0.28)
               : colors.cardBorder,
         ),
@@ -758,9 +762,9 @@ class _UnifiedNetPositionCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      net > 0
+                      net.isPositive
                           ? Icons.trending_up_rounded
-                          : net < 0
+                          : net.isNegative
                               ? Icons.trending_down_rounded
                               : Icons.check_circle_outline_rounded,
                       size: 13,
@@ -768,9 +772,9 @@ class _UnifiedNetPositionCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      net > 0
+                      net.isPositive
                           ? 'Overall: People owe you'
-                          : net < 0
+                          : net.isNegative
                               ? 'Overall: You owe'
                               : 'All settled up',
                       style: TextStyle(
@@ -788,9 +792,9 @@ class _UnifiedNetPositionCard extends StatelessWidget {
 
           // Big Bold Net Position Figure
           Text(
-            net == 0
-                ? '₹0.00'
-                : '${net > 0 ? '+' : '-'}₹${fmt.format(net.abs())}',
+            net.isZero
+                ? formatCurrency(Money.zero, 'INR')
+                : '${net.isPositive ? '+' : '-'}${formatCurrency(net.abs(), 'INR')}',
             style: AppTextStyles.displayLg(color: primaryColor).copyWith(
               fontSize: 34,
               letterSpacing: -0.5,
@@ -845,7 +849,7 @@ class _UnifiedNetPositionCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '₹${fmt.format(totalReceive)}',
+                        formatCurrency(totalReceive, 'INR'),
                         style: AppTextStyles.titleMd(color: positiveColor)
                             .copyWith(fontWeight: FontWeight.w700),
                         maxLines: 1,
@@ -901,7 +905,7 @@ class _UnifiedNetPositionCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '₹${fmt.format(totalPay)}',
+                        formatCurrency(totalPay, 'INR'),
                         style: AppTextStyles.titleMd(color: negativeColor)
                             .copyWith(fontWeight: FontWeight.w700),
                         maxLines: 1,
@@ -950,7 +954,6 @@ class _PersonTile extends StatelessWidget {
     final colors = context.appColors;
     final person = personBalance.person;
     final net = personBalance.netBalance;
-    final fmt = NumberFormat('#,##0.00');
 
     final positiveColor = colors.secondaryContainer; // teal — they owe me
     final negativeColor = colors.error;              // red/coral — I owe them
@@ -959,23 +962,23 @@ class _PersonTile extends StatelessWidget {
     final String balanceLabel;
     final String directionLabel;
 
-    if (net > 0) {
+    if (net.isPositive) {
       balanceColor = positiveColor;
-      balanceLabel = '+₹${fmt.format(net)}';
+      balanceLabel = '+${formatCurrency(net, 'INR')}';
       directionLabel = 'Owes you';
-    } else if (net < 0) {
+    } else if (net.isNegative) {
       balanceColor = negativeColor;
-      balanceLabel = '-₹${fmt.format(net.abs())}';
+      balanceLabel = '-${formatCurrency(net.abs(), 'INR')}';
       directionLabel = 'You owe';
     } else {
       balanceColor = colors.onSurfaceVariant;
-      balanceLabel = '₹0.00';
+      balanceLabel = formatCurrency(Money.zero, 'INR');
       directionLabel = 'Settled up';
     }
 
     // Relative activity subtitle
     String activityText = 'All settled up';
-    if (net != 0 && personBalance.oldestActiveDate != null) {
+    if (!net.isZero && personBalance.oldestActiveDate != null) {
       final days =
           DateTime.now().difference(personBalance.oldestActiveDate!).inDays;
       if (days <= 0) {

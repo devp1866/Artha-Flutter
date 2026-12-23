@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/providers/currency_provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/month_year_picker.dart';
 import '../../../../core/widgets/shimmer_box.dart';
 import '../../../categories/providers/category_provider.dart';
@@ -252,7 +254,7 @@ class ChartEmpty extends StatelessWidget {
 
 class MonthTotal {
   final DateTime month;
-  final double total;
+  final Money total;
 
   const MonthTotal({required this.month, required this.total});
 }
@@ -275,9 +277,11 @@ class _SpendingLineChartState extends ConsumerState<SpendingLineChart> {
 
   @override
   Widget build(BuildContext context) {
-    final maxY = widget.months.map((m) => m.total).reduce(math.max);
+    final maxY = widget.months
+        .map((m) => m.total.toChartDouble())
+        .reduce(math.max);
     final spots = widget.months.asMap().entries.map((e) {
-      return FlSpot(e.key.toDouble(), e.value.total);
+      return FlSpot(e.key.toDouble(), e.value.total.toChartDouble());
     }).toList();
 
     return LineChart(
@@ -431,15 +435,14 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
 
   @override
   Widget build(BuildContext context) {
-    final Map<String, double> totals = {};
+    final Map<String, Money> totals = {};
     for (final e in widget.expenses) {
-      totals[e.categoryId] = (totals[e.categoryId] ?? 0) + e.amount;
+      totals[e.categoryId] = (totals[e.categoryId] ?? Money.zero) + e.amount;
     }
     final entries = totals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final grandTotal = entries.fold(0.0, (s, e) => s + e.value);
+    final grandTotal = Money.sum(entries.map((e) => e.value));
     final currencyCode = ref.watch(currencyProvider);
-    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
 
     final budgetsAsync = ref.watch(monthlyBudgetsProvider);
     final budgets = budgetsAsync.valueOrNull ?? const [];
@@ -493,7 +496,7 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
                     final isTouched = i == _touchedIndex;
                     final pieColors = context.appColors.chartPalettes;
                     return PieChartSectionData(
-                      value: e.value,
+                      value: e.value.toChartDouble(),
                       color: pieColors[i % pieColors.length],
                       radius: isTouched ? 46 : 38,
                       showTitle: false,
@@ -515,9 +518,12 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
                         color: context.appColors.onSurfaceVariant),
                   ),
                   Text(
-                    fmt.format(_touchedIndex != null && _touchedIndex! >= 0
-                        ? entries[_touchedIndex!].value
-                        : grandTotal),
+                    formatCurrency(
+                      _touchedIndex != null && _touchedIndex! >= 0
+                          ? entries[_touchedIndex!].value
+                          : grandTotal,
+                      currencyCode,
+                    ),
                     style: AppTextStyles.dataMono(
                         color: context.appColors.onSurface),
                   ),
@@ -531,7 +537,9 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
           final i = entry.key;
           final e = entry.value;
           final cat = ref.watch(categoryProvider.notifier).byId(e.key);
-          final pct = grandTotal > 0 ? (e.value / grandTotal * 100) : 0;
+          final pct = grandTotal.isPositive
+              ? (e.value.ratioTo(grandTotal) * 100)
+              : 0;
           final pieColors = context.appColors.chartPalettes;
           final color = pieColors[i % pieColors.length];
 
@@ -539,9 +547,11 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
             (b) => b?.categoryId == e.key,
             orElse: () => null,
           );
-          final hasBudget = catBudget != null && catBudget.amount > 0;
-          final budgetAmount = hasBudget ? catBudget.amount : 0.0;
-          final budgetRatio = hasBudget ? (e.value / budgetAmount).clamp(0.0, 1.0) : 0.0;
+          final hasBudget = catBudget != null && catBudget.amount.isPositive;
+          final budgetAmount = hasBudget ? catBudget.amount : Money.zero;
+          final budgetRatio = hasBudget
+              ? e.value.ratioTo(budgetAmount).clamp(0.0, 1.0)
+              : 0.0;
           final isOver = hasBudget && e.value > budgetAmount;
 
           return Padding(
@@ -584,7 +594,7 @@ class _CategoryPieSectionState extends ConsumerState<CategoryPieSection> {
                           ),
                           if (hasBudget) ...[
                             Text(
-                              '${fmt.format(e.value)} / ${fmt.format(budgetAmount)}',
+                              '${formatCurrency(e.value, currencyCode)} / ${formatCurrency(budgetAmount, currencyCode)}',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,

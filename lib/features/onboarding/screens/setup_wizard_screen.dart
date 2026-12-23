@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/providers/user_provider.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/theme/app_theme.dart';
@@ -49,9 +50,8 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
       await ref.read(currencyProvider.notifier).setCurrency(_selectedCurrency);
 
       // If user supplied a monthly budget target, persist it cleanly for the current month
-      final budgetVal =
-          double.tryParse(_budgetController.text.trim().replaceAll(',', ''));
-      if (budgetVal != null && budgetVal > 0) {
+      final budgetVal = Money.tryParse(_budgetController.text);
+      if (budgetVal != null && budgetVal.isPositive) {
         final userId = ref.read(supabaseClientProvider).auth.currentUser?.id;
         if (userId != null) {
           final now = DateTime.now();

@@ -10,6 +10,7 @@ import '../categories/app_categories.dart';
 import '../providers/currency_provider.dart';
 import '../supabase/supabase_provider.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/money.dart';
 import 'widget_service.dart';
 
 /// Synchronizes ALL Home Screen Widgets (Spend, Quick Add, Budget Pulse,
@@ -39,31 +40,33 @@ Future<void> refreshWidgetsFromRepo(dynamic ref) async {
       month: activeMonth.month,
     );
 
-    final totalSpent = expenses.fold<double>(0.0, (s, e) => s + e.amount);
+    final totalSpent = Money.sum(expenses.map((e) => e.amount));
 
     final overallBudgets =
         budgets.where((b) => b.categoryId == null).toList();
-    final double totalBudget = overallBudgets.isNotEmpty
-        ? overallBudgets.fold<double>(0.0, (s, b) => s + b.amount)
-        : budgets.fold<double>(0.0, (s, b) => s + b.amount);
+    final Money totalBudget = overallBudgets.isNotEmpty
+        ? Money.sum(overallBudgets.map((b) => b.amount))
+        : Money.sum(budgets.map((b) => b.amount));
 
-    final double? remainingBudget = totalBudget > 0
-        ? (totalBudget - totalSpent).clamp(0.0, double.infinity)
+    final Money? remainingBudget = totalBudget.isPositive
+        ? ((totalBudget - totalSpent).isNegative
+            ? Money.zero
+            : (totalBudget - totalSpent))
         : null;
 
     await WidgetService.updateMonthlyTotal(
       total: totalSpent,
       monthLabel: monthLabel,
       budgetRemaining: remainingBudget,
-      budgetTotal: totalBudget > 0 ? totalBudget : null,
+      budgetTotal: totalBudget.isPositive ? totalBudget : null,
       currencyCode: currency,
     );
 
     // 2. Category Breakdown
-    final Map<String, double> categoryTotals = {};
+    final Map<String, Money> categoryTotals = {};
     for (final e in expenses) {
       categoryTotals[e.categoryId] =
-          (categoryTotals[e.categoryId] ?? 0.0) + e.amount;
+          (categoryTotals[e.categoryId] ?? Money.zero) + e.amount;
     }
     final sortedEntries = categoryTotals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -80,7 +83,7 @@ Future<void> refreshWidgetsFromRepo(dynamic ref) async {
           bgColor: Color(0xFF1F1F28),
         ),
       );
-      final percent = totalSpent > 0 ? (entry.value / totalSpent) : 0.0;
+      final percent = totalSpent.isPositive ? entry.value.ratioTo(totalSpent) : 0.0;
       final colorHex = cat.color
           .toARGB32()
           .toRadixString(16)
@@ -102,21 +105,21 @@ Future<void> refreshWidgetsFromRepo(dynamic ref) async {
 
     // 3. Personal Ledger Summary
     final activeEntries = await ledgerRepo.fetchAllActiveEntries(userId);
-    final Map<String, double> perPersonNet = {};
+    final Map<String, Money> perPersonNet = {};
     for (final entry in activeEntries) {
       final delta = entry.direction == LedgerDirection.owedToMe
           ? entry.amount
           : -entry.amount;
       perPersonNet[entry.personId] =
-          (perPersonNet[entry.personId] ?? 0.0) + delta;
+          (perPersonNet[entry.personId] ?? Money.zero) + delta;
     }
 
-    double totalReceive = 0.0;
-    double totalPay = 0.0;
+    Money totalReceive = Money.zero;
+    Money totalPay = Money.zero;
     for (final net in perPersonNet.values) {
-      if (net > 0) {
+      if (net.isPositive) {
         totalReceive += net;
-      } else if (net < 0) {
+      } else if (net.isNegative) {
         totalPay += net.abs();
       }
     }

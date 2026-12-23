@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 
 class InsightData {
   final String? id;
@@ -97,9 +98,9 @@ class HealthBreakdown {
 
 class SpendingPatterns {
   final int highestSpendingDayOfWeek; // 1 = Monday, 7 = Sunday
-  final Map<String, double> perDayAverages;
+  final Map<String, Money> perDayAverages;
   final String? mostFrequentCategoryId;
-  final double averageExpenseAmount;
+  final Money averageExpenseAmount;
   final int totalTransactionCount;
 
   const SpendingPatterns({
@@ -111,58 +112,92 @@ class SpendingPatterns {
   });
 
   factory SpendingPatterns.fromMap(Map<String, dynamic> map) {
+    final paiseMap = map['perDayAveragesPaise'] as Map?;
+    final legacyMap = map['perDayAverages'] as Map?;
+    final Map<String, Money> parsedPerDay = {};
+    if (paiseMap != null) {
+      paiseMap.forEach((k, v) {
+        parsedPerDay[k.toString()] = Money.fromMinorUnits((v as num).toInt());
+      });
+    } else if (legacyMap != null) {
+      legacyMap.forEach((k, v) {
+        parsedPerDay[k.toString()] = Money.tryFromSupabase(v) ?? Money.zero;
+      });
+    }
+
     return SpendingPatterns(
       highestSpendingDayOfWeek: map['highestSpendingDayOfWeek'] as int,
-      perDayAverages: Map<String, double>.from(
-          (map['perDayAverages'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toDouble()))),
+      perDayAverages: parsedPerDay,
       mostFrequentCategoryId: map['mostFrequentCategoryId'] as String?,
-      averageExpenseAmount: (map['averageExpenseAmount'] as num).toDouble(),
+      averageExpenseAmount: Money.tryFromMap(
+            map,
+            paiseKey: 'averageExpenseAmountPaise',
+            decimalKey: 'averageExpenseAmount',
+          ) ??
+          Money.zero,
       totalTransactionCount: map['totalTransactionCount'] as int,
     );
   }
 
   Map<String, dynamic> toMap() => {
         'highestSpendingDayOfWeek': highestSpendingDayOfWeek,
-        'perDayAverages': perDayAverages,
+        'perDayAveragesPaise':
+            perDayAverages.map((k, v) => MapEntry(k, v.minorUnits)),
         'mostFrequentCategoryId': mostFrequentCategoryId,
-        'averageExpenseAmount': averageExpenseAmount,
+        'averageExpenseAmountPaise': averageExpenseAmount.minorUnits,
         'totalTransactionCount': totalTransactionCount,
       };
 }
 
 class Forecast {
-  final double projectedMonthTotal;
-  final double trailing3MonthAverageDailyRate;
+  final Money projectedMonthTotal;
+  final Money trailing3MonthAverageDailyRate;
   final bool onTrack;
-  final double subscriptionCost;
+  final Money subscriptionCost;
 
   const Forecast({
     required this.projectedMonthTotal,
     required this.trailing3MonthAverageDailyRate,
     required this.onTrack,
-    this.subscriptionCost = 0.0,
+    this.subscriptionCost = Money.zero,
   });
 
   factory Forecast.fromMap(Map<String, dynamic> map) {
     return Forecast(
-      projectedMonthTotal: (map['projectedMonthTotal'] as num).toDouble(),
-      trailing3MonthAverageDailyRate: (map['trailing3MonthAverageDailyRate'] as num).toDouble(),
+      projectedMonthTotal: Money.tryFromMap(
+            map,
+            paiseKey: 'projectedMonthTotalPaise',
+            decimalKey: 'projectedMonthTotal',
+          ) ??
+          Money.zero,
+      trailing3MonthAverageDailyRate: Money.tryFromMap(
+            map,
+            paiseKey: 'trailing3MonthAverageDailyRatePaise',
+            decimalKey: 'trailing3MonthAverageDailyRate',
+          ) ??
+          Money.zero,
       onTrack: map['onTrack'] as bool,
-      subscriptionCost: (map['subscriptionCost'] as num?)?.toDouble() ?? 0.0,
+      subscriptionCost: Money.tryFromMap(
+            map,
+            paiseKey: 'subscriptionCostPaise',
+            decimalKey: 'subscriptionCost',
+          ) ??
+          Money.zero,
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'projectedMonthTotal': projectedMonthTotal,
-        'trailing3MonthAverageDailyRate': trailing3MonthAverageDailyRate,
+        'projectedMonthTotalPaise': projectedMonthTotal.minorUnits,
+        'trailing3MonthAverageDailyRatePaise':
+            trailing3MonthAverageDailyRate.minorUnits,
         'onTrack': onTrack,
-        'subscriptionCost': subscriptionCost,
+        'subscriptionCostPaise': subscriptionCost.minorUnits,
       };
 }
 
 class MonthComparison {
-  final double currentTotal;
-  final double previousTotal;
+  final Money currentTotal;
+  final Money previousTotal;
   final double percentageChange;
   final List<CategoryComparison> categoryBreakdown;
 
@@ -175,8 +210,18 @@ class MonthComparison {
 
   factory MonthComparison.fromMap(Map<String, dynamic> map) {
     return MonthComparison(
-      currentTotal: (map['currentTotal'] as num).toDouble(),
-      previousTotal: (map['previousTotal'] as num).toDouble(),
+      currentTotal: Money.tryFromMap(
+            map,
+            paiseKey: 'currentTotalPaise',
+            decimalKey: 'currentTotal',
+          ) ??
+          Money.zero,
+      previousTotal: Money.tryFromMap(
+            map,
+            paiseKey: 'previousTotalPaise',
+            decimalKey: 'previousTotal',
+          ) ??
+          Money.zero,
       percentageChange: (map['percentageChange'] as num).toDouble(),
       categoryBreakdown: (map['categoryBreakdown'] as List)
           .map((e) => CategoryComparison.fromMap(e as Map<String, dynamic>))
@@ -185,8 +230,8 @@ class MonthComparison {
   }
 
   Map<String, dynamic> toMap() => {
-        'currentTotal': currentTotal,
-        'previousTotal': previousTotal,
+        'currentTotalPaise': currentTotal.minorUnits,
+        'previousTotalPaise': previousTotal.minorUnits,
         'percentageChange': percentageChange,
         'categoryBreakdown': categoryBreakdown.map((e) => e.toMap()).toList(),
       };
@@ -194,8 +239,8 @@ class MonthComparison {
 
 class CategoryComparison {
   final String categoryId;
-  final double currentSpend;
-  final double previousSpend;
+  final Money currentSpend;
+  final Money previousSpend;
 
   const CategoryComparison({
     required this.categoryId,
@@ -206,14 +251,24 @@ class CategoryComparison {
   factory CategoryComparison.fromMap(Map<String, dynamic> map) {
     return CategoryComparison(
       categoryId: map['categoryId'] as String,
-      currentSpend: (map['currentSpend'] as num).toDouble(),
-      previousSpend: (map['previousSpend'] as num).toDouble(),
+      currentSpend: Money.tryFromMap(
+            map,
+            paiseKey: 'currentSpendPaise',
+            decimalKey: 'currentSpend',
+          ) ??
+          Money.zero,
+      previousSpend: Money.tryFromMap(
+            map,
+            paiseKey: 'previousSpendPaise',
+            decimalKey: 'previousSpend',
+          ) ??
+          Money.zero,
     );
   }
 
   Map<String, dynamic> toMap() => {
         'categoryId': categoryId,
-        'currentSpend': currentSpend,
-        'previousSpend': previousSpend,
+        'currentSpendPaise': currentSpend.minorUnits,
+        'previousSpendPaise': previousSpend.minorUnits,
       };
 }

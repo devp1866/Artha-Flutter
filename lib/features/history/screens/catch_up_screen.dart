@@ -9,6 +9,7 @@ import '../../../core/services/notification_service.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
@@ -100,8 +101,8 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
     final text = _amountCtrl.text.trim().replaceAll(',', '');
     if (text.isEmpty) return;
 
-    final evaluated = MathEvaluator.evaluate(text);
-    if (evaluated == null || evaluated <= 0) {
+    final evaluated = MathEvaluator.evaluateMoney(text);
+    if (evaluated == null || !evaluated.isPositive) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Enter a valid amount'),
@@ -199,7 +200,7 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
     final currency = ref.watch(currencyProvider);
     final categories = ref.watch(categoryProvider);
     final dayExpenses = ref.watch(expensesForDateProvider(_selectedDate));
-    final dayTotal = dayExpenses.fold(0.0, (sum, e) => sum + e.amount);
+    final dayTotal = Money.sum(dayExpenses.map((e) => e.amount));
 
     return Scaffold(
       backgroundColor: context.appColors.background,
@@ -347,11 +348,11 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
                   ],
                 ),
                 Text(
-                  dayTotal > 0
+                  dayTotal.isPositive
                       ? 'Total: ${formatCurrency(dayTotal, currency)}'
                       : '0 expenses',
                   style: AppTextStyles.bodySm(
-                    color: dayTotal > 0
+                    color: dayTotal.isPositive
                         ? context.appColors.primary
                         : context.appColors.onSurfaceVariant,
                   ).copyWith(fontWeight: FontWeight.bold),

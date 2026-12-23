@@ -16,7 +16,7 @@ class MonthComparisonCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currencyCode = ref.watch(currencyProvider);
     final isMasked = ref.watch(privacyModeProvider);
-    final hasPrev = comparison.previousTotal > 0;
+    final hasPrev = comparison.previousTotal.isPositive;
     final isUp = comparison.percentageChange >= 0;
     final pctColor =
         isUp ? context.appColors.error : context.appColors.secondary;
@@ -45,7 +45,7 @@ class MonthComparisonCard extends ConsumerWidget {
                   ),
                 ],
               ),
-              if (!hasPrev && comparison.currentTotal > 0)
+              if (!hasPrev && comparison.currentTotal.isPositive)
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -89,11 +89,11 @@ class MonthComparisonCard extends ConsumerWidget {
               final cat =
                   ref.watch(categoryProvider.notifier).byId(cb.categoryId);
               final delta = cb.currentSpend - cb.previousSpend;
-              final isNew = cb.previousSpend <= 0 && cb.currentSpend > 0;
-              final change = cb.previousSpend > 0
-                  ? (delta / cb.previousSpend) * 100
+              final isNew = !cb.previousSpend.isPositive && cb.currentSpend.isPositive;
+              final change = cb.previousSpend.isPositive
+                  ? delta.ratioTo(cb.previousSpend) * 100
                   : 0.0;
-              final isCatUp = delta > 0;
+              final isCatUp = delta.isPositive;
               final deltaColor = isNew
                   ? context.appColors.primary
                   : (isCatUp
@@ -119,7 +119,7 @@ class MonthComparisonCard extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      '${delta >= 0 ? '+' : '-'}$absDeltaStr',
+                      '${!delta.isNegative ? '+' : '-'}$absDeltaStr',
                       style: AppTextStyles.dataMono(color: deltaColor)
                           .copyWith(fontSize: 12),
                     ),

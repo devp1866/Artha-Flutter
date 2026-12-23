@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/providers/currency_provider.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../widgets/monogram_avatar.dart';
 import 'widgets/whatsapp_reminder_sheet.dart';
 import '../../../core/services/app_haptics.dart';
@@ -218,7 +219,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   Uri _buildUpiUri({
     required String payeeVpa,
     required String payeeName,
-    required double amount,
+    required Money amount,
     required String currencyCode,
   }) {
     return Uri(
@@ -227,14 +228,14 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       queryParameters: {
         'pa': payeeVpa,
         'pn': payeeName,
-        'am': amount.toStringAsFixed(2),
+        'am': amount.toDecimalString(),
         'cu': currencyCode,
         'tn': 'Artha settlement',
       },
     );
   }
 
-  Future<void> _launchPayViaUpi(double absAmount) async {
+  Future<void> _launchPayViaUpi(Money absAmount) async {
     AppHaptics.mediumImpact();
     var vpa = _storedContactUpi;
     if (vpa == null || vpa.isEmpty) {
@@ -274,7 +275,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 
   Future<void> _showReceiveQrModal(
     List<LedgerEntry> activeEntries,
-    double netBalance,
+    Money netBalance,
   ) async {
     AppHaptics.mediumImpact();
     var myVpa = _myUpiId;
@@ -505,7 +506,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     }
   }
 
-  void _openWhatsAppReminder(List<LedgerEntry> activeEntries, double netBalance) {
+  void _openWhatsAppReminder(List<LedgerEntry> activeEntries, Money netBalance) {
     WhatsAppReminderSheet.show(
       context: context,
       personName: widget.personName,
@@ -517,7 +518,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     );
   }
 
-  void _showPersonOptions(BuildContext context, WidgetRef ref, double netBalance) {
+  void _showPersonOptions(BuildContext context, WidgetRef ref, Money netBalance) {
     showModalBottomSheet(
       context: context,
       backgroundColor: context.appColors.surfaceContainerLow,
@@ -571,21 +572,21 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
               ),
               ListTile(
                 leading: Icon(Icons.delete_rounded,
-                    color: netBalance == 0
+                    color: netBalance.isZero
                         ? context.appColors.error
                         : context.appColors.outline),
                 title: Text('Delete Person',
                     style: AppTextStyles.bodyLg(
-                        color: netBalance == 0
+                        color: netBalance.isZero
                             ? context.appColors.error
                             : context.appColors.outline)),
-                subtitle: netBalance != 0
+                subtitle: !netBalance.isZero
                     ? Text('Cannot delete while balance is unsettled',
                         style: AppTextStyles.bodySm(
                             color: context.appColors.onSurfaceVariant))
                     : null,
-                enabled: netBalance == 0,
-                onTap: netBalance == 0
+                enabled: netBalance.isZero,
+                onTap: netBalance.isZero
                     ? () {
                         Navigator.pop(ctx);
                         _confirmDelete(context, ref);
@@ -693,7 +694,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   }
 
   Future<void> _shareSummary(
-      List<LedgerEntry> activeEntries, double netBalance) async {
+      List<LedgerEntry> activeEntries, Money netBalance) async {
     AppHaptics.selectionClick();
     final currencyCode = ref.read(currencyProvider);
     final absNet = netBalance.abs();
@@ -701,15 +702,15 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
     final buffer = StringBuffer();
     buffer.writeln('Artha Ledger Summary: ${widget.personName}');
     buffer.writeln('────────────────────────');
-    if (netBalance > 0) {
+    if (netBalance.isPositive) {
       buffer.writeln(
           '👉 Net Balance: ${formatCurrency(absNet, currencyCode)} (${widget.personName} owes you)');
-    } else if (netBalance < 0) {
+    } else if (netBalance.isNegative) {
       buffer.writeln(
           '👉 Net Balance: ${formatCurrency(absNet, currencyCode)} (You owe ${widget.personName})');
     } else {
       buffer.writeln(
-          '👉 Net Balance: ${formatCurrency(0, currencyCode)} (Fully Settled)');
+          '👉 Net Balance: ${formatCurrency(Money.zero, currencyCode)} (Fully Settled)');
     }
     buffer.writeln('────────────────────────');
 
@@ -770,7 +771,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
             onPressed: () {
               final entries = entriesAsync.value ?? [];
               final active = entries.where((e) => !e.isSettled).toList();
-              double net = 0;
+              Money net = Money.zero;
               for (final e in active) {
                 net += e.direction == LedgerDirection.owedToMe
                     ? e.amount
@@ -784,7 +785,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
             tooltip: 'More options',
             onPressed: () {
               final entries = entriesAsync.value ?? [];
-              double net = 0;
+              Money net = Money.zero;
               for (final e in entries.where((e) => !e.isSettled)) {
                 net += e.direction == LedgerDirection.owedToMe
                     ? e.amount
@@ -822,7 +823,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           final activeEntries =
               allEntries.where((e) => !e.isSettled).toList();
 
-          double net = 0;
+          Money net = Money.zero;
           for (final e in activeEntries) {
             net += e.direction == LedgerDirection.owedToMe
                 ? e.amount
@@ -910,11 +911,11 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 3),
                             decoration: BoxDecoration(
-                              color: (net > 0 ? positiveColor : negativeColor)
+                              color: (net.isPositive ? positiveColor : negativeColor)
                                   .withValues(alpha: 0.14),
                               borderRadius: AppRadius.pill,
                               border: Border.all(
-                                color: (net > 0 ? positiveColor : negativeColor)
+                                color: (net.isPositive ? positiveColor : negativeColor)
                                     .withValues(alpha: 0.3),
                                 width: 1,
                               ),
@@ -923,31 +924,31 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  net > 0
+                                  net.isPositive
                                       ? Icons.trending_up_rounded
-                                      : net < 0
+                                      : net.isNegative
                                           ? Icons.trending_down_rounded
                                           : Icons.check_circle_outline_rounded,
                                   size: 14,
-                                  color: net > 0
+                                  color: net.isPositive
                                       ? positiveColor
-                                      : net < 0
+                                      : net.isNegative
                                           ? negativeColor
                                           : colors.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  net > 0
+                                  net.isPositive
                                       ? '${widget.personName} owes you'
-                                      : net < 0
+                                      : net.isNegative
                                           ? 'You owe ${widget.personName}'
                                           : 'All settled up',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: net > 0
+                                    color: net.isPositive
                                         ? positiveColor
-                                        : net < 0
+                                        : net.isNegative
                                             ? negativeColor
                                             : colors.onSurfaceVariant,
                                   ),
@@ -959,13 +960,13 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 
                           // Hero balance
                           Text(
-                            net == 0
-                                ? formatCurrency(0, currencyCode)
-                                : '${net > 0 ? '+' : '-'}${formatCurrency(net.abs(), currencyCode)}',
+                            net.isZero
+                                ? formatCurrency(Money.zero, currencyCode)
+                                : '${net.isPositive ? '+' : '-'}${formatCurrency(net.abs(), currencyCode)}',
                             style: AppTextStyles.displayLg(
-                              color: net > 0
+                              color: net.isPositive
                                   ? positiveColor
-                                  : net < 0
+                                  : net.isNegative
                                       ? negativeColor
                                       : colors.onSurface,
                             ).copyWith(
@@ -1003,14 +1004,14 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                                 label: 'Statement',
                                 onTap: () => _shareSummary(activeEntries, net),
                               ),
-                              if (net < 0)
+                              if (net.isNegative)
                                 _QuickActionPill(
                                   icon: Icons.qr_code_scanner_rounded,
                                   label: 'Pay via UPI',
                                   color: negativeColor,
                                   onTap: () => _launchPayViaUpi(net.abs()),
                                 ),
-                              if (net > 0)
+                              if (net.isPositive)
                                 _QuickActionPill(
                                   icon: Icons.qr_code_rounded,
                                   label: 'Receive QR',
@@ -1389,16 +1390,16 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
   }
 
   Future<void> _showRecordPaymentSheet(
-      List<LedgerEntry> active, double net) async {
+      List<LedgerEntry> active, Money net) async {
     AppHaptics.lightImpact();
     final colors = context.appColors;
     final currencyCode = ref.read(currencyProvider);
     final absNet = net.abs();
-    final ctrl = TextEditingController(text: absNet.toStringAsFixed(2));
+    final ctrl = TextEditingController(text: absNet.toDecimalString());
     String paymentMode = 'UPI';
-    bool countAsReimbursement = net > 0;
+    bool countAsReimbursement = net.isPositive;
     final noteCtrl = TextEditingController(
-      text: net > 0
+      text: net.isPositive
           ? 'Payment received via UPI'
           : 'Payment sent via UPI',
     );
@@ -1413,7 +1414,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final isFull = (double.tryParse(ctrl.text.trim()) ?? 0) >= absNet;
+            final isFull = (Money.tryParse(ctrl.text) ?? Money.zero) >= absNet;
 
             return Padding(
               padding: EdgeInsets.only(
@@ -1437,7 +1438,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    net > 0
+                    net.isPositive
                         ? '${widget.personName} is paying back debt (Current balance: ${formatCurrency(absNet, currencyCode)})'
                         : 'You are repaying debt to ${widget.personName} (Current balance: ${formatCurrency(absNet, currencyCode)})',
                     style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
@@ -1472,13 +1473,13 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                     child: Row(
                       children: [
                         ActionChip(
-                          label: Text('Full: ₹${absNet.toStringAsFixed(0)}'),
+                          label: Text('Full: ${formatCurrencyWhole(absNet, currencyCode)}'),
                           onPressed: () {
-                            ctrl.text = absNet.toStringAsFixed(2);
+                            ctrl.text = absNet.toDecimalString();
                             setSheetState(() {});
                           },
                         ),
-                        if (absNet > 200) ...[
+                        if (absNet > Money.fromMajor(200)) ...[
                           const SizedBox(width: AppSpacing.xs),
                           ActionChip(
                             label: const Text('₹100'),
@@ -1488,7 +1489,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                             },
                           ),
                         ],
-                        if (absNet > 500) ...[
+                        if (absNet > Money.fromMajor(500)) ...[
                           const SizedBox(width: AppSpacing.xs),
                           ActionChip(
                             label: const Text('₹500'),
@@ -1498,10 +1499,10 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                             },
                           ),
                         ],
-                        if (absNet > 1000) ...[
+                        if (absNet > Money.fromMajor(1000)) ...[
                           const SizedBox(width: AppSpacing.xs),
                           ActionChip(
-                            label: Text(formatCurrency(1000, currencyCode)),
+                            label: Text(formatCurrency(Money.fromMajor(1000), currencyCode)),
                             onPressed: () {
                               ctrl.text = '1000.00';
                               setSheetState(() {});
@@ -1529,7 +1530,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                           if (selected) {
                             setSheetState(() {
                               paymentMode = mode;
-                              noteCtrl.text = net > 0
+                              noteCtrl.text = net.isPositive
                                   ? 'Payment received via $mode'
                                   : 'Payment sent via $mode';
                             });
@@ -1548,7 +1549,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
                       hintText: 'e.g., GPay transaction',
                     ),
                   ),
-                  if (net > 0) ...[
+                  if (net.isPositive) ...[
                     const SizedBox(height: AppSpacing.xs),
                     CheckboxListTile(
                       value: countAsReimbursement,
@@ -1568,8 +1569,8 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 
                   FilledButton(
                     onPressed: () {
-                      final val = double.tryParse(ctrl.text.trim()) ?? 0;
-                      if (val <= 0) {
+                      final val = Money.tryParse(ctrl.text) ?? Money.zero;
+                      if (!val.isPositive) {
                         ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
                             content: Text('Please enter a valid amount.')));
                         return;
@@ -1610,7 +1611,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
       try {
         AppHaptics.heavyImpact();
         final repo = ref.read(ledgerRepositoryProvider);
-        final amount = result['amount'] as double;
+        final amount = result['amount'] as Money;
         final isFull = result['isFull'] as bool;
         final note = result['note'] as String;
         final shouldReimburse = result['reimburse'] as bool? ?? false;
@@ -1618,7 +1619,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
 
         if (userId == null) return;
 
-        if (isFull || (amount - absNet).abs() < 0.01) {
+        if (isFull || amount == absNet) {
           // Full settlement
           for (final entry in active) {
             await NotificationService().cancelLedgerReminders(entry.id);
@@ -1632,7 +1633,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
             personId: widget.personId,
             amount: absNet,
             direction:
-                net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe,
+                net.isPositive ? LedgerDirection.iOwe : LedgerDirection.owedToMe,
             date: DateTime.now(),
             note: note.isNotEmpty ? note : 'Full Settlement',
             isSettled: true,
@@ -1641,7 +1642,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         } else {
           // Partial repayment: creates offsetting entry without deleting past records
           final direction =
-              net > 0 ? LedgerDirection.iOwe : LedgerDirection.owedToMe;
+              net.isPositive ? LedgerDirection.iOwe : LedgerDirection.owedToMe;
           await repo.insertEntry(LedgerEntry(
             id: '',
             userId: userId,
@@ -1659,7 +1660,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
         ref.invalidate(ledgerPeopleProvider);
         ref.invalidate(unsettledEntriesWithPersonProvider);
 
-        if (shouldReimburse && net > 0) {
+        if (shouldReimburse && net.isPositive) {
           await ref
               .read(splitReimbursementProvider.notifier)
               .recordReimbursement(

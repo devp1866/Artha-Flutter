@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/categories/app_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/money.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../tags/providers/tag_provider.dart';
 import '../models/expense.dart';
@@ -59,8 +60,9 @@ class ExpensePresetsNotifier extends StateNotifier<List<ExpensePreset>> {
 
     for (final e in recent) {
       final noteClean = (e.note ?? '').trim().toLowerCase();
-      // Round to 1 decimal place to group minor fluctuations
-      final key = '${e.categoryId}|${e.amount.toStringAsFixed(1)}|$noteClean';
+      // Group by rounded 10-paisa bucket to keep near-identical presets together
+      final bucket = e.amount.minorUnits ~/ 10;
+      final key = '${e.categoryId}|$bucket|$noteClean';
 
       if (clusters.containsKey(key)) {
         clusters[key] = (sample: clusters[key]!.sample, count: clusters[key]!.count + 1);
@@ -94,11 +96,11 @@ class ExpensePresetsNotifier extends StateNotifier<List<ExpensePreset>> {
       // Ensure not duplicate of an existing custom preset
       final isDup = _customPresets.any((p) =>
           p.title.toLowerCase() == title.toLowerCase() &&
-          (p.amount - sample.amount).abs() < 0.1);
+          (p.amount - sample.amount).abs() < const Money.fromMinorUnits(10));
 
       if (!isDup) {
         analyticalSuggestions.add(ExpensePreset(
-          id: 'analytical_${sample.categoryId}_${sample.amount}',
+          id: 'analytical_${sample.categoryId}_${sample.amount.minorUnits}',
           title: title,
           amount: sample.amount,
           categoryId: sample.categoryId,
@@ -115,7 +117,7 @@ class ExpensePresetsNotifier extends StateNotifier<List<ExpensePreset>> {
 
   Future<void> addCustomPreset({
     required String title,
-    required double amount,
+    required Money amount,
     required String categoryId,
     List<String> tags = const [],
   }) async {
