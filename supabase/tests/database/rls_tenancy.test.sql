@@ -112,8 +112,8 @@ SELECT results_eq(
 -- ─────────────────────────────────────────────────────────────────────────────
 SELECT results_eq(
     $$ SELECT gemini_model FROM public.app_config WHERE id = TRUE $$,
-    $$ VALUES ('gemini-2.5-flash'::text) $$,
-    'app_config default gemini_model is gemini-2.5-flash'
+    $$ VALUES ('gemini-4-hydrogen'::text) $$,
+    'app_config gemini_model is gemini-4-hydrogen'
 );
 
 SELECT * FROM finish();
