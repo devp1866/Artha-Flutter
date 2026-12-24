@@ -2,7 +2,7 @@
 
 **Offline-first personal finance, cash flow, receipt OCR, and split-ledger app built with Flutter and Supabase.**
 
-[![Version](https://img.shields.io/badge/version-1.0.6%2B3-0F172A?style=flat-square)](pubspec.yaml)
+[![Version](https://img.shields.io/badge/version-1.0.7%2B4-0F172A?style=flat-square)](pubspec.yaml)
 [![Flutter](https://img.shields.io/badge/Flutter-3.47.6%20%7C%20Dart%20%3E%3D3.0-02569B?style=flat-square&logo=flutter)](pubspec.yaml)
 [![Android](https://img.shields.io/badge/Android-SDK%2021%E2%80%9336-3DDC84?style=flat-square&logo=android)](android/app/build.gradle.kts)
 [![iOS](https://img.shields.io/badge/iOS-15.5%2B%20%7C%20WidgetKit%20%7C%20SwiftPM-000000?style=flat-square&logo=apple)](ios/Podfile)
@@ -13,7 +13,7 @@
 
 ## Overview
 
-Artha (`v1.0.6+3`) is an offline-first personal finance app built with **Flutter**, **Riverpod**, **GoRouter**, **SQLCipher-encrypted SQLite** (`ArthaLocalDb`), native **Android AppWidgets** / **iOS WidgetKit**, and **Supabase** (PostgreSQL with Row Level Security, MFA `aal2` enforcement policies, and Deno Edge Functions).
+Artha (`v1.0.7+4`) is an offline-first personal finance app built with **Flutter**, **Riverpod**, **GoRouter**, **SQLCipher-encrypted SQLite** (`ArthaLocalDb`), native **Android AppWidgets** / **iOS WidgetKit**, and **Supabase** (PostgreSQL with Row Level Security, MFA `aal2` enforcement policies, and Deno Edge Functions).
 
 ### Key Capabilities
 - **Integer Minor-Unit Money (`Money`):** All Dart arithmetic and SQLite columns store money as integer paise/minor units (no `double` drift), while Postgres keeps `NUMERIC(14,2)` with boundary-only conversion. Equal bill splits distribute remainder paise deterministically.

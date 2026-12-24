@@ -41,7 +41,7 @@ void main() {
       final readme = File('README.md').readAsStringSync();
       expect(readme.toLowerCase().contains('enterprise-grade'), isFalse);
       expect(readme.toLowerCase().contains('zero-trust'), isFalse);
-      expect(readme.contains('1.0.6+3'), isTrue);
+      expect(readme.contains('1.0.7+4'), isTrue);
       expect(readme.contains('release_android.yml'), isTrue);
       expect(readme.contains('build_ios.yml'), isTrue);
       expect(readme.contains('ci.yml'), isTrue);
