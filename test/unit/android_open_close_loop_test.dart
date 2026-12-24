@@ -84,6 +84,19 @@ void main() {
       expect(proguard.contains('androidx.biometric.**'), isTrue);
       expect(proguard.contains('com.it_nomads.fluttersecurestorage.**'), isTrue);
     });
+
+    test('Android ProGuard keeps WorkManager Room WorkDatabase_Impl for AGP 9 R8', () {
+      final proguard =
+          File('android/app/proguard-rules.pro').readAsStringSync();
+      expect(
+        proguard.contains('androidx.work.impl.WorkDatabase_Impl'),
+        isTrue,
+        reason: 'AGP 9 R8 strips WorkDatabase_Impl.<init>(), crashing InitializationProvider on launch',
+      );
+      expect(proguard.contains('extends androidx.room.RoomDatabase'), isTrue);
+      expect(proguard.contains('extends androidx.work.InputMerger'), isTrue);
+      expect(proguard.contains('extends androidx.startup.Initializer'), isTrue);
+    });
   });
 
   group('shouldAutoPromptBiometricOnResume', () {

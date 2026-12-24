@@ -32,3 +32,18 @@
 -keep class androidx.biometric.** { *; }
 -keep class com.it_nomads.fluttersecurestorage.** { *; }
 
+# WorkManager / Room / App Startup (AGP 9 R8 strips WorkDatabase_Impl.<init>()
+# otherwise, crashing inside InitializationProvider before Flutter boots)
+-keep class androidx.work.impl.WorkDatabase { *; }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+    *;
+}
+-keep class * extends androidx.work.InputMerger {
+    <init>();
+}
+-keep class * extends androidx.startup.Initializer {
+    <init>();
+}
+
