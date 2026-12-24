@@ -25,6 +25,8 @@ class NotificationService {
   static const String _remindersChannelId = 'reminders_channel';
   static const String _budgetChannelId = 'budget_channel';
   static const String _digestChannelId = 'digest_channel';
+  bool _permissionPromptInFlight = false;
+  bool _permissionCheckedThisSession = false;
 
   Future<void> init() async {
     tz.initializeTimeZones();
@@ -450,68 +452,80 @@ class NotificationService {
   }
 
   Future<void> requestPermissionIfNeeded([BuildContext? context]) async {
+    if (_permissionPromptInFlight || _permissionCheckedThisSession) return;
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('has_asked_notif_permission') ?? false) return;
+    if (prefs.getBool('has_asked_notif_permission') ?? false) {
+      _permissionCheckedThisSession = true;
+      return;
+    }
 
     final dialogContext = context ?? rootNavigatorKey.currentContext;
     if (dialogContext == null || !dialogContext.mounted) return;
 
-    // Show custom explanation bottom sheet first
-    final bool? agreed = await showModalBottomSheet<bool>(
-      context: dialogContext,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(dialogContext).colorScheme.surfaceContainerLow,
-      builder: (ctx) {
-        final colors = Theme.of(ctx).colorScheme;
-        return Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(Icons.notifications_active_rounded, size: 48, color: colors.primary),
-              const SizedBox(height: 16),
-              Text('Stay on top of your finances', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colors.onSurface), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              Text(
-                'Artha can send you reminders for upcoming subscriptions and budget alerts. '
-                'Would you like to enable notifications? You can manage them in settings later.',
-                style: TextStyle(fontSize: 16, color: colors.onSurfaceVariant),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Continue'),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Not Now'),
-              ),
-              SizedBox(height: MediaQuery.of(ctx).padding.bottom),
-            ],
-          ),
-        );
-      },
-    );
-
-    if (agreed == true) {
-      final androidImplementation = _notificationsPlugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      await androidImplementation?.requestNotificationsPermission();
-      
-      final iosImplementation = _notificationsPlugin.resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin>();
-      await iosImplementation?.requestPermissions(
-        alert: true,
-        badge: true,
-        sound: true,
+    _permissionPromptInFlight = true;
+    try {
+      // Show custom explanation bottom sheet first
+      final bool? agreed = await showModalBottomSheet<bool>(
+        context: dialogContext,
+        isScrollControlled: true,
+        backgroundColor: Theme.of(dialogContext).colorScheme.surfaceContainerLow,
+        builder: (ctx) {
+          final colors = Theme.of(ctx).colorScheme;
+          return Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Icon(Icons.notifications_active_rounded, size: 48, color: colors.primary),
+                const SizedBox(height: 16),
+                Text('Stay on top of your finances', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colors.onSurface), textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                Text(
+                  'Artha can send you reminders for upcoming subscriptions and budget alerts. '
+                  'Would you like to enable notifications? You can manage them in settings later.',
+                  style: TextStyle(fontSize: 16, color: colors.onSurfaceVariant),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Continue'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Not Now'),
+                ),
+                SizedBox(height: MediaQuery.of(ctx).padding.bottom),
+              ],
+            ),
+          );
+        },
       );
-    }
 
-    // Mark as asked regardless of choice so we don't spam the user
-    await prefs.setBool('has_asked_notif_permission', true);
+      if (agreed == true) {
+        final androidImplementation = _notificationsPlugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        await androidImplementation?.requestNotificationsPermission();
+
+        final iosImplementation = _notificationsPlugin.resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin>();
+        await iosImplementation?.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      }
+
+      // Mark as asked regardless of choice so we don't spam the user
+      await prefs.setBool('has_asked_notif_permission', true);
+    } catch (e, st) {
+      reportNonFatal(e, st, 'notifications.request_permission_sheet');
+    } finally {
+      _permissionPromptInFlight = false;
+      _permissionCheckedThisSession = true;
+    }
   }
 
 

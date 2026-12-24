@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 
@@ -32,8 +33,12 @@ class _AppSwitcherPrivacyVeilState extends State<AppSwitcherPrivacyVeil>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Veiling must be immediate when entering multitasking or background states
-    if (state == AppLifecycleState.inactive ||
+    // Only iOS needs veiling on transient `inactive` (App Switcher snapshots).
+    // On Android, dialogs and BiometricPrompt trigger `inactive`, which causes
+    // full-screen blur flashing; `paused`/`hidden` covers Android Recent Apps.
+    final isIosInactive = defaultTargetPlatform == TargetPlatform.iOS &&
+        state == AppLifecycleState.inactive;
+    if (isIosInactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       if (!_isVeiled) {

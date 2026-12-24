@@ -21,14 +21,36 @@ class BiometricLockOverlay extends ConsumerStatefulWidget {
       _BiometricLockOverlayState();
 }
 
+/// Pure guard deciding whether returning to the foreground should automatically
+/// open the system biometric prompt. Prevents infinite open/shut loops after a
+/// user cancels, fails, or Android delivers a trailing `resumed` event right
+/// after `BiometricPrompt` closes.
+bool shouldAutoPromptBiometricOnResume({
+  required bool isLocked,
+  required bool isAuthenticating,
+  required bool awaitingManualRetry,
+  required DateTime? lastPromptEndedAt,
+  required DateTime now,
+  Duration cooldown = const Duration(seconds: 2),
+}) {
+  if (!isLocked || isAuthenticating || awaitingManualRetry) return false;
+  if (lastPromptEndedAt != null &&
+      now.difference(lastPromptEndedAt) < cooldown) {
+    return false;
+  }
+  return true;
+}
+
 class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
     with WidgetsBindingObserver {
   final LocalAuthentication _auth = LocalAuthentication();
   bool _isLocked = false;
   bool _isAuthenticating = false;
+  bool _awaitingManualRetry = false;
   bool _hardwareUnavailable = false;
   String? _statusMessage;
   DateTime? _backgroundedAt;
+  DateTime? _lastPromptEndedAt;
 
   @override
   void initState() {
@@ -59,29 +81,46 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
     final isBiometricEnabled = ref.read(biometricEnabledProvider);
     if (session == null || !isBiometricEnabled) return;
 
+    final now = DateTime.now();
+
     // Ignore lifecycle transitions caused by the system biometric prompt itself
     if (_isAuthenticating) return;
+    if (_lastPromptEndedAt != null &&
+        now.difference(_lastPromptEndedAt!) < const Duration(seconds: 2)) {
+      if (state == AppLifecycleState.resumed) {
+        _backgroundedAt = null;
+      }
+      return;
+    }
 
     // Track both `hidden` (iOS/multitasking/desktop) and `paused` (background)
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      _backgroundedAt ??= DateTime.now();
+      _backgroundedAt ??= now;
       if (!_isLocked) {
         setState(() {
           _isLocked = true;
+          _awaitingManualRetry = false;
           _statusMessage = null;
         });
       }
     } else if (state == AppLifecycleState.resumed) {
       final timeoutSeconds = ref.read(biometricTimeoutProvider);
       if (_backgroundedAt != null) {
-        final elapsedSeconds =
-            DateTime.now().difference(_backgroundedAt!).inSeconds;
+        final elapsedSeconds = now.difference(_backgroundedAt!).inSeconds;
         _backgroundedAt = null;
 
         if (elapsedSeconds >= timeoutSeconds) {
-          _lockAndAuthenticate();
-        } else {
+          if (shouldAutoPromptBiometricOnResume(
+            isLocked: true,
+            isAuthenticating: _isAuthenticating,
+            awaitingManualRetry: _awaitingManualRetry,
+            lastPromptEndedAt: _lastPromptEndedAt,
+            now: now,
+          )) {
+            _lockAndAuthenticate();
+          }
+        } else if (!_awaitingManualRetry) {
           if (_isLocked) {
             setState(() {
               _isLocked = false;
@@ -89,17 +128,25 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
             });
           }
         }
-      } else if (_isLocked) {
+      } else if (shouldAutoPromptBiometricOnResume(
+        isLocked: _isLocked,
+        isAuthenticating: _isAuthenticating,
+        awaitingManualRetry: _awaitingManualRetry,
+        lastPromptEndedAt: _lastPromptEndedAt,
+        now: now,
+      )) {
         _lockAndAuthenticate();
       }
     }
   }
 
-  Future<void> _lockAndAuthenticate() async {
+  Future<void> _lockAndAuthenticate({bool manualTrigger = false}) async {
     if (_isAuthenticating || !mounted) return;
+    if (!manualTrigger && _awaitingManualRetry) return;
 
     setState(() {
       _isLocked = true;
+      _awaitingManualRetry = false;
       _hardwareUnavailable = false;
       _statusMessage = null;
     });
@@ -114,6 +161,7 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
         if (mounted) {
           setState(() {
             _hardwareUnavailable = true;
+            _awaitingManualRetry = true;
             _statusMessage =
                 'No device biometrics or screen lock detected. Verify with your account password to unlock.';
           });
@@ -124,7 +172,7 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
       final authenticated = await _auth.authenticate(
         localizedReason: 'Authenticate to access your finances',
         options: const AuthenticationOptions(
-          stickyAuth: true,
+          stickyAuth: false,
           biometricOnly: false, // Allows device PIN / passcode fallback
           useErrorDialogs: true,
         ),
@@ -135,13 +183,21 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
         if (mounted) {
           setState(() {
             _isLocked = false;
+            _awaitingManualRetry = false;
             _hardwareUnavailable = false;
             _statusMessage = null;
+            _backgroundedAt = null;
           });
           ref.read(appLockedProvider.notifier).state = false;
         }
       } else {
         AppHaptics.heavyImpact();
+        if (mounted) {
+          setState(() {
+            _awaitingManualRetry = true;
+            _statusMessage = 'Authentication canceled. Tap below to unlock.';
+          });
+        }
       }
     } on PlatformException catch (e) {
       AppHaptics.heavyImpact();
@@ -152,21 +208,28 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
             code.contains('passcodenotset')) {
           setState(() {
             _hardwareUnavailable = true;
+            _awaitingManualRetry = true;
             _statusMessage =
                 'Device screen lock is unavailable. Unlock with your Artha account password.';
           });
         } else {
           setState(() {
+            _awaitingManualRetry = true;
             _statusMessage = 'Authentication interrupted. Tap below to retry.';
           });
         }
       }
     } catch (_) {
       AppHaptics.heavyImpact();
-    } finally {
       if (mounted) {
-        _isAuthenticating = false;
+        setState(() {
+          _awaitingManualRetry = true;
+          _statusMessage = 'Authentication interrupted. Tap below to retry.';
+        });
       }
+    } finally {
+      _lastPromptEndedAt = DateTime.now();
+      _isAuthenticating = false;
     }
   }
 
@@ -183,8 +246,10 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
       AppHaptics.lightImpact();
       setState(() {
         _isLocked = false;
+        _awaitingManualRetry = false;
         _hardwareUnavailable = false;
         _statusMessage = null;
+        _backgroundedAt = null;
       });
       ref.read(appLockedProvider.notifier).state = false;
     }
@@ -231,10 +296,11 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
       if (next && !_isLocked && mounted) {
         final isBiometricEnabled = ref.read(biometricEnabledProvider);
         if (isBiometricEnabled) {
-          _lockAndAuthenticate();
+          _lockAndAuthenticate(manualTrigger: true);
         } else {
           setState(() {
             _isLocked = true;
+            _awaitingManualRetry = true;
             _hardwareUnavailable = true;
             _statusMessage =
                 'Locked after inactivity. Verify your account password to continue.';
@@ -298,7 +364,8 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
                         const SizedBox(height: AppSpacing.xxl * 1.5),
                         if (!_hardwareUnavailable) ...[
                           ElevatedButton.icon(
-                            onPressed: _lockAndAuthenticate,
+                            onPressed: () =>
+                                _lockAndAuthenticate(manualTrigger: true),
                             icon: const Icon(Icons.lock_open_rounded, size: 20),
                             label: const Text(
                               'Unlock with Biometrics or PIN',

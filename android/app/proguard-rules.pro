@@ -28,3 +28,7 @@
 -keep class com.davidmartos96.sqflite_sqlcipher.** { *; }
 -keep class androidx.sqlite.** { *; }
 
+# BiometricPrompt (local_auth) & secure storage
+-keep class androidx.biometric.** { *; }
+-keep class com.it_nomads.fluttersecurestorage.** { *; }
+

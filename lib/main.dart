@@ -203,7 +203,11 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
 
     // Initialize app shortcuts, Share-to-Artha & home screen widget actions
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ShortcutsService.init(ref.read(appRouterProvider));
+      try {
+        ShortcutsService.init(ref.read(appRouterProvider));
+      } catch (e, st) {
+        reportNonFatal(e, st, 'startup.shortcuts');
+      }
       ShareInboxService.init(_handleIncomingShare);
       WidgetService.init((uri) {
         if (uri == null || ref.read(demoModeActiveProvider)) return;

@@ -46,11 +46,6 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final expensesAsync = ref.watch(monthlyExpensesProvider);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      NotificationService().requestPermissionIfNeeded(context);
-      unawaited(refreshWidgetsFromRepo(ref));
-    });
-
     ref.listen(monthlyExpensesProvider, (_, next) {
       if (next.hasValue) unawaited(refreshWidgetsFromRepo(ref));
     });
@@ -115,7 +110,8 @@ class HomeScreen extends ConsumerWidget {
             ? 'No expenses yet today'
             : '$todayCount ${todayCount == 1 ? 'expense' : 'expenses'} • ${formatCurrency(todayTotal, currencyCode)}');
 
-    return Scaffold(
+    return _HomeStartupEffects(
+      child: Scaffold(
       appBar: AppBar(
         centerTitle: false,
         titleSpacing: AppSpacing.md,
@@ -239,8 +235,33 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
+    ),
     );
   }
+}
+
+class _HomeStartupEffects extends ConsumerStatefulWidget {
+  final Widget child;
+  const _HomeStartupEffects({required this.child});
+
+  @override
+  ConsumerState<_HomeStartupEffects> createState() =>
+      _HomeStartupEffectsState();
+}
+
+class _HomeStartupEffectsState extends ConsumerState<_HomeStartupEffects> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      NotificationService().requestPermissionIfNeeded(context);
+      unawaited(refreshWidgetsFromRepo(ref));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _MonthPill extends ConsumerWidget {
