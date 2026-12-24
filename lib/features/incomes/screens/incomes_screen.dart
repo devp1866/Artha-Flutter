@@ -184,6 +184,7 @@ class IncomesScreen extends ConsumerWidget {
         onPressed: () => _showIncomeSheet(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Income'),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
       ),
     );
   }

@@ -10,6 +10,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
+import '../../demo/demo_mode_service.dart';
 import '../models/account.dart';
 import '../providers/account_provider.dart';
 import '../repositories/account_repository.dart';
@@ -52,7 +53,12 @@ class AccountsScreen extends ConsumerWidget {
             onRefresh: () => ref.refresh(accountsProvider.future),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(AppSpacing.md),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.md,
+                96,
+              ),
               children: [
               Text(
                 'ACTIVE PAYMENT METHODS',
@@ -149,6 +155,7 @@ class AccountsScreen extends ConsumerWidget {
         onPressed: () => _showAccountDialog(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('New Account'),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
       ),
     );
   }
@@ -158,85 +165,143 @@ class AccountsScreen extends ConsumerWidget {
     WidgetRef ref, {
     Account? existing,
   }) async {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    var selectedType = existing?.type ?? AccountType.upi;
-
-    final saved = await showDialog<bool>(
+    final result = await showDialog<({String name, AccountType type})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text(existing == null ? 'Add Account' : 'Edit Account'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Account Name',
-                  hintText: 'e.g. HDFC Savings, PhonePe UPI',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<AccountType>(
-                initialValue: selectedType,
-                decoration: const InputDecoration(labelText: 'Type'),
-                items: AccountType.values
-                    .map(
-                      (t) => DropdownMenuItem(
-                        value: t,
-                        child: Text(t.label),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => selectedType = v);
-                },
-              ),
-            ],
+      builder: (_) => _AccountDialog(existing: existing),
+    );
+
+    if (result == null || !context.mounted) return;
+    final isDemo = ref.read(demoModeActiveProvider);
+    final userId = isDemo
+        ? demoUserId
+        : ref.read(currentSessionProvider)?.user.id;
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in again to save this account.'),
+        ),
+      );
+      return;
+    }
+
+    AppHaptics.lightImpact();
+    final repo = ref.read(accountRepositoryProvider);
+    try {
+      if (existing != null) {
+        await repo.update(
+          existing.copyWith(
+            name: result.name,
+            type: result.type,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (nameCtrl.text.trim().isEmpty) return;
-                Navigator.pop(ctx, true);
+        );
+      } else {
+        await repo.insert(
+          Account(
+            id: '',
+            userId: userId,
+            name: result.name,
+            type: result.type,
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
+      ref.invalidate(accountsProvider);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save account: $e')),
+        );
+      }
+    }
+  }
+}
+
+class _AccountDialog extends StatefulWidget {
+  final Account? existing;
+
+  const _AccountDialog({this.existing});
+
+  @override
+  State<_AccountDialog> createState() => _AccountDialogState();
+}
+
+class _AccountDialogState extends State<_AccountDialog> {
+  late final TextEditingController _nameCtrl;
+  late AccountType _selectedType;
+  String? _nameError;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
+    _selectedType = widget.existing?.type ?? AccountType.upi;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.existing == null ? 'Add Account' : 'Edit Account'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (_) {
+                if (_nameError != null) {
+                  setState(() => _nameError = null);
+                }
               },
-              child: const Text('Save'),
+              decoration: InputDecoration(
+                labelText: 'Account Name',
+                hintText: 'e.g. HDFC Savings, PhonePe UPI',
+                errorText: _nameError,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<AccountType>(
+              initialValue: _selectedType,
+              decoration: const InputDecoration(labelText: 'Type'),
+              items: AccountType.values
+                  .map(
+                    (t) => DropdownMenuItem(
+                      value: t,
+                      child: Text(t.label),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _selectedType = v);
+              },
             ),
           ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = _nameCtrl.text.trim();
+            if (name.isEmpty) {
+              setState(() => _nameError = 'Please enter an account name');
+              return;
+            }
+            Navigator.pop(context, (name: name, type: _selectedType));
+          },
+          child: const Text('Save'),
+        ),
+      ],
     );
-
-    if (saved != true) return;
-    final userId = ref.read(currentSessionProvider)?.user.id;
-    if (userId == null) return;
-
-    AppHaptics.lightImpact();
-    final repo = ref.read(accountRepositoryProvider);
-    if (existing != null) {
-      await repo.update(
-        existing.copyWith(
-          name: nameCtrl.text.trim(),
-          type: selectedType,
-        ),
-      );
-    } else {
-      await repo.insert(
-        Account(
-          id: '',
-          userId: userId,
-          name: nameCtrl.text.trim(),
-          type: selectedType,
-          createdAt: DateTime.now(),
-        ),
-      );
-    }
-    ref.invalidate(accountsProvider);
   }
 }

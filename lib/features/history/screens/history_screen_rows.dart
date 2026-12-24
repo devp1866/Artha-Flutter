@@ -26,16 +26,7 @@ class _MonthHeader extends ConsumerWidget {
           bottomLeft: isExpanded ? Radius.zero : AppRadius.lg,
           bottomRight: isExpanded ? Radius.zero : AppRadius.lg,
         ),
-        border: Border(
-          top: BorderSide(color: colors.surfaceContainerHighest),
-          left: BorderSide(color: colors.surfaceContainerHighest),
-          right: BorderSide(color: colors.surfaceContainerHighest),
-          bottom: BorderSide(
-            color: isExpanded
-                ? colors.surfaceContainerLowest
-                : colors.surfaceContainerHighest,
-          ),
-        ),
+        border: Border.all(color: colors.surfaceContainerHighest),
       ),
       child: Material(
         color: isExpanded
@@ -210,7 +201,7 @@ class _SwipeableTransactionRow extends ConsumerWidget {
                 bottomLeft: AppRadius.lg,
                 bottomRight: AppRadius.lg,
               )
-            : BorderRadius.zero,
+            : null,
         border: Border(
           left: BorderSide(color: colors.surfaceContainerHighest),
           right: BorderSide(color: colors.surfaceContainerHighest),
