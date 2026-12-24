@@ -13,7 +13,10 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
 });
 
 /// Convenience: current session (null if signed out).
+/// Watches [authStateProvider] so session-dependent providers rebuild on
+/// initial session recovery, sign-in, token refresh, and sign-out.
 final currentSessionProvider = Provider<Session?>((ref) {
+  ref.watch(authStateProvider);
   return ref.watch(supabaseClientProvider).auth.currentSession;
 });
 

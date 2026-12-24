@@ -20,9 +20,12 @@ class CategoriesScreen extends ConsumerWidget {
         },
         child: const Icon(Icons.add_rounded),
       ),
-      body: ListView.builder(
-        itemCount: categories.length,
-        itemBuilder: (context, index) {
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(categoryProvider.notifier).refresh(),
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: categories.length,
+          itemBuilder: (context, index) {
           final cat = categories[index];
           // Only custom categories (those stored in DB with a UUID id) can be deleted
           final isCustom = ref.read(categoryProvider.notifier).isCustomCategory(cat.id);
@@ -62,6 +65,7 @@ class CategoriesScreen extends ConsumerWidget {
             ),
           );
         },
+      ),
       ),
     );
   }

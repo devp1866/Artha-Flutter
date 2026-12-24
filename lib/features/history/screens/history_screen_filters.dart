@@ -170,6 +170,7 @@ extension _HistoryScreenFilters on _HistoryScreenState {
           builder: (ctx, sheetRef, _) {
             final filters = sheetRef.watch(historyFiltersProvider);
             final categories = sheetRef.watch(categoryProvider);
+            final accountsAsync = sheetRef.watch(accountsProvider);
             final accounts = sheetRef.watch(activeAccountsProvider);
             final tags = allTagsAsync.valueOrNull ?? const [];
             final sheetColors = ctx.appColors;
@@ -451,15 +452,52 @@ extension _HistoryScreenFilters on _HistoryScreenState {
                                 }).toList(),
                               ),
                             ],
-                            if (accounts.isNotEmpty) ...[
-                              const SizedBox(height: AppSpacing.md),
+                            const SizedBox(height: AppSpacing.md),
+                            Row(
+                              children: [
+                                Text(
+                                  'PAYMENT METHODS',
+                                  style: AppTextStyles.labelCaps(
+                                    color: sheetColors.onSurfaceVariant,
+                                  ),
+                                ),
+                                const Spacer(),
+                                TextButton(
+                                  onPressed: () async {
+                                    AppHaptics.selectionClick();
+                                    Navigator.pop(ctx);
+                                    await context.push(AppRoutes.accounts);
+                                    if (mounted) {
+                                      ref.invalidate(accountsProvider);
+                                    }
+                                  },
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                  ),
+                                  child: const Text('Manage'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            if (accountsAsync.isLoading && accounts.isEmpty)
                               Text(
-                                'ACCOUNTS',
-                                style: AppTextStyles.labelCaps(
+                                'Loading payment methods…',
+                                style: AppTextStyles.bodySm(
                                   color: sheetColors.onSurfaceVariant,
                                 ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
+                              )
+                            else if (accounts.isEmpty)
+                              Text(
+                                'No payment methods yet. Tap Manage to add Cash, UPI, Bank, or Card.',
+                                style: AppTextStyles.bodySm(
+                                  color: sheetColors.onSurfaceVariant,
+                                ),
+                              )
+                            else
                               Wrap(
                                 spacing: AppSpacing.xs + 2,
                                 runSpacing: AppSpacing.xs,
@@ -493,7 +531,6 @@ extension _HistoryScreenFilters on _HistoryScreenState {
                                   );
                                 }).toList(),
                               ),
-                            ],
                           ],
                         ),
                       ),

@@ -48,9 +48,12 @@ class AccountsScreen extends ConsumerWidget {
           final archived = accounts.where((a) => a.isArchived).toList();
           final unassignedSpend = spendByAccount[null] ?? Money.zero;
 
-          return ListView(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            children: [
+          return RefreshIndicator(
+            onRefresh: () => ref.refresh(accountsProvider.future),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              children: [
               Text(
                 'ACTIVE PAYMENT METHODS',
                 style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant),
@@ -138,6 +141,7 @@ class AccountsScreen extends ConsumerWidget {
                   ),
               ],
             ],
+            ),
           );
         },
       ),

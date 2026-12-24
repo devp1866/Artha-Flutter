@@ -32,6 +32,13 @@ class AccountRepository implements IAccountRepository {
 
   @override
   Future<List<Account>> fetchAll(String userId) async {
+    final result = await _fetchAllWithStatus(userId);
+    return result.accounts;
+  }
+
+  Future<({List<Account> accounts, bool fetchSucceeded})> _fetchAllWithStatus(
+    String userId,
+  ) async {
     final cached = _cache?.getCachedAccounts(userId);
     try {
       final remote = await fetchAllPaged<Account>(
@@ -52,18 +59,22 @@ class AccountRepository implements IAccountRepository {
       );
       final merged = _mergePending(userId, remote);
       await _cache?.cacheAccounts(userId, merged);
-      return merged;
+      return (accounts: merged, fetchSucceeded: true);
     } catch (e, st) {
       reportNonFatal(e, st, 'accounts.fetch_all');
-      if (cached != null) return _mergePending(userId, cached);
-      return _mergePending(userId, const []);
+      if (cached != null) {
+        return (accounts: _mergePending(userId, cached), fetchSucceeded: false);
+      }
+      return (accounts: _mergePending(userId, const []), fetchSucceeded: false);
     }
   }
 
   @override
   Future<List<Account>> ensureDefaultAccounts(String userId) async {
-    final existing = await fetchAll(userId);
-    if (existing.isNotEmpty) return existing;
+    final result = await _fetchAllWithStatus(userId);
+    if (result.accounts.isNotEmpty) return result.accounts;
+    // Never seed defaults on a failed/offline fetch (would duplicate existing rows).
+    if (!result.fetchSucceeded) return result.accounts;
 
     final now = DateTime.now();
     const defaults = [

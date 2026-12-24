@@ -20,13 +20,15 @@ class CustomCategory {
 
   factory CustomCategory.fromMap(Map<String, dynamic> map) {
     return CustomCategory(
-      id: map['id'] as String,
-      userId: map['user_id'] as String,
-      name: map['name'] as String,
-      icon: map['icon'] as String?,
-      color: map['color'] as String?,
-      createdAt: DateTime.parse(map['created_at'] as String),
-      updatedAt: map['updated_at'] as String?,
+      id: map['id'].toString(),
+      userId: map['user_id'].toString(),
+      name: (map['name'] ?? '').toString(),
+      icon: map['icon']?.toString(),
+      color: map['color']?.toString(),
+      createdAt:
+          DateTime.tryParse(map['created_at']?.toString() ?? '') ??
+              DateTime.now(),
+      updatedAt: map['updated_at']?.toString(),
     );
   }
 

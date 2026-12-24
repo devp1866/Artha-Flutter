@@ -12,6 +12,8 @@ class AccountPickerField extends StatelessWidget {
   final ValueChanged<String?> onChanged;
   final String label;
   final String emptyLabel;
+  final bool isLoading;
+  final VoidCallback? onManageAccounts;
 
   const AccountPickerField({
     super.key,
@@ -20,6 +22,8 @@ class AccountPickerField extends StatelessWidget {
     required this.onChanged,
     this.label = 'Paid via',
     this.emptyLabel = 'Not specified',
+    this.isLoading = false,
+    this.onManageAccounts,
   });
 
   Account? get _selectedAccount {
@@ -97,12 +101,31 @@ class AccountPickerField extends StatelessWidget {
                           },
                         ),
                         const SizedBox(height: AppSpacing.xs),
+                        if (accounts.isEmpty) ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs,
+                              vertical: AppSpacing.sm,
+                            ),
+                            child: Text(
+                              isLoading
+                                  ? 'Loading your payment methods…'
+                                  : 'No payment methods yet. Add Cash, UPI, Bank, or Card in Accounts.',
+                              style: AppTextStyles.bodySm(
+                                color: sheetColors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                         for (final account in accounts) ...[
                           _AccountOptionTile(
                             icon: account.type.icon,
                             iconColor: sheetColors.primary,
                             title: account.name,
-                            subtitle: account.type.label,
+                            subtitle: account.isArchived
+                                ? '${account.type.label} • Archived'
+                                : account.type.label,
                             selected: currentId == account.id,
                             onTap: () {
                               AppHaptics.selectionClick();
@@ -117,6 +140,19 @@ class AccountPickerField extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (onManageAccounts != null) ...[
+                    const Divider(height: 1),
+                    const SizedBox(height: AppSpacing.xs),
+                    TextButton.icon(
+                      onPressed: () {
+                        AppHaptics.selectionClick();
+                        Navigator.pop(ctx);
+                        onManageAccounts!();
+                      },
+                      icon: const Icon(Icons.settings_outlined, size: 18),
+                      label: const Text('Manage Accounts & Payment Methods'),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -185,7 +221,9 @@ class AccountPickerField extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      selected != null ? selected.name : emptyLabel,
+                      (isLoading && accounts.isEmpty)
+                          ? 'Loading payment methods…'
+                          : (selected != null ? selected.name : emptyLabel),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodyLg(

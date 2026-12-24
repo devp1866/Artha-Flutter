@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/errors/app_error.dart';
 import '../../../core/repositories/repository_interfaces.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/services/offline_sync_service.dart';
@@ -57,7 +58,8 @@ class CategoryRepository implements ICategoryRepository {
       final merged = _mergePendingCategories(userId, remote);
       await _cache?.cacheCustomCategories(userId, merged);
       return merged;
-    } catch (_) {
+    } catch (e, st) {
+      reportNonFatal(e, st, 'categories.fetch_all');
       if (cached != null) {
         return _mergePendingCategories(userId, cached);
       }

@@ -10,7 +10,7 @@ import '../repositories/account_repository.dart';
 
 const _lastUsedAccountPrefKey = 'last_used_account_id_v1';
 
-final accountsProvider = FutureProvider.autoDispose<List<Account>>((ref) async {
+final accountsProvider = FutureProvider<List<Account>>((ref) async {
   final isDemo = ref.watch(demoModeActiveProvider);
   final userId = isDemo
       ? demoUserId
@@ -20,7 +20,7 @@ final accountsProvider = FutureProvider.autoDispose<List<Account>>((ref) async {
   return repo.ensureDefaultAccounts(userId);
 });
 
-final activeAccountsProvider = Provider.autoDispose<List<Account>>((ref) {
+final activeAccountsProvider = Provider<List<Account>>((ref) {
   final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
   return accounts.where((a) => !a.isArchived).toList();
 });

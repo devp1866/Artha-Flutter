@@ -39,6 +39,8 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
     return _buildMergedList(cached);
   }
 
+  Future<void> refresh() => _loadCustomCategories();
+
   Future<void> _loadCustomCategories() async {
     if (_userId == null) return;
     try {
@@ -49,23 +51,47 @@ class CategoryNotifier extends StateNotifier<List<AppCategory>> {
     }
   }
 
+  /// Exposed for unit testing safe parsing of legacy/remote icon & color values.
+  @visibleForTesting
+  static List<AppCategory> buildMergedListForTest(
+    List<CustomCategory> customList,
+  ) =>
+      _buildMergedList(customList);
+
+  static IconData? _parseIcon(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final codePoint = int.tryParse(trimmed);
+    if (codePoint == null || codePoint <= 0) return null;
+    // ignore: non_const_argument_for_const_parameter
+    return IconData(codePoint, fontFamily: 'MaterialIcons');
+  }
+
+  static Color? _parseColor(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final asInt = int.tryParse(trimmed);
+    if (asInt != null) return Color(asInt);
+
+    var hex = trimmed.toUpperCase();
+    if (hex.startsWith('#')) hex = hex.substring(1);
+    if (hex.startsWith('0X')) hex = hex.substring(2);
+    if (hex.length == 6) hex = 'FF$hex';
+    if (hex.length != 8) return null;
+    final parsed = int.tryParse(hex, radix: 16);
+    return parsed != null ? Color(parsed) : null;
+  }
+
   static List<AppCategory> _buildMergedList(List<CustomCategory> customList) {
     List<AppCategory> merged = List.from(AppCategories.all);
     for (final custom in customList) {
       final index = merged.indexWhere((c) =>
+          c.id.toLowerCase() == custom.id.toLowerCase() ||
           c.id.toLowerCase() == custom.name.toLowerCase() ||
           c.name.toLowerCase() == custom.name.toLowerCase());
 
-      IconData? customIcon;
-      if (custom.icon != null && custom.icon!.isNotEmpty) {
-        // ignore: non_const_argument_for_const_parameter
-        customIcon = IconData(int.parse(custom.icon!), fontFamily: 'MaterialIcons');
-      }
-
-      Color? customColor;
-      if (custom.color != null && custom.color!.isNotEmpty) {
-        customColor = Color(int.parse(custom.color!));
-      }
+      final customIcon = _parseIcon(custom.icon);
+      final customColor = _parseColor(custom.color);
 
       if (index != -1) {
         final existing = merged[index];

@@ -322,16 +322,34 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   const SizedBox(height: AppSpacing.stackGap),
                   Consumer(
                     builder: (context, ref, _) {
-                      final accounts = ref.watch(activeAccountsProvider);
-                      if (accounts.isEmpty) return const SizedBox.shrink();
+                      final accountsAsync = ref.watch(accountsProvider);
+                      final active = ref.watch(activeAccountsProvider);
+                      final all = accountsAsync.valueOrNull ?? const [];
+                      final archivedSelected = _selectedAccountId != null &&
+                              !active.any((a) => a.id == _selectedAccountId)
+                          ? all
+                              .where((a) => a.id == _selectedAccountId)
+                              .firstOrNull
+                          : null;
+                      final displayAccounts = [
+                        ...active,
+                        if (archivedSelected != null) archivedSelected,
+                      ];
                       return Padding(
                         padding:
                             const EdgeInsets.only(bottom: AppSpacing.stackGap),
                         child: AccountPickerField(
-                          accounts: accounts,
+                          accounts: displayAccounts,
                           selectedAccountId: _selectedAccountId,
                           label: 'Paid via (optional)',
                           emptyLabel: 'Not specified',
+                          isLoading: accountsAsync.isLoading,
+                          onManageAccounts: () async {
+                            await context.push(AppRoutes.accounts);
+                            if (mounted) {
+                              ref.invalidate(accountsProvider);
+                            }
+                          },
                           onChanged: (v) {
                             setState(() => _selectedAccountId = v);
                           },
