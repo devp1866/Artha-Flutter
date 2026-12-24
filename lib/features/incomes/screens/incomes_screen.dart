@@ -12,6 +12,7 @@ import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../../accounts/providers/account_provider.dart';
+import '../../accounts/widgets/account_picker_field.dart';
 import '../../expenses/providers/expense_provider.dart';
 import '../models/income.dart';
 import '../providers/income_provider.dart';
@@ -235,7 +236,7 @@ class IncomesScreen extends ConsumerWidget {
       isScrollControlled: true,
       backgroundColor: context.appColors.surfaceContainerLow,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
+        builder: (ctx, setSheetState) => SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             AppSpacing.md,
             AppSpacing.lg,
@@ -269,20 +270,11 @@ class IncomesScreen extends ConsumerWidget {
               ),
               if (accounts.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<String?>(
-                  initialValue: accounts.any((a) => a.id == selectedAccountId)
-                      ? selectedAccountId
-                      : null,
-                  decoration: const InputDecoration(labelText: 'Account'),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('Unassigned')),
-                    ...accounts.map(
-                      (a) => DropdownMenuItem(
-                        value: a.id,
-                        child: Text(a.name),
-                      ),
-                    ),
-                  ],
+                AccountPickerField(
+                  accounts: accounts,
+                  selectedAccountId: selectedAccountId,
+                  label: 'Account (optional)',
+                  emptyLabel: 'Unassigned',
                   onChanged: (v) => setSheetState(() => selectedAccountId = v),
                 ),
               ],

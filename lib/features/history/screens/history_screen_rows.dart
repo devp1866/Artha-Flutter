@@ -6,6 +6,7 @@ class _MonthHeader extends ConsumerWidget {
   final VoidCallback onTap;
 
   const _MonthHeader({
+    super.key,
     required this.group,
     required this.isExpanded,
     required this.onTap,
@@ -59,18 +60,25 @@ class _MonthHeader extends ConsumerWidget {
             bottomRight: isExpanded ? Radius.zero : AppRadius.lg,
           ),
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 10,
+            ),
             child: Row(
               children: [
                 Expanded(
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         group.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.titleMd(color: colors.onSurface),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -83,6 +91,8 @@ class _MonthHeader extends ConsumerWidget {
                         ),
                         child: Text(
                           '${group.expenses.length} transaction${group.expenses.length == 1 ? '' : 's'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.bodySm(
                             color: colors.onSurfaceVariant,
                           ),
@@ -126,6 +136,7 @@ class _SwipeableTransactionRow extends ConsumerWidget {
   final VoidCallback? onEnterSelectionMode;
 
   const _SwipeableTransactionRow({
+    super.key,
     required this.expense,
     this.isLast = false,
     this.isSelectionMode = false,

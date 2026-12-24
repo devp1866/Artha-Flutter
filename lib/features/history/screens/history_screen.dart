@@ -127,6 +127,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   void _setDateFilter(DateRangeFilterType type) {
     AppHaptics.selectionClick();
+    _expandedMonths.clear();
     ref.read(historyFiltersProvider.notifier).update(
           (f) => f.copyWith(
             dateFilter: type,
@@ -155,6 +156,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
     if (res != null) {
       AppHaptics.selectionClick();
+      _expandedMonths.clear();
       ref.read(historyFiltersProvider.notifier).update(
             (f) => f.copyWith(
               dateFilter: DateRangeFilterType.custom,
@@ -297,6 +299,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         onClearAll: () {
                           AppHaptics.selectionClick();
                           _searchCtrl.clear();
+                          _expandedMonths.clear();
                           ref.read(historyFiltersProvider.notifier).state =
                               const HistoryFilters();
                         },
@@ -338,7 +341,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       final total = Money.sum(monthExpenses.map((e) => e.amount));
       final dt = DateFormat('yyyy-MM').parse(key);
       final label = DateFormat('MMMM yyyy').format(dt);
-      return _MonthGroup(label: label, expenses: monthExpenses, total: total);
+      return _MonthGroup(
+        key: key,
+        label: label,
+        expenses: monthExpenses,
+        total: total,
+      );
     }).toList();
   }
 }

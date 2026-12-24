@@ -235,11 +235,14 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
           const SizedBox(width: AppSpacing.sm),
         ],
       ),
-      body: Column(
-        children: [
-          // ── Day Shortcuts Carousel ─────────────────────────────────────────
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isTightHeight = constraints.maxHeight < 360;
+
+          final shortcutsHeader = Container(
+            padding: EdgeInsets.symmetric(
+              vertical: isTightHeight ? AppSpacing.xs : AppSpacing.sm,
+            ),
             color: context.appColors.surfaceContainerLow,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -319,38 +322,44 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
                 ],
               ),
             ),
-          ),
+          );
 
-          // ── Day Summary Header ─────────────────────────────────────────────
-          Container(
+          final summaryHeader = Container(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.md,
               vertical: AppSpacing.sm,
             ),
             color: context.appColors.surfaceContainerLowest,
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.event_note_rounded,
-                      size: 18,
-                      color: context.appColors.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      DateFormat('EEEE, MMMM d, yyyy').format(_selectedDate),
-                      style: AppTextStyles.bodySm(
-                        color: context.appColors.onSurface,
-                      ).copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ],
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.event_note_rounded,
+                        size: 18,
+                        color: context.appColors.primary,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          DateFormat('EEEE, MMM d, yyyy').format(_selectedDate),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodySm(
+                            color: context.appColors.onSurface,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 Text(
                   dayTotal.isPositive
                       ? 'Total: ${formatCurrency(dayTotal, currency)}'
                       : '0 expenses',
+                  maxLines: 1,
                   style: AppTextStyles.bodySm(
                     color: dayTotal.isPositive
                         ? context.appColors.primary
@@ -359,119 +368,12 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
                 ),
               ],
             ),
-          ),
-          const Divider(height: 1),
+          );
 
-          // ── Logged Items for this Day (List) ──────────────────────────────
-          Expanded(
-            child: dayExpenses.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.post_add_rounded,
-                            size: 48,
-                            color: context.appColors.onSurfaceVariant
-                                .withValues(alpha: 0.4),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            'No expenses logged for this day yet',
-                            style: AppTextStyles.titleMd(
-                              color: context.appColors.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Enter amount & tap category below to rapidly catch up!',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.bodySm(
-                              color: context.appColors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    itemCount: dayExpenses.length,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(height: AppSpacing.xs),
-                    itemBuilder: (context, idx) {
-                      final item = dayExpenses[idx];
-                      final cat = categories.firstWhere(
-                        (c) => c.id == item.categoryId,
-                        orElse: () => categories.first,
-                      );
-
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                          vertical: AppSpacing.sm,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.appColors.surfaceContainer,
-                          borderRadius: AppRadius.mdAll,
-                          border: Border.all(color: context.appColors.cardBorder),
-                        ),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 16,
-                              backgroundColor: cat.color.withValues(alpha: 0.2),
-                              child: Icon(cat.icon, size: 16, color: cat.color),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    cat.name,
-                                    style: AppTextStyles.bodyLg(
-                                      color: context.appColors.onSurface,
-                                    ).copyWith(fontWeight: FontWeight.w600),
-                                  ),
-                                  if (item.note != null &&
-                                      item.note!.isNotEmpty)
-                                    Text(
-                                      item.note!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTextStyles.bodySm(
-                                        color: context.appColors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              formatCurrency(item.amount, currency),
-                              style: AppTextStyles.bodyLg(
-                                color: context.appColors.onSurface,
-                              ).copyWith(fontWeight: FontWeight.bold),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.delete_outline_rounded,
-                                  size: 18),
-                              color: context.appColors.error,
-                              tooltip: 'Delete',
-                              onPressed: () => _deleteExpense(item),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-          ),
-
-          // ── Fast Continuous Quick Logger (Bottom Tray) ─────────────────────
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
+          final loggerTray = Container(
+            padding: EdgeInsets.all(
+              isTightHeight ? AppSpacing.sm : AppSpacing.md,
+            ),
             decoration: BoxDecoration(
               color: context.appColors.surfaceContainerHigh,
               borderRadius: BorderRadius.only(
@@ -496,7 +398,6 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // Amount Input
                       Expanded(
                         flex: 2,
                         child: TextField(
@@ -529,8 +430,6 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
-
-                      // Optional Note Input
                       Expanded(
                         flex: 3,
                         child: TextField(
@@ -557,10 +456,8 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
-
-                  // Horizontal Category Selector Chips
                   SizedBox(
-                    height: 40,
+                    height: 38,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: categories.length,
@@ -609,13 +506,11 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-
-                  // Fast "Log & Add Next" Button
                   FilledButton.icon(
                     onPressed: _isSaving ? null : _logExpense,
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.md,
+                      padding: EdgeInsets.symmetric(
+                        vertical: isTightHeight ? 10 : AppSpacing.md,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: AppRadius.buttonLarge,
@@ -638,8 +533,150 @@ class _CatchUpScreenState extends ConsumerState<CatchUpScreen> {
                 ],
               ),
             ),
-          ),
-        ],
+          );
+
+          if (isTightHeight) {
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  shortcutsHeader,
+                  summaryHeader,
+                  const Divider(height: 1),
+                  loggerTray,
+                ],
+              ),
+            );
+          }
+
+          return Column(
+            children: [
+              shortcutsHeader,
+              summaryHeader,
+              const Divider(height: 1),
+              Expanded(
+                child: dayExpenses.isEmpty
+                    ? Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.post_add_rounded,
+                                size: 48,
+                                color: context.appColors.onSurfaceVariant
+                                    .withValues(alpha: 0.4),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                'No expenses logged for this day yet',
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.titleMd(
+                                  color: context.appColors.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                'Enter amount & tap category below to rapidly catch up!',
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.bodySm(
+                                  color: context.appColors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        itemCount: dayExpenses.length,
+                        separatorBuilder: (_, __) =>
+                            const SizedBox(height: AppSpacing.xs),
+                        itemBuilder: (context, idx) {
+                          final item = dayExpenses[idx];
+                          final cat = categories.firstWhere(
+                            (c) => c.id == item.categoryId,
+                            orElse: () => categories.first,
+                          );
+
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.appColors.surfaceContainer,
+                              borderRadius: AppRadius.mdAll,
+                              border: Border.all(
+                                color: context.appColors.cardBorder,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 16,
+                                  backgroundColor:
+                                      cat.color.withValues(alpha: 0.2),
+                                  child: Icon(
+                                    cat.icon,
+                                    size: 16,
+                                    color: cat.color,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        cat.name,
+                                        style: AppTextStyles.bodyLg(
+                                          color: context.appColors.onSurface,
+                                        ).copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (item.note != null &&
+                                          item.note!.isNotEmpty)
+                                        Text(
+                                          item.note!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTextStyles.bodySm(
+                                            color: context
+                                                .appColors.onSurfaceVariant,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  formatCurrency(item.amount, currency),
+                                  style: AppTextStyles.bodyLg(
+                                    color: context.appColors.onSurface,
+                                  ).copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  color: context.appColors.error,
+                                  tooltip: 'Delete',
+                                  onPressed: () => _deleteExpense(item),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              loggerTray,
+            ],
+          );
+        },
       ),
     );
   }

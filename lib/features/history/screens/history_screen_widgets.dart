@@ -1,31 +1,15 @@
 part of 'history_screen.dart';
 
 class _MonthGroup {
+  final String key;
   final String label;
   final List<Expense> expenses;
   final Money total;
   const _MonthGroup({
+    required this.key,
     required this.label,
     required this.expenses,
     required this.total,
-  });
-}
-
-class _HistoryListItem {
-  final bool isHeader;
-  final bool isExpanded;
-  final _MonthGroup? group;
-  final Expense? expense;
-  final bool isFirstInList;
-  final bool isLastInGroup;
-
-  _HistoryListItem({
-    required this.isHeader,
-    this.isExpanded = false,
-    this.group,
-    this.expense,
-    this.isFirstInList = false,
-    this.isLastInGroup = false,
   });
 }
 

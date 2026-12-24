@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/providers/currency_provider.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/info_tooltip_button.dart';
 import '../../../categories/providers/category_provider.dart';
 import '../../models/insight_data.dart';
@@ -23,7 +23,6 @@ class SpendingPatternsGrid extends ConsumerWidget {
         : null;
 
     final currencyCode = ref.watch(currencyProvider);
-    final fmt = NumberFormat.simpleCurrency(name: currencyCode);
 
     return Container(
       decoration: BoxDecoration(
@@ -98,7 +97,7 @@ class SpendingPatternsGrid extends ConsumerWidget {
                         style: AppTextStyles.labelCaps(color: context.appColors.onSurfaceVariant)),
                     const SizedBox(height: 4),
                     Text(
-                      fmt.format(patterns.averageExpenseAmount),
+                      formatCurrency(patterns.averageExpenseAmount, currencyCode),
                       style: AppTextStyles.headlineLgMobile(color: context.appColors.primary),
                     ),
                   ],

@@ -128,7 +128,7 @@ extension _PersonDetailPaymentAndDialogs on _PersonDetailScreenState {
           builder: (ctx, setSheetState) {
             final isFull = (Money.tryParse(ctrl.text) ?? Money.zero) >= absNet;
 
-            return Padding(
+            return SingleChildScrollView(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.lg,
                 left: AppSpacing.md,

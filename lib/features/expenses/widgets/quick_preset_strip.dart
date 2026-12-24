@@ -254,7 +254,7 @@ class QuickPresetStrip extends ConsumerWidget {
       ),
       builder: (ctx) => SafeArea(
         child: StatefulBuilder(
-          builder: (ctx, setSheetState) => Padding(
+          builder: (ctx, setSheetState) => SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               AppSpacing.lg,
               AppSpacing.lg,

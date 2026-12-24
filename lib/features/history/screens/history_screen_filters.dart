@@ -1,27 +1,71 @@
 part of 'history_screen.dart';
 
 extension _HistoryScreenFilters on _HistoryScreenState {
+  int _activeFilterCount(HistoryFilters filters) {
+    var count = 0;
+    if (filters.dateFilter != DateRangeFilterType.all) count++;
+    if (filters.sortType != 0) count++;
+    count += filters.categoryIds.length;
+    count += filters.tagIds.length;
+    count += filters.accountIds.length;
+    return count;
+  }
+
+  String _dateLabel(HistoryFilters filters) {
+    return switch (filters.dateFilter) {
+      DateRangeFilterType.all => 'All Time',
+      DateRangeFilterType.thisMonth => 'This Month',
+      DateRangeFilterType.lastMonth => 'Last Month',
+      DateRangeFilterType.last3Months => 'Last 3M',
+      DateRangeFilterType.custom => (filters.customDateFrom != null &&
+              filters.customDateTo != null)
+          ? '${DateFormat('d MMM').format(filters.customDateFrom!)} - ${DateFormat('d MMM').format(filters.customDateTo!)}'
+          : 'Custom',
+    };
+  }
+
+  String _sortLabel(int sortType) {
+    return switch (sortType) {
+      1 => 'Oldest',
+      2 => 'High → Low',
+      3 => 'Low → High',
+      _ => 'Newest',
+    };
+  }
+
   Widget _buildFiltersPanel(
     HistoryFilters filters,
     AsyncValue<List<dynamic>> allTagsAsync,
   ) {
+    final colors = context.appColors;
+    final activeCount = _activeFilterCount(filters);
+    final categories = ref.watch(categoryProvider);
+    final tags = allTagsAsync.valueOrNull ?? const [];
+    final accounts = ref.watch(activeAccountsProvider);
+
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      color: context.appColors.surfaceContainerLow,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
+      color: colors.surfaceContainerLow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TextField(
             controller: _searchCtrl,
             onChanged: _onSearchChanged,
-            style: AppTextStyles.bodyLg(color: context.appColors.onSurface),
+            style: AppTextStyles.bodyLg(color: colors.onSurface),
             decoration: InputDecoration(
-              hintText: 'Search notes, categories, #tags, or >500',
-              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'Search notes, #tags, or >500',
+              isDense: true,
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
               suffixIcon: filters.searchText.isNotEmpty
                   ? IconButton(
                       tooltip: 'Clear search',
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(Icons.close_rounded, size: 18),
                       onPressed: () {
                         _searchCtrl.clear();
                         _onSearchChanged('');
@@ -30,246 +74,609 @@ extension _HistoryScreenFilters on _HistoryScreenState {
                   : null,
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          const SizedBox(height: AppSpacing.xs + 2),
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
               children: [
-                _FilterChip(
-                  label: 'All Time',
-                  selected: filters.dateFilter == DateRangeFilterType.all,
-                  onSelected: (val) {
-                    if (val) _setDateFilter(DateRangeFilterType.all);
-                  },
+                _FilterTriggerButton(
+                  activeCount: activeCount,
+                  onTap: () => _showFiltersSheet(allTagsAsync),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: 'This Month',
-                  selected: filters.dateFilter == DateRangeFilterType.thisMonth,
-                  onSelected: (val) {
-                    if (val) _setDateFilter(DateRangeFilterType.thisMonth);
-                  },
+                const SizedBox(width: AppSpacing.xs + 2),
+                _ActivePill(
+                  icon: Icons.calendar_today_rounded,
+                  label: _dateLabel(filters),
+                  highlighted: filters.dateFilter != DateRangeFilterType.all,
+                  onTap: () => _showFiltersSheet(allTagsAsync),
+                  onRemove: filters.dateFilter != DateRangeFilterType.all
+                      ? () => _setDateFilter(DateRangeFilterType.all)
+                      : null,
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: 'Last Month',
-                  selected: filters.dateFilter == DateRangeFilterType.lastMonth,
-                  onSelected: (val) {
-                    if (val) _setDateFilter(DateRangeFilterType.lastMonth);
-                  },
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: 'Last 3 Months',
-                  selected:
-                      filters.dateFilter == DateRangeFilterType.last3Months,
-                  onSelected: (val) {
-                    if (val) _setDateFilter(DateRangeFilterType.last3Months);
-                  },
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: 'Custom Range',
-                  selected: filters.dateFilter == DateRangeFilterType.custom,
-                  onSelected: (val) {
-                    if (val) _pickCustomDate();
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.sort_rounded,
-                  size: 20,
-                  color: context.appColors.onSurfaceVariant,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: 'Newest',
-                  selected: filters.sortType == 0,
-                  onSelected: (val) {
-                    if (val) {
+                if (filters.sortType != 0) ...[
+                  const SizedBox(width: AppSpacing.xs + 2),
+                  _ActivePill(
+                    icon: Icons.sort_rounded,
+                    label: _sortLabel(filters.sortType),
+                    highlighted: true,
+                    onTap: () => _showFiltersSheet(allTagsAsync),
+                    onRemove: () {
                       AppHaptics.selectionClick();
                       ref
                           .read(historyFiltersProvider.notifier)
                           .update((f) => f.copyWith(sortType: 0));
-                    }
-                  },
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: 'Oldest',
-                  selected: filters.sortType == 1,
-                  onSelected: (val) {
-                    if (val) {
-                      AppHaptics.selectionClick();
-                      ref
-                          .read(historyFiltersProvider.notifier)
-                          .update((f) => f.copyWith(sortType: 1));
-                    }
-                  },
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: 'Price (High to Low)',
-                  selected: filters.sortType == 2,
-                  onSelected: (val) {
-                    if (val) {
-                      AppHaptics.selectionClick();
-                      ref
-                          .read(historyFiltersProvider.notifier)
-                          .update((f) => f.copyWith(sortType: 2));
-                    }
-                  },
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _FilterChip(
-                  label: 'Price (Low to High)',
-                  selected: filters.sortType == 3,
-                  onSelected: (val) {
-                    if (val) {
-                      AppHaptics.selectionClick();
-                      ref
-                          .read(historyFiltersProvider.notifier)
-                          .update((f) => f.copyWith(sortType: 3));
-                    }
-                  },
-                ),
+                    },
+                  ),
+                ],
+                for (final catId in filters.categoryIds) ...[
+                  const SizedBox(width: AppSpacing.xs + 2),
+                  _ActivePill(
+                    label: categories
+                            .where((c) => c.id == catId)
+                            .firstOrNull
+                            ?.name ??
+                        catId,
+                    highlighted: true,
+                    onTap: () => _showFiltersSheet(allTagsAsync),
+                    onRemove: () => _toggleCategory(catId),
+                  ),
+                ],
+                for (final tagId in filters.tagIds) ...[
+                  const SizedBox(width: AppSpacing.xs + 2),
+                  _ActivePill(
+                    label:
+                        '#${tags.where((t) => t.id == tagId).firstOrNull?.name ?? 'tag'}',
+                    highlighted: true,
+                    onTap: () => _showFiltersSheet(allTagsAsync),
+                    onRemove: () => _toggleTag(tagId),
+                  ),
+                ],
+                for (final accId in filters.accountIds) ...[
+                  const SizedBox(width: AppSpacing.xs + 2),
+                  _ActivePill(
+                    icon: Icons.account_balance_wallet_outlined,
+                    label: accounts
+                            .where((a) => a.id == accId)
+                            .firstOrNull
+                            ?.name ??
+                        'Account',
+                    highlighted: true,
+                    onTap: () => _showFiltersSheet(allTagsAsync),
+                    onRemove: () => _toggleAccount(accId),
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: ref.watch(categoryProvider).map((c) {
-                final isSelected = filters.categoryIds.contains(c.id);
-                return Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.sm),
-                  child: FilterChip(
-                    label: Text(c.name),
-                    selected: isSelected,
-                    onSelected: (_) => _toggleCategory(c.id),
-                    backgroundColor: context.appColors.surfaceContainerLowest,
-                    selectedColor: context.appColors.primaryContainer
-                        .withValues(alpha: 0.3),
-                    checkmarkColor: context.appColors.primary,
-                    labelStyle: AppTextStyles.labelCaps(
-                      color: isSelected
-                          ? context.appColors.primary
-                          : context.appColors.onSurfaceVariant,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showFiltersSheet(AsyncValue<List<dynamic>> allTagsAsync) async {
+    AppHaptics.selectionClick();
+    final colors = context.appColors;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: colors.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Consumer(
+          builder: (ctx, sheetRef, _) {
+            final filters = sheetRef.watch(historyFiltersProvider);
+            final categories = sheetRef.watch(categoryProvider);
+            final accounts = sheetRef.watch(activeAccountsProvider);
+            final tags = allTagsAsync.valueOrNull ?? const [];
+            final sheetColors = ctx.appColors;
+            final activeCount = _activeFilterCount(filters);
+
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.82,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(top: AppSpacing.sm),
+                        decoration: BoxDecoration(
+                          color:
+                              sheetColors.outlineVariant.withValues(alpha: 0.5),
+                          borderRadius: AppRadius.pill,
+                        ),
+                      ),
                     ),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
-                    side: BorderSide(
-                      color: isSelected
-                          ? context.appColors.primary
-                          : context.appColors.outlineVariant,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.sm,
+                        AppSpacing.xs,
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Filters & Sort',
+                            style: AppTextStyles.titleMd(
+                              color: sheetColors.onSurface,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (activeCount > 0)
+                            TextButton(
+                              onPressed: () {
+                                AppHaptics.selectionClick();
+                                _expandedMonths.clear();
+                                sheetRef
+                                    .read(historyFiltersProvider.notifier)
+                                    .update(
+                                      (f) => HistoryFilters(
+                                        searchText: f.searchText,
+                                      ),
+                                    );
+                              },
+                              child: const Text('Reset'),
+                            ),
+                          IconButton(
+                            tooltip: 'Close',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              }).toList(),
+                    const Divider(height: 1),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'DATE RANGE',
+                              style: AppTextStyles.labelCaps(
+                                color: sheetColors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: AppSpacing.xs + 2,
+                              runSpacing: AppSpacing.xs,
+                              children: [
+                                _FilterChip(
+                                  label: 'All Time',
+                                  selected: filters.dateFilter ==
+                                      DateRangeFilterType.all,
+                                  onSelected: (v) {
+                                    if (v) {
+                                      _setDateFilter(DateRangeFilterType.all);
+                                    }
+                                  },
+                                ),
+                                _FilterChip(
+                                  label: 'This Month',
+                                  selected: filters.dateFilter ==
+                                      DateRangeFilterType.thisMonth,
+                                  onSelected: (v) {
+                                    if (v) {
+                                      _setDateFilter(
+                                        DateRangeFilterType.thisMonth,
+                                      );
+                                    }
+                                  },
+                                ),
+                                _FilterChip(
+                                  label: 'Last Month',
+                                  selected: filters.dateFilter ==
+                                      DateRangeFilterType.lastMonth,
+                                  onSelected: (v) {
+                                    if (v) {
+                                      _setDateFilter(
+                                        DateRangeFilterType.lastMonth,
+                                      );
+                                    }
+                                  },
+                                ),
+                                _FilterChip(
+                                  label: 'Last 3 Months',
+                                  selected: filters.dateFilter ==
+                                      DateRangeFilterType.last3Months,
+                                  onSelected: (v) {
+                                    if (v) {
+                                      _setDateFilter(
+                                        DateRangeFilterType.last3Months,
+                                      );
+                                    }
+                                  },
+                                ),
+                                _FilterChip(
+                                  label: 'Custom Range',
+                                  selected: filters.dateFilter ==
+                                      DateRangeFilterType.custom,
+                                  onSelected: (v) {
+                                    if (v) _pickCustomDate();
+                                  },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              'SORT BY',
+                              style: AppTextStyles.labelCaps(
+                                color: sheetColors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: AppSpacing.xs + 2,
+                              runSpacing: AppSpacing.xs,
+                              children: [
+                                _FilterChip(
+                                  label: 'Newest',
+                                  selected: filters.sortType == 0,
+                                  onSelected: (v) {
+                                    if (v) {
+                                      AppHaptics.selectionClick();
+                                      sheetRef
+                                          .read(historyFiltersProvider.notifier)
+                                          .update((f) => f.copyWith(sortType: 0));
+                                    }
+                                  },
+                                ),
+                                _FilterChip(
+                                  label: 'Oldest',
+                                  selected: filters.sortType == 1,
+                                  onSelected: (v) {
+                                    if (v) {
+                                      AppHaptics.selectionClick();
+                                      sheetRef
+                                          .read(historyFiltersProvider.notifier)
+                                          .update((f) => f.copyWith(sortType: 1));
+                                    }
+                                  },
+                                ),
+                                _FilterChip(
+                                  label: 'Price: High to Low',
+                                  selected: filters.sortType == 2,
+                                  onSelected: (v) {
+                                    if (v) {
+                                      AppHaptics.selectionClick();
+                                      sheetRef
+                                          .read(historyFiltersProvider.notifier)
+                                          .update((f) => f.copyWith(sortType: 2));
+                                    }
+                                  },
+                                ),
+                                _FilterChip(
+                                  label: 'Price: Low to High',
+                                  selected: filters.sortType == 3,
+                                  onSelected: (v) {
+                                    if (v) {
+                                      AppHaptics.selectionClick();
+                                      sheetRef
+                                          .read(historyFiltersProvider.notifier)
+                                          .update((f) => f.copyWith(sortType: 3));
+                                    }
+                                  },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              'CATEGORIES',
+                              style: AppTextStyles.labelCaps(
+                                color: sheetColors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: AppSpacing.xs + 2,
+                              runSpacing: AppSpacing.xs,
+                              children: categories.map((c) {
+                                final isSelected =
+                                    filters.categoryIds.contains(c.id);
+                                return FilterChip(
+                                  label: Text(c.name),
+                                  selected: isSelected,
+                                  onSelected: (_) => _toggleCategory(c.id),
+                                  backgroundColor:
+                                      sheetColors.surfaceContainerLowest,
+                                  selectedColor: sheetColors.primaryContainer
+                                      .withValues(alpha: 0.3),
+                                  checkmarkColor: sheetColors.primary,
+                                  labelStyle: AppTextStyles.labelCaps(
+                                    color: isSelected
+                                        ? sheetColors.primary
+                                        : sheetColors.onSurfaceVariant,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: AppRadius.pill,
+                                  ),
+                                  side: BorderSide(
+                                    color: isSelected
+                                        ? sheetColors.primary
+                                        : sheetColors.outlineVariant,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            if (tags.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Text(
+                                'TAGS',
+                                style: AppTextStyles.labelCaps(
+                                  color: sheetColors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Wrap(
+                                spacing: AppSpacing.xs + 2,
+                                runSpacing: AppSpacing.xs,
+                                children: tags.map((t) {
+                                  final isSelected =
+                                      filters.tagIds.contains(t.id);
+                                  return FilterChip(
+                                    label: Text('#${t.name}'),
+                                    selected: isSelected,
+                                    onSelected: (_) => _toggleTag(t.id),
+                                    backgroundColor:
+                                        sheetColors.surfaceContainerLowest,
+                                    selectedColor: sheetColors.primaryContainer
+                                        .withValues(alpha: 0.3),
+                                    checkmarkColor: sheetColors.primary,
+                                    labelStyle: AppTextStyles.labelCaps(
+                                      color: isSelected
+                                          ? sheetColors.primary
+                                          : sheetColors.onSurfaceVariant,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: AppRadius.pill,
+                                    ),
+                                    side: BorderSide(
+                                      color: isSelected
+                                          ? sheetColors.primary
+                                          : sheetColors.outlineVariant,
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                            if (accounts.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Text(
+                                'ACCOUNTS',
+                                style: AppTextStyles.labelCaps(
+                                  color: sheetColors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Wrap(
+                                spacing: AppSpacing.xs + 2,
+                                runSpacing: AppSpacing.xs,
+                                children: accounts.map((a) {
+                                  final isSelected =
+                                      filters.accountIds.contains(a.id);
+                                  return FilterChip(
+                                    avatar: Icon(a.type.icon, size: 15),
+                                    label: Text(a.name),
+                                    selected: isSelected,
+                                    onSelected: (_) => _toggleAccount(a.id),
+                                    backgroundColor:
+                                        sheetColors.surfaceContainerLowest,
+                                    selectedColor: sheetColors
+                                        .secondaryContainer
+                                        .withValues(alpha: 0.3),
+                                    checkmarkColor: sheetColors.secondary,
+                                    labelStyle: AppTextStyles.labelCaps(
+                                      color: isSelected
+                                          ? sheetColors.secondary
+                                          : sheetColors.onSurfaceVariant,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: AppRadius.pill,
+                                    ),
+                                    side: BorderSide(
+                                      color: isSelected
+                                          ? sheetColors.secondary
+                                          : sheetColors.outlineVariant,
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.xs,
+                        AppSpacing.md,
+                        AppSpacing.md,
+                      ),
+                      child: FilledButton(
+                        onPressed: () {
+                          AppHaptics.lightImpact();
+                          Navigator.pop(ctx);
+                        },
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.pill,
+                          ),
+                        ),
+                        child: Text(
+                          activeCount > 0
+                              ? 'Show Results ($activeCount active)'
+                              : 'Show Results',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _FilterTriggerButton extends StatelessWidget {
+  final int activeCount;
+  final VoidCallback onTap;
+
+  const _FilterTriggerButton({
+    required this.activeCount,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final hasActive = activeCount > 0;
+    return Material(
+      color: hasActive
+          ? colors.primaryContainer.withValues(alpha: 0.22)
+          : colors.surfaceContainerLowest,
+      borderRadius: AppRadius.pill,
+      child: InkWell(
+        borderRadius: AppRadius.pill,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.pill,
+            border: Border.all(
+              color: hasActive ? colors.primary : colors.outlineVariant,
             ),
           ),
-          allTagsAsync.when(
-            loading: () => const SizedBox.shrink(),
-            error: (_, __) => const SizedBox.shrink(),
-            data: (tags) {
-              if (tags.isEmpty) return const SizedBox.shrink();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: AppSpacing.sm),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: tags.map((t) {
-                        final isSelected = filters.tagIds.contains(t.id);
-                        return Padding(
-                          padding: const EdgeInsets.only(right: AppSpacing.sm),
-                          child: FilterChip(
-                            label: Text('#${t.name}'),
-                            selected: isSelected,
-                            onSelected: (_) => _toggleTag(t.id),
-                            backgroundColor:
-                                context.appColors.surfaceContainerLowest,
-                            selectedColor: context.appColors.primaryContainer
-                                .withValues(alpha: 0.3),
-                            checkmarkColor: context.appColors.primary,
-                            labelStyle: AppTextStyles.labelCaps(
-                              color: isSelected
-                                  ? context.appColors.primary
-                                  : context.appColors.onSurfaceVariant,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppRadius.pill,
-                            ),
-                            side: BorderSide(
-                              color: isSelected
-                                  ? context.appColors.primary
-                                  : context.appColors.outlineVariant,
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.tune_rounded,
+                size: 16,
+                color: hasActive ? colors.primary : colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Filters',
+                style: AppTextStyles.labelCaps(
+                  color: hasActive ? colors.primary : colors.onSurface,
+                ).copyWith(fontWeight: FontWeight.w700),
+              ),
+              if (hasActive) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
                   ),
-                ],
-              );
-            },
-          ),
-          Consumer(
-            builder: (context, ref, _) {
-              final accounts = ref.watch(activeAccountsProvider);
-              if (accounts.isEmpty) return const SizedBox.shrink();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: AppSpacing.sm),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: accounts.map((a) {
-                        final isSelected = filters.accountIds.contains(a.id);
-                        return Padding(
-                          padding: const EdgeInsets.only(right: AppSpacing.sm),
-                          child: FilterChip(
-                            avatar: Icon(a.type.icon, size: 15),
-                            label: Text(a.name),
-                            selected: isSelected,
-                            onSelected: (_) => _toggleAccount(a.id),
-                            backgroundColor:
-                                context.appColors.surfaceContainerLowest,
-                            selectedColor: context.appColors.secondaryContainer
-                                .withValues(alpha: 0.3),
-                            checkmarkColor: context.appColors.secondary,
-                            labelStyle: AppTextStyles.labelCaps(
-                              color: isSelected
-                                  ? context.appColors.secondary
-                                  : context.appColors.onSurfaceVariant,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppRadius.pill,
-                            ),
-                            side: BorderSide(
-                              color: isSelected
-                                  ? context.appColors.secondary
-                                  : context.appColors.outlineVariant,
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
+                  decoration: BoxDecoration(
+                    color: colors.primary,
+                    borderRadius: AppRadius.pill,
                   ),
-                ],
-              );
-            },
+                  child: Text(
+                    '$activeCount',
+                    style: AppTextStyles.labelCaps(
+                      color: colors.onPrimaryContainer,
+                    ).copyWith(fontSize: 10, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivePill extends StatelessWidget {
+  final IconData? icon;
+  final String label;
+  final bool highlighted;
+  final VoidCallback onTap;
+  final VoidCallback? onRemove;
+
+  const _ActivePill({
+    this.icon,
+    required this.label,
+    required this.highlighted,
+    required this.onTap,
+    this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Material(
+      color: highlighted
+          ? colors.primaryContainer.withValues(alpha: 0.14)
+          : colors.surfaceContainerLowest,
+      borderRadius: AppRadius.pill,
+      child: InkWell(
+        borderRadius: AppRadius.pill,
+        onTap: onTap,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(
+            10,
+            0,
+            onRemove != null ? 6 : 10,
+            0,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.pill,
+            border: Border.all(
+              color: highlighted
+                  ? colors.primary.withValues(alpha: 0.6)
+                  : colors.outlineVariant,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 13,
+                  color: highlighted ? colors.primary : colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: AppTextStyles.labelCaps(
+                  color: highlighted ? colors.primary : colors.onSurfaceVariant,
+                ).copyWith(fontWeight: FontWeight.w600),
+              ),
+              if (onRemove != null) ...[
+                const SizedBox(width: 4),
+                GestureDetector(
+                  onTap: onRemove,
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 14,
+                    color: colors.primary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

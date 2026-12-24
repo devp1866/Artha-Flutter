@@ -281,129 +281,176 @@ extension _HistoryScreenActions on _HistoryScreenState {
 
     final filters = ref.read(historyFiltersProvider);
     final isAmountSort = filters.sortType == 2 || filters.sortType == 3;
-    final List<_HistoryListItem> flatList = [];
 
-    if (isAmountSort) {
-      for (int j = 0; j < state.expenses.length; j++) {
-        flatList.add(
-          _HistoryListItem(
-            isHeader: false,
-            expense: state.expenses[j],
-            isLastInGroup: false,
-            isFirstInList: j == 0,
-          ),
-        );
-      }
-    } else {
-      final grouped = _groupByMonth(state.expenses);
-
-      if (_expandedMonths.isEmpty && grouped.isNotEmpty) {
-        _expandedMonths.add(grouped.first.label);
-      }
-
-      for (int i = 0; i < grouped.length; i++) {
-        final group = grouped[i];
-        final isExpanded = _expandedMonths.contains(group.label);
-
-        flatList.add(
-          _HistoryListItem(
-            isHeader: true,
-            group: group,
-            isExpanded: isExpanded,
-            isFirstInList: i == 0,
-          ),
-        );
-
-        if (isExpanded) {
-          for (int j = 0; j < group.expenses.length; j++) {
-            flatList.add(
-              _HistoryListItem(
-                isHeader: false,
-                expense: group.expenses[j],
-                isLastInGroup: j == group.expenses.length - 1,
-                isFirstInList: false,
-              ),
-            );
+    Widget buildFooter() {
+      if (!state.isLoadingMore && !state.allFetched) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(historyPaginatedProvider.notifier).loadMore();
           }
-        }
+        });
       }
+      if (state.isLoadingMore || !state.allFetched) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
+      if (state.allFetched && state.expenses.isNotEmpty) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(0, AppSpacing.lg, 0, 100),
+          child: Center(
+            child: Text(
+              '${state.expenses.length} transactions loaded',
+              style: AppTextStyles.labelCaps(
+                color: context.appColors.outline,
+              ),
+            ),
+          ),
+        );
+      }
+      return const SizedBox.shrink();
     }
 
-    return [
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.md,
-        ),
-        sliver: SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, i) {
-              if (i == flatList.length) {
-                if (!state.isLoadingMore && !state.allFetched) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) {
-                      ref.read(historyPaginatedProvider.notifier).loadMore();
-                    }
-                  });
-                }
-                if (state.isLoadingMore || !state.allFetched) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                if (state.allFetched && state.expenses.isNotEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(0, AppSpacing.lg, 0, 100),
-                    child: Center(
-                      child: Text(
-                        '${state.expenses.length} transactions loaded',
-                        style: AppTextStyles.labelCaps(
-                          color: context.appColors.outline,
-                        ),
-                      ),
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
-              }
-
-              final item = flatList[i];
-              if (item.isHeader) {
-                return Padding(
-                  padding: EdgeInsets.only(
-                    top: item.isFirstInList ? 0 : AppSpacing.sm,
-                  ),
-                  child: _MonthHeader(
-                    group: item.group!,
-                    isExpanded: item.isExpanded,
-                    onTap: () {
-                      _rebuild(() {
-                        if (_expandedMonths.contains(item.group!.label)) {
-                          _expandedMonths.remove(item.group!.label);
-                        } else {
-                          _expandedMonths.add(item.group!.label);
-                        }
-                      });
-                    },
-                  ),
-                );
-              } else {
-                final exp = item.expense!;
+    if (isAmountSort) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.md,
+          ),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, i) {
+                if (i == state.expenses.length) return buildFooter();
+                final exp = state.expenses[i];
                 return _SwipeableTransactionRow(
+                  key: ValueKey('tx_${exp.id}'),
                   expense: exp,
-                  isLast: item.isLastInGroup,
+                  isLast: i == state.expenses.length - 1,
                   isSelectionMode: _isSelectionMode,
                   isSelected: _selectedIds.contains(exp.id),
                   onToggleSelect: () => _toggleSelected(exp.id),
                   onEnterSelectionMode: () => _enterSelectionMode(exp.id),
                 );
-              }
-            },
-            childCount: flatList.length + 1,
+              },
+              childCount: state.expenses.length + 1,
+            ),
           ),
         ),
-      ),
+      ];
+    }
+
+    final grouped = _groupByMonth(state.expenses);
+    final validKeys = grouped.map((g) => g.key).toSet();
+    _expandedMonths.removeWhere((k) => !validKeys.contains(k));
+    if (_expandedMonths.isEmpty && grouped.isNotEmpty) {
+      _expandedMonths.add(grouped.first.key);
+    }
+
+    return [
+      for (int i = 0; i < grouped.length; i++)
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            i == 0 ? AppSpacing.md : AppSpacing.sm,
+            AppSpacing.md,
+            0,
+          ),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              SliverPersistentHeader(
+                pinned: _expandedMonths.contains(grouped[i].key),
+                delegate: _MonthHeaderDelegate(
+                  keyValue: grouped[i].key,
+                  group: grouped[i],
+                  isExpanded: _expandedMonths.contains(grouped[i].key),
+                  backgroundColor: context.appColors.background,
+                  onTap: () {
+                    final key = grouped[i].key;
+                    _rebuild(() {
+                      if (_expandedMonths.contains(key)) {
+                        _expandedMonths.remove(key);
+                      } else {
+                        _expandedMonths.add(key);
+                      }
+                    });
+                  },
+                ),
+              ),
+              if (_expandedMonths.contains(grouped[i].key))
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, j) {
+                      final exp = grouped[i].expenses[j];
+                      return _SwipeableTransactionRow(
+                        key: ValueKey('tx_${exp.id}'),
+                        expense: exp,
+                        isLast: j == grouped[i].expenses.length - 1,
+                        isSelectionMode: _isSelectionMode,
+                        isSelected: _selectedIds.contains(exp.id),
+                        onToggleSelect: () => _toggleSelected(exp.id),
+                        onEnterSelectionMode: () =>
+                            _enterSelectionMode(exp.id),
+                      );
+                    },
+                    childCount: grouped[i].expenses.length,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      SliverToBoxAdapter(child: buildFooter()),
     ];
+  }
+}
+
+class _MonthHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final String keyValue;
+  final _MonthGroup group;
+  final bool isExpanded;
+  final Color backgroundColor;
+  final VoidCallback onTap;
+
+  static const double _extent = 76.0;
+
+  const _MonthHeaderDelegate({
+    required this.keyValue,
+    required this.group,
+    required this.isExpanded,
+    required this.backgroundColor,
+    required this.onTap,
+  });
+
+  @override
+  double get minExtent => _extent;
+
+  @override
+  double get maxExtent => _extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return ColoredBox(
+      color: backgroundColor,
+      child: _MonthHeader(
+        key: ValueKey('month_$keyValue'),
+        group: group,
+        isExpanded: isExpanded,
+        onTap: onTap,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _MonthHeaderDelegate oldDelegate) {
+    return oldDelegate.keyValue != keyValue ||
+        oldDelegate.isExpanded != isExpanded ||
+        oldDelegate.group.total != group.total ||
+        oldDelegate.group.expenses.length != group.expenses.length ||
+        oldDelegate.backgroundColor != backgroundColor;
   }
 }
