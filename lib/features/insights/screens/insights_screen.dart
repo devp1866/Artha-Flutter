@@ -9,9 +9,11 @@ import '../../../core/services/app_haptics.dart';
 import '../../../core/services/entitlement_service.dart';
 import '../../../core/services/report_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../../analytics/models/budget.dart';
 import '../../analytics/providers/budget_provider.dart';
@@ -54,7 +56,7 @@ final _recapBudgetsProvider =
 });
 
 class _InsightsShimmer extends StatelessWidget {
-  const _InsightsShimmer();
+  const _InsightsShimmer({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -203,19 +205,23 @@ class InsightsScreen extends ConsumerWidget {
               unselectedLabelColor: context.appColors.onSurfaceVariant,
               indicatorColor: context.appColors.primary,
               indicatorWeight: 3,
-              labelStyle:
-                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              unselectedLabelStyle: const TextStyle(fontSize: 15),
+              labelStyle: AppTextStyles.labelLg(),
+              unselectedLabelStyle: AppTextStyles.labelLg()
+                  .copyWith(fontWeight: FontWeight.w500),
               dividerColor: context.appColors.outlineVariant,
             ),
             Expanded(
-              child: allAsync.when(
-                loading: () => const _InsightsShimmer(),
-                error: (e, _) => AppErrorView(
-                  message: 'Unable to load insights.',
-                  onRetry: () => ref.invalidate(allExpensesProvider),
-                ),
-                data: (allExpenses) {
+              child: SmoothStateSwitcher(
+                alignment: Alignment.topCenter,
+                child: allAsync.when(
+                  loading: () =>
+                      const _InsightsShimmer(key: ValueKey('ins_all_loading')),
+                  error: (e, _) => AppErrorView(
+                    key: const ValueKey('ins_all_error'),
+                    message: 'Unable to load insights.',
+                    onRetry: () => ref.invalidate(allExpensesProvider),
+                  ),
+                  data: (allExpenses) {
                   final endDate = DateTime(
                       selectedMonth.year, selectedMonth.month + 1, 0, 23, 59, 59);
                   final startDate =
@@ -243,16 +249,28 @@ class InsightsScreen extends ConsumerWidget {
                         orElse: () => null,
                       );
 
-                  return insightAsync.when(
-                    loading: () => const _InsightsShimmer(),
-                    error: (e, _) => AppErrorView(
-                      message: 'Failed to compute insights.',
-                      onRetry: () =>
-                          ref.invalidate(insightTipFutureProvider(selectedMonth)),
+                  return SmoothStateSwitcher(
+                    key: ValueKey(
+                      'ins_month_${selectedMonth.year}_${selectedMonth.month}',
                     ),
-                    data: (insightData) {
-                      return TabBarView(
-                        physics: const NeverScrollableScrollPhysics(),
+                    alignment: Alignment.topCenter,
+                    child: insightAsync.when(
+                      loading: () => const _InsightsShimmer(
+                        key: ValueKey('ins_tip_loading'),
+                      ),
+                      error: (e, _) => AppErrorView(
+                        key: const ValueKey('ins_tip_error'),
+                        message: 'Failed to compute insights.',
+                        onRetry: () => ref.invalidate(
+                          insightTipFutureProvider(selectedMonth),
+                        ),
+                      ),
+                      data: (insightData) {
+                        return TabBarView(
+                          key: ValueKey(
+                            'ins_data_${selectedMonth.year}_${selectedMonth.month}',
+                          ),
+                          physics: const NeverScrollableScrollPhysics(),
                         children: [
                           // Tab 1: Overview
                           SingleChildScrollView(
@@ -432,11 +450,22 @@ class InsightsScreen extends ConsumerWidget {
                                       const SizedBox(height: AppSpacing.sm),
                                       SizedBox(
                                         height: 200,
-                                        child: trendMonths.isEmpty
-                                            ? const ChartEmpty(
-                                                label: 'No data yet')
-                                            : SpendingLineChart(
-                                                months: trendMonths),
+                                        child: SmoothStateSwitcher(
+                                          duration: AppMotion.fast,
+                                          child: trendMonths.isEmpty
+                                              ? const ChartEmpty(
+                                                  key: ValueKey('trend_empty'),
+                                                  label: 'No data yet',
+                                                )
+                                              : RepaintBoundary(
+                                                  key: ValueKey(
+                                                    'trend_$trendDuration',
+                                                  ),
+                                                  child: SpendingLineChart(
+                                                    months: trendMonths,
+                                                  ),
+                                                ),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -464,8 +493,11 @@ class InsightsScreen extends ConsumerWidget {
                                   child: periodExpenses.isEmpty
                                       ? const ChartEmpty(
                                           label: 'No expenses this period')
-                                      : CategoryPieSection(
-                                          expenses: periodExpenses),
+                                      : RepaintBoundary(
+                                          child: CategoryPieSection(
+                                            expenses: periodExpenses,
+                                          ),
+                                        ),
                                 ),
                                 const SizedBox(height: AppSpacing.md),
                                 SpendingPatternsGrid(
@@ -478,9 +510,11 @@ class InsightsScreen extends ConsumerWidget {
                           ),
                         ],
                       );
-                    },
+                      },
+                    ),
                   );
                 },
+              ),
               ),
             ),
           ],

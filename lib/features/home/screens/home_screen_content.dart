@@ -4,7 +4,7 @@ class _HomeContent extends ConsumerWidget {
   final List<Expense> expenses;
   final VoidCallback onAdd;
 
-  const _HomeContent({required this.expenses, required this.onAdd});
+  const _HomeContent({super.key, required this.expenses, required this.onAdd});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,8 +81,8 @@ class _HomeContent extends ConsumerWidget {
           return [
             SliverToBoxAdapter(
               child: AnimatedSize(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
+                duration: AppMotion.of(context, AppMotion.slow),
+                curve: AppMotion.curveOf(context, AppMotion.emphasized),
                 child: topCategories.length <= 1
                     ? const SizedBox(width: double.infinity)
                     : SizedBox(

@@ -157,11 +157,13 @@ class _CategoryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
+    return PressScale(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.fast),
+          curve: AppMotion.curveOf(context, AppMotion.standard),
+          decoration: BoxDecoration(
           color: isSelected
               ? context.appColors.primaryContainer
               : Colors.transparent,
@@ -216,6 +218,7 @@ class _CategoryButton extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ],
+        ),
         ),
       ),
     );

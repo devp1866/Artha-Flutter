@@ -7,7 +7,12 @@ import '../../../core/errors/app_error.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/providers/currency_provider.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion/animated_money_text.dart';
+import '../../../core/widgets/motion/press_scale.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
+import '../../../core/widgets/motion/staggered_entrance.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/month_year_picker.dart';
@@ -61,24 +66,24 @@ class HomeScreen extends ConsumerWidget {
     final now = DateTime.now();
     final hour = now.hour;
     String greeting;
-    String timeEmoji;
+    IconData timeIcon;
     List<Color> moodColors;
 
     if (hour >= 5 && hour < 12) {
       greeting = 'Good morning';
-      timeEmoji = '🌅';
+      timeIcon = Icons.wb_twilight_rounded;
       moodColors = const [Color(0xFFF59E0B), Color(0xFFFB7185)];
     } else if (hour >= 12 && hour < 17) {
       greeting = 'Good afternoon';
-      timeEmoji = '☀️';
+      timeIcon = Icons.wb_sunny_rounded;
       moodColors = const [Color(0xFF06B6D4), Color(0xFF10B981)];
     } else if (hour >= 17 && hour < 21) {
       greeting = 'Good evening';
-      timeEmoji = '🌆';
+      timeIcon = Icons.wb_twilight_rounded;
       moodColors = const [Color(0xFF8B5CF6), Color(0xFFEC4899)];
     } else {
       greeting = 'Good night';
-      timeEmoji = '🌙';
+      timeIcon = Icons.nights_stay_rounded;
       moodColors = const [Color(0xFF6366F1), Color(0xFF38BDF8)];
     }
 
@@ -134,8 +139,12 @@ class HomeScreen extends ConsumerWidget {
                     softWrap: false,
                   ),
                 ),
-                const SizedBox(width: 4),
-                Text(timeEmoji, style: const TextStyle(fontSize: 14)),
+                const SizedBox(width: 6),
+                Icon(
+                  timeIcon,
+                  size: 18,
+                  color: moodColors[0],
+                ),
               ],
             ),
             const SizedBox(height: 1),
@@ -210,18 +219,26 @@ class HomeScreen extends ConsumerWidget {
           const OfflineSyncBadge(),
           const _MonthPill(),
           Expanded(
-            child: expensesAsync.when(
-              loading: () => const HomeShimmer(),
-              error: (e, _) => AppErrorView(
-                message: 'Unable to load expenses.',
-                onRetry: () => ref.invalidate(monthlyExpensesProvider),
+            child: SmoothStateSwitcher(
+              alignment: Alignment.topCenter,
+              child: expensesAsync.when(
+                loading: () => const HomeShimmer(key: ValueKey('home_loading')),
+                error: (e, _) => AppErrorView(
+                  key: const ValueKey('home_error'),
+                  message: 'Unable to load expenses.',
+                  onRetry: () => ref.invalidate(monthlyExpensesProvider),
+                ),
+                data: (expenses) => expenses.isEmpty
+                    ? _EmptyState(
+                        key: const ValueKey('home_empty'),
+                        onAdd: () => context.push(AppRoutes.addExpense),
+                      )
+                    : _HomeContent(
+                        key: const ValueKey('home_data'),
+                        expenses: expenses,
+                        onAdd: () => context.push(AppRoutes.addExpense),
+                      ),
               ),
-              data: (expenses) => expenses.isEmpty
-                  ? _EmptyState(onAdd: () => context.push(AppRoutes.addExpense))
-                  : _HomeContent(
-                      expenses: expenses,
-                      onAdd: () => context.push(AppRoutes.addExpense),
-                    ),
             ),
           ),
         ],

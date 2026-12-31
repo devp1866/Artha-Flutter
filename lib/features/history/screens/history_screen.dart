@@ -10,7 +10,9 @@ import '../../../core/router/app_router.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/services/csv_export_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
@@ -146,10 +148,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       lastDate: DateTime(2100),
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
-          colorScheme: ColorScheme.dark(
-            primary: colors.primaryContainer,
-            surface: colors.surfaceContainer,
-          ),
+          colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                primary: colors.primaryContainer,
+                onPrimary: colors.onPrimaryContainer,
+                surface: colors.surfaceContainer,
+                onSurface: colors.onSurface,
+              ),
         ),
         child: child!,
       ),
@@ -236,54 +240,68 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         loadedIds.every(_selectedIds.contains);
     final selectedItems = _selectedExpenses(paginatedState.expenses);
 
+    final showBulkBar = _isSelectionMode && selectedItems.isNotEmpty;
+    final bulkBarBottom = MediaQuery.of(context).padding.bottom + 84.0;
+    final motionFast = AppMotion.of(context, AppMotion.fast);
+    final motionCurve = AppMotion.curveOf(context, AppMotion.standard);
+
     return Scaffold(
-      appBar: _isSelectionMode
-          ? AppBar(
-              leading: IconButton(
-                icon: const Icon(Icons.close_rounded),
-                tooltip: 'Cancel selection',
-                onPressed: _exitSelectionMode,
-              ),
-              title: Text('${_selectedIds.length} selected'),
-              centerTitle: true,
-              actions: [
-                IconButton(
-                  icon: Icon(
-                    allVisibleSelected
-                        ? Icons.deselect_rounded
-                        : Icons.select_all_rounded,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: SmoothStateSwitcher(
+          duration: AppMotion.fast,
+          child: _isSelectionMode
+              ? AppBar(
+                  key: const ValueKey('history_appbar_selection'),
+                  leading: IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    tooltip: 'Cancel selection',
+                    onPressed: _exitSelectionMode,
                   ),
-                  tooltip: allVisibleSelected
-                      ? 'Clear selection'
-                      : 'Select all visible',
-                  onPressed: () => _selectAllVisible(paginatedState.expenses),
+                  title: Text('${_selectedIds.length} selected'),
+                  centerTitle: true,
+                  actions: [
+                    IconButton(
+                      icon: Icon(
+                        allVisibleSelected
+                            ? Icons.deselect_rounded
+                            : Icons.select_all_rounded,
+                      ),
+                      tooltip: allVisibleSelected
+                          ? 'Clear selection'
+                          : 'Select all visible',
+                      onPressed: () =>
+                          _selectAllVisible(paginatedState.expenses),
+                    ),
+                  ],
+                )
+              : AppBar(
+                  key: const ValueKey('history_appbar_default'),
+                  title: const Text('History'),
+                  centerTitle: true,
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.checklist_rounded),
+                      tooltip: 'Select Multiple',
+                      onPressed: () => _enterSelectionMode(),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.auto_mode_rounded),
+                      tooltip: 'Catch-Up Mode',
+                      onPressed: () {
+                        AppHaptics.lightImpact();
+                        context.push(AppRoutes.catchUp);
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.download_rounded),
+                      tooltip: 'Export CSV',
+                      onPressed: _exportCsv,
+                    ),
+                  ],
                 ),
-              ],
-            )
-          : AppBar(
-              title: const Text('History'),
-              centerTitle: true,
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.checklist_rounded),
-                  tooltip: 'Select Multiple',
-                  onPressed: () => _enterSelectionMode(),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.auto_mode_rounded),
-                  tooltip: 'Catch-Up Mode',
-                  onPressed: () {
-                    AppHaptics.lightImpact();
-                    context.push(AppRoutes.catchUp);
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.download_rounded),
-                  tooltip: 'Export CSV',
-                  onPressed: _exportCsv,
-                ),
-              ],
-            ),
+        ),
+      ),
       body: Stack(
         children: [
           CustomScrollView(
@@ -310,19 +328,32 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ..._buildSliverResults(paginatedState),
             ],
           ),
-          if (_isSelectionMode && selectedItems.isNotEmpty)
-            Positioned(
-              left: AppSpacing.md,
-              right: AppSpacing.md,
-              bottom: 92,
-              child: _BulkActionBar(
-                count: selectedItems.length,
-                isBusy: _isBulkBusy,
-                onChangeCategory: () => _showBulkCategorySheet(selectedItems),
-                onApplyTag: () => _showBulkTagSheet(selectedItems),
-                onDelete: () => _confirmBulkDelete(selectedItems),
+          Positioned(
+            left: AppSpacing.md,
+            right: AppSpacing.md,
+            bottom: bulkBarBottom,
+            child: IgnorePointer(
+              ignoring: !showBulkBar,
+              child: AnimatedSlide(
+                duration: motionFast,
+                curve: motionCurve,
+                offset: showBulkBar ? Offset.zero : const Offset(0, 0.35),
+                child: AnimatedOpacity(
+                  duration: motionFast,
+                  curve: motionCurve,
+                  opacity: showBulkBar ? 1.0 : 0.0,
+                  child: _BulkActionBar(
+                    count: selectedItems.length,
+                    isBusy: _isBulkBusy,
+                    onChangeCategory: () =>
+                        _showBulkCategorySheet(selectedItems),
+                    onApplyTag: () => _showBulkTagSheet(selectedItems),
+                    onDelete: () => _confirmBulkDelete(selectedItems),
+                  ),
+                ),
               ),
             ),
+          ),
         ],
       ),
     );

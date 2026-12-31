@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/providers/currency_provider.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/motion/press_scale.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/month_year_picker.dart';
@@ -138,31 +140,34 @@ class TrendSelector extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: _options.map((opt) {
           final isSelected = opt.$1 == current;
-          return GestureDetector(
-            onTap: () {
-              if (!isSelected) {
-                AppHaptics.selectionClick();
-                onChanged(opt.$1);
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color:
-                    isSelected ? colors.primaryContainer : Colors.transparent,
-                borderRadius: AppRadius.pill,
-              ),
-              child: Text(
-                opt.$2,
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected
-                      ? colors.onPrimaryContainer
-                      : colors.onSurfaceVariant,
+          return PressScale(
+            child: GestureDetector(
+              onTap: () {
+                if (!isSelected) {
+                  AppHaptics.selectionClick();
+                  onChanged(opt.$1);
+                }
+              },
+              child: AnimatedContainer(
+                duration: AppMotion.of(context, AppMotion.fast),
+                curve: AppMotion.curveOf(context, AppMotion.standard),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color:
+                      isSelected ? colors.primaryContainer : Colors.transparent,
+                  borderRadius: AppRadius.pill,
+                ),
+                child: Text(
+                  opt.$2,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected
+                        ? colors.onPrimaryContainer
+                        : colors.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
@@ -687,9 +692,10 @@ class HealthScoreTrendChart extends ConsumerWidget {
               return FlSpot(e.key.toDouble(), e.value.healthScore.toDouble());
             }).toList();
 
-            return LineChart(
-              LineChartData(
-                minY: 0,
+            return RepaintBoundary(
+              child: LineChart(
+                LineChartData(
+                  minY: 0,
                 maxY: maxY,
                 gridData: FlGridData(
                   show: true,
@@ -777,6 +783,7 @@ class HealthScoreTrendChart extends ConsumerWidget {
                     ),
                   ),
                 ],
+              ),
               ),
             );
           },

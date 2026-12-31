@@ -13,7 +13,9 @@ import '../../../core/services/notification_service.dart';
 import '../../../core/services/receipt_ocr_service.dart';
 import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion/press_scale.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/math_evaluator.dart';
 import '../../../core/utils/money.dart';
@@ -161,15 +163,22 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                     selectedDate: _selectedDate,
                     onDateTap: _pickDate,
                   ),
-                  if (!isEditing && _clipboardAlert != null) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    _ClipboardAlertPill(
-                      alert: _clipboardAlert!,
-                      currencyCode: ref.watch(currencyProvider),
-                      onApply: () => _applyParsedAlert(_clipboardAlert!),
-                      onDismiss: () => setState(() => _clipboardAlert = null),
-                    ),
-                  ],
+                  AnimatedSize(
+                    duration: AppMotion.of(context, AppMotion.medium),
+                    curve: AppMotion.curveOf(context, AppMotion.emphasized),
+                    child: (!isEditing && _clipboardAlert != null)
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: _ClipboardAlertPill(
+                              alert: _clipboardAlert!,
+                              currencyCode: ref.watch(currencyProvider),
+                              onApply: () => _applyParsedAlert(_clipboardAlert!),
+                              onDismiss: () =>
+                                  setState(() => _clipboardAlert = null),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                   const SizedBox(height: AppSpacing.stackGap),
                   _CategoryGrid(
                     selected: _selectedCategoryId,
@@ -183,8 +192,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                     },
                   ),
                   AnimatedSize(
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeInOut,
+                    duration: AppMotion.of(context, AppMotion.medium),
+                    curve: AppMotion.curveOf(context, AppMotion.emphasized),
                     child: _selectedCategoryId == 'other'
                         ? Padding(
                             padding: const EdgeInsets.only(top: AppSpacing.md),
@@ -414,7 +423,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: AppRadius.buttonLarge,
-                    boxShadow: AppTheme.indigoGlowShadow,
+                    boxShadow: AppTheme.indigoGlowFor(context.appColors),
                   ),
                   child: FilledButton(
                     onPressed:
@@ -430,7 +439,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                           )
                         : Text(
                             isEditing ? 'Update Expense' : 'Save Expense',
-                            style: AppTextStyles.titleMd(
+                            style: AppTextStyles.labelLg(
                               color: context.appColors.onPrimaryContainer,
                             ),
                           ),

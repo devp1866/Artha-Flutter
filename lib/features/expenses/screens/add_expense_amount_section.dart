@@ -64,151 +64,163 @@ class _AmountSection extends ConsumerWidget {
             ),
           ],
         ),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: controller,
-          builder: (context, value, _) {
-            final text = value.text.trim();
-            final containsOp = text.contains(RegExp(r'[+\-*/×÷]'));
-            if (!containsOp) return const SizedBox(height: AppSpacing.xs);
-            final result = MathEvaluator.evaluateMoney(text);
-            if (result == null) return const SizedBox(height: AppSpacing.xs);
+        AnimatedSize(
+          duration: AppMotion.of(context, AppMotion.fast),
+          curve: AppMotion.curveOf(context, AppMotion.standard),
+          child: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, _) {
+              final text = value.text.trim();
+              final containsOp = text.contains(RegExp(r'[+\-*/×÷]'));
+              if (!containsOp) return const SizedBox(height: AppSpacing.xs);
+              final result = MathEvaluator.evaluateMoney(text);
+              if (result == null) return const SizedBox(height: AppSpacing.xs);
 
-            return Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 8),
-              child: GestureDetector(
-                onTap: () {
-                  AppHaptics.lightImpact();
-                  controller.text = result.toInputString();
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.appColors.primaryContainer
-                        .withValues(alpha: 0.15),
-                    borderRadius: AppRadius.pill,
-                    border: Border.all(
-                      color: context.appColors.primaryContainer
-                          .withValues(alpha: 0.3),
+              return Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 8),
+                child: PressScale(
+                  child: GestureDetector(
+                    onTap: () {
+                      AppHaptics.lightImpact();
+                      controller.text = result.toInputString();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.appColors.primaryContainer
+                            .withValues(alpha: 0.15),
+                        borderRadius: AppRadius.pill,
+                        border: Border.all(
+                          color: context.appColors.primaryContainer
+                              .withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.functions_rounded,
+                            size: 14,
+                            color: context.appColors.primaryContainer,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '= ${formatCurrency(result, currencyCode)}',
+                            style: AppTextStyles.dataMono(
+                              color: context.appColors.primaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '(tap to apply)',
+                            style: AppTextStyles.labelCaps(
+                              color: context.appColors.onSurfaceVariant
+                                  .withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.functions_rounded,
-                        size: 14,
-                        color: context.appColors.primaryContainer,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '= ${formatCurrency(result, currencyCode)}',
-                        style: AppTextStyles.dataMono(
-                          color: context.appColors.primaryContainer,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '(tap to apply)',
-                        style: AppTextStyles.labelCaps(
-                          color: context.appColors.onSurfaceVariant
-                              .withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
         const SizedBox(height: AppSpacing.xs),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            GestureDetector(
-              onTap: () {
-                AppHaptics.lightImpact();
-                onDateTap();
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.xs + 2,
-                ),
-                decoration: BoxDecoration(
-                  color: context.appColors.surfaceContainerHigh,
-                  borderRadius: AppRadius.pill,
-                  border: Border.all(color: context.appColors.cardBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.calendar_today_rounded,
-                      size: 16,
-                      color: context.appColors.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      isToday
-                          ? 'Today, ${DateFormat('MMM d').format(selectedDate)}'
-                          : dateLabel,
-                      style: AppTextStyles.bodySm(
-                        color: context.appColors.onSurface,
+            PressScale(
+              child: InkWell(
+                borderRadius: AppRadius.pill,
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  onDateTap();
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xs + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.appColors.surfaceContainerHigh,
+                    borderRadius: AppRadius.pill,
+                    border: Border.all(color: context.appColors.cardBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 16,
+                        color: context.appColors.primary,
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.arrow_drop_down_rounded,
-                      size: 18,
-                      color: context.appColors.onSurfaceVariant,
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(
+                        isToday
+                            ? 'Today, ${DateFormat('MMM d').format(selectedDate)}'
+                            : dateLabel,
+                        style: AppTextStyles.bodySm(
+                          color: context.appColors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        size: 18,
+                        color: context.appColors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            GestureDetector(
-              onTap: () {
-                AppHaptics.lightImpact();
-                FintechCalculatorSheet.show(
-                  context: context,
-                  initialValue: controller.text,
-                  currencyCode: currencyCode,
-                  onApply: (val) {
-                    controller.text = val.toInputString();
-                  },
-                );
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.xs + 2,
-                ),
-                decoration: BoxDecoration(
-                  color: context.appColors.surfaceContainerHigh,
-                  borderRadius: AppRadius.pill,
-                  border: Border.all(color: context.appColors.cardBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.calculate_rounded,
-                      size: 16,
-                      color: context.appColors.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'Calculator',
-                      style: AppTextStyles.bodySm(
-                        color: context.appColors.onSurface,
+            PressScale(
+              child: InkWell(
+                borderRadius: AppRadius.pill,
+                onTap: () {
+                  AppHaptics.lightImpact();
+                  FintechCalculatorSheet.show(
+                    context: context,
+                    initialValue: controller.text,
+                    currencyCode: currencyCode,
+                    onApply: (val) {
+                      controller.text = val.toInputString();
+                    },
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xs + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.appColors.surfaceContainerHigh,
+                    borderRadius: AppRadius.pill,
+                    border: Border.all(color: context.appColors.cardBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.calculate_rounded,
+                        size: 16,
+                        color: context.appColors.primary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(
+                        'Calculator',
+                        style: AppTextStyles.bodySm(
+                          color: context.appColors.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -223,30 +235,32 @@ class _AmountSection extends ConsumerWidget {
               children: [10, 50, 100, 500].map((amt) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: InkWell(
-                    onTap: () {
-                      AppHaptics.selectionClick();
-                      final current =
-                          Money.tryParse(controller.text) ?? Money.zero;
-                      final total = current + Money.fromMajor(amt);
-                      controller.text = total.toInputString();
-                    },
-                    borderRadius: AppRadius.pill,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.appColors.surfaceContainerHigh,
-                        borderRadius: AppRadius.pill,
-                        border:
-                            Border.all(color: context.appColors.cardBorder),
-                      ),
-                      child: Text(
-                        '+$amt',
-                        style: AppTextStyles.labelCaps(
-                          color: context.appColors.onSurfaceVariant,
+                  child: PressScale(
+                    child: InkWell(
+                      onTap: () {
+                        AppHaptics.selectionClick();
+                        final current =
+                            Money.tryParse(controller.text) ?? Money.zero;
+                        final total = current + Money.fromMajor(amt);
+                        controller.text = total.toInputString();
+                      },
+                      borderRadius: AppRadius.pill,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.appColors.surfaceContainerHigh,
+                          borderRadius: AppRadius.pill,
+                          border:
+                              Border.all(color: context.appColors.cardBorder),
+                        ),
+                        child: Text(
+                          '+$amt',
+                          style: AppTextStyles.labelCaps(
+                            color: context.appColors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),

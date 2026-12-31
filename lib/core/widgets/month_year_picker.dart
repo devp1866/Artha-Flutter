@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../services/app_haptics.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import 'motion/smooth_state_switcher.dart';
 
 Future<DateTime?> showMonthYearPicker(BuildContext context, DateTime initialDate) {
   return showDialog<DateTime>(
@@ -48,17 +51,27 @@ class _MonthYearPickerDialogState extends State<_MonthYearPickerDialog> {
                 IconButton(
                   tooltip: 'Previous year',
                   icon: Icon(Icons.chevron_left, color: context.appColors.onSurfaceVariant),
-                  onPressed: () => setState(() => _selectedYear--),
+                  onPressed: () {
+                    AppHaptics.selectionClick();
+                    setState(() => _selectedYear--);
+                  },
                 ),
-                Text(
-                  _selectedYear.toString(),
-                  style: AppTextStyles.titleMd(color: context.appColors.onSurface),
+                SmoothStateSwitcher(
+                  duration: AppMotion.fast,
+                  child: Text(
+                    _selectedYear.toString(),
+                    key: ValueKey(_selectedYear),
+                    style: AppTextStyles.titleMd(color: context.appColors.onSurface),
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Next year',
                   icon: Icon(Icons.chevron_right, color: context.appColors.onSurfaceVariant),
                   onPressed: _selectedYear < DateTime.now().year
-                      ? () => setState(() => _selectedYear++)
+                      ? () {
+                          AppHaptics.selectionClick();
+                          setState(() => _selectedYear++);
+                        }
                       : null, // Disable next year if it's the current year (or future)
                 ),
               ],
@@ -85,6 +98,7 @@ class _MonthYearPickerDialogState extends State<_MonthYearPickerDialog> {
                   onTap: isFuture
                       ? null
                       : () {
+                          AppHaptics.selectionClick();
                           setState(() {
                             _selectedMonth = monthNum;
                           });

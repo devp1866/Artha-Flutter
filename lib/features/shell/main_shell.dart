@@ -7,9 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/app_haptics.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/user_provider.dart';
+import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/router/app_router.dart';
 import '../../core/services/offline_sync_service.dart';
+import '../../core/widgets/motion/press_scale.dart';
 import '../categories/providers/category_provider.dart';
 import '../expenses/providers/expense_provider.dart';
 import '../history/providers/history_paginated_provider.dart';
@@ -40,6 +42,7 @@ class _MainShellState extends ConsumerState<MainShell>
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   bool _wasOffline = false;
   bool _isSpeedDialOpen = false;
+  int? _pendingPageSync;
   String? _lastShownSyncError;
 
   @override
@@ -121,11 +124,20 @@ class _MainShellState extends ConsumerState<MainShell>
   void _openSpeedDial() {
     AppHaptics.mediumImpact();
     setState(() => _isSpeedDialOpen = true);
-    _speedDialController.forward();
+    if (AppMotion.reduced(context)) {
+      _speedDialController.value = 1.0;
+    } else {
+      _speedDialController.forward();
+    }
   }
 
   void _closeSpeedDial() {
     AppHaptics.lightImpact();
+    if (AppMotion.reduced(context)) {
+      _speedDialController.value = 0.0;
+      if (mounted) setState(() => _isSpeedDialOpen = false);
+      return;
+    }
     _speedDialController.reverse().then((_) {
       if (mounted) setState(() => _isSpeedDialOpen = false);
     });
@@ -224,30 +236,55 @@ class _MainShellState extends ConsumerState<MainShell>
   void _onTabTapped(int index) {
     if (_isSpeedDialOpen) _closeSpeedDial();
     if (_navBarHideController.value > 0.0) {
-      _navBarHideController.reverse();
+      if (AppMotion.reduced(context)) {
+        _navBarHideController.value = 0.0;
+      } else {
+        _navBarHideController.reverse();
+      }
     }
     if (_pageController.hasClients) {
-      _pageController.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-      );
+      if (AppMotion.reduced(context)) {
+        _pageController.jumpToPage(index);
+      } else {
+        _pageController.animateToPage(
+          index,
+          duration: AppMotion.of(context, const Duration(milliseconds: 280)),
+          curve: AppMotion.curveOf(context, AppMotion.standard),
+        );
+      }
     }
     context.go(_tabRoutes[index]);
+  }
+
+  void _schedulePageSync(int targetIndex) {
+    if (_pendingPageSync == targetIndex) return;
+    _pendingPageSync = targetIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingPageSync = null;
+      if (!mounted || !_pageController.hasClients) return;
+      final currentPage = _pageController.page?.round();
+      if (currentPage == targetIndex) return;
+      if (AppMotion.reduced(context)) {
+        _pageController.jumpToPage(targetIndex);
+      } else {
+        _pageController.animateToPage(
+          targetIndex,
+          duration: AppMotion.of(context, const Duration(milliseconds: 280)),
+          curve: AppMotion.curveOf(context, AppMotion.standard),
+        );
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final currentIndex = _calculateSelectedIndex(context);
+    final colors = context.appColors;
 
-    // Keep page controller synchronized if route changed externally
+    // Keep page controller synchronized after frame if route changed externally.
     if (_pageController.hasClients &&
         _pageController.page?.round() != currentIndex) {
-      _pageController.animateToPage(
-        currentIndex,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-      );
+      _schedulePageSync(currentIndex);
     }
 
     ref.listen<SyncState>(offlineSyncServiceProvider, (prev, next) {
@@ -288,20 +325,32 @@ class _MainShellState extends ConsumerState<MainShell>
                   if (notification.direction == ScrollDirection.reverse) {
                     if (_navBarHideController.value == 0.0 &&
                         !_navBarHideController.isAnimating) {
-                      _navBarHideController.forward();
+                      if (AppMotion.reduced(context)) {
+                        _navBarHideController.value = 1.0;
+                      } else {
+                        _navBarHideController.forward();
+                      }
                     }
                   } else if (notification.direction == ScrollDirection.forward) {
                     if (_navBarHideController.value == 1.0 &&
                         !_navBarHideController.isAnimating) {
-                      _navBarHideController.reverse();
+                      if (AppMotion.reduced(context)) {
+                        _navBarHideController.value = 0.0;
+                      } else {
+                        _navBarHideController.reverse();
+                      }
                     }
                   }
                 } else if (notification is ScrollUpdateNotification &&
                     notification.metrics.axis == Axis.vertical) {
                   if (notification.metrics.pixels <= 10 &&
-                       _navBarHideController.value > 0.0 &&
+                      _navBarHideController.value > 0.0 &&
                       !_navBarHideController.isAnimating) {
-                    _navBarHideController.reverse();
+                    if (AppMotion.reduced(context)) {
+                      _navBarHideController.value = 0.0;
+                    } else {
+                      _navBarHideController.reverse();
+                    }
                   }
                 }
                 return false;
@@ -345,46 +394,56 @@ class _MainShellState extends ConsumerState<MainShell>
                     opacity: opacity,
                     child: IgnorePointer(
                       ignoring: hideProgress > 0.5,
-                      child: SizedBox(
-                        width: 56,
-                        height: 56,
-                        child: Material(
-                          color: context.appColors.primary,
-                          shape: const CircleBorder(),
-                          elevation: 6,
-                          shadowColor: context.appColors.primary
-                              .withValues(alpha: 0.45),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () {
-                              if (_isSpeedDialOpen) {
-                                _closeSpeedDial();
-                              } else {
-                                AppHaptics.lightImpact();
-                                context.push(AppRoutes.addExpense);
-                              }
-                            },
-                            onLongPress: () {
-                              if (!_isSpeedDialOpen) {
-                                _openSpeedDial();
-                              } else {
-                                _closeSpeedDial();
-                              }
-                            },
-                            child: Center(
-                              child: AnimatedBuilder(
-                                animation: _speedDialAnimation,
-                                builder: (context, child) {
-                                  return Transform.rotate(
-                                    angle:
-                                        _speedDialAnimation.value * (math.pi / 4),
-                                    child: const Icon(
-                                      Icons.add_rounded,
-                                      size: 32,
-                                      color: Colors.white,
+                      child: PressScale(
+                        pressedScale: 0.93,
+                        child: Semantics(
+                          label: 'Add expense',
+                          button: true,
+                          child: Tooltip(
+                            message: 'Add expense (hold for quick actions)',
+                            child: SizedBox(
+                              width: 56,
+                              height: 56,
+                              child: Material(
+                                color: colors.primaryContainer,
+                                shape: const CircleBorder(),
+                                elevation: 6,
+                                shadowColor: colors.primaryContainer
+                                    .withValues(alpha: 0.45),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () {
+                                    if (_isSpeedDialOpen) {
+                                      _closeSpeedDial();
+                                    } else {
+                                      AppHaptics.lightImpact();
+                                      context.push(AppRoutes.addExpense);
+                                    }
+                                  },
+                                  onLongPress: () {
+                                    if (!_isSpeedDialOpen) {
+                                      _openSpeedDial();
+                                    } else {
+                                      _closeSpeedDial();
+                                    }
+                                  },
+                                  child: Center(
+                                    child: AnimatedBuilder(
+                                      animation: _speedDialAnimation,
+                                      builder: (context, child) {
+                                        return Transform.rotate(
+                                          angle: _speedDialAnimation.value *
+                                              (math.pi / 4),
+                                          child: Icon(
+                                            Icons.add_rounded,
+                                            size: 32,
+                                            color: colors.onPrimaryContainer,
+                                          ),
+                                        );
+                                      },
                                     ),
-                                  );
-                                },
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -561,16 +620,21 @@ class _SpeedDialMenu extends StatelessWidget {
   }
 
   Widget _buildItemRow(BuildContext context, _SpeedDialItem item, int index) {
+    final reduced = AppMotion.reduced(context);
     final staggerDelay = (index * 0.12).clamp(0.0, 0.5);
-    final itemProgress =
-        ((animation.value - staggerDelay) / (1.0 - staggerDelay)).clamp(0.0, 1.0);
-    final curvedProgress = Curves.easeOutCubic.transform(itemProgress);
+    final itemProgress = reduced
+        ? 1.0
+        : ((animation.value - staggerDelay) / (1.0 - staggerDelay))
+            .clamp(0.0, 1.0);
+    final curvedProgress =
+        reduced ? 1.0 : AppMotion.standard.transform(itemProgress);
 
     return Transform.translate(
       offset: Offset((1.0 - curvedProgress) * 28, (1.0 - curvedProgress) * 14),
       child: Opacity(
         opacity: itemProgress,
-        child: Material(
+        child: PressScale(
+          child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: () {
@@ -643,6 +707,7 @@ class _SpeedDialMenu extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

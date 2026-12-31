@@ -35,9 +35,10 @@ class _CategoryChip extends ConsumerWidget {
             ? const Color(0xFFF59E0B)
             : cat.color;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
+    return PressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
         borderRadius: AppRadius.card,
         onTap: () {
           final expenses = ref.read(monthlyExpensesProvider).valueOrNull ?? [];
@@ -153,6 +154,7 @@ class _CategoryChip extends ConsumerWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -251,14 +253,15 @@ class _TransactionTile extends ConsumerWidget {
 
 class _EmptyState extends StatelessWidget {
   final VoidCallback onAdd;
-  const _EmptyState({required this.onAdd});
+  const _EmptyState({super.key, required this.onAdd});
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.stackGap),
-        child: Column(
+        child: StaggeredEntrance(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
@@ -295,6 +298,7 @@ class _EmptyState extends StatelessWidget {
               label: const Text('Add Expense'),
             ),
           ],
+        ),
         ),
       ),
     );

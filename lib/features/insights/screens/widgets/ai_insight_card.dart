@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/motion/smooth_state_switcher.dart';
+import '../../../../core/widgets/shimmer_box.dart';
 import '../../../../core/supabase/supabase_provider.dart';
 import '../../../../core/services/entitlement_service.dart';
 import '../../providers/gemini_service.dart';
@@ -149,22 +151,21 @@ class AiInsightCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          tipAsync.when(
-            loading: () => Column(
-              children: List.generate(
+          SmoothStateSwitcher(
+            alignment: Alignment.topCenter,
+            child: tipAsync.when(
+              loading: () => Column(
+                key: const ValueKey('ai_loading'),
+                children: List.generate(
                   3,
-                  (index) => Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Container(
-                          height: 60,
-                          decoration: BoxDecoration(
-                            color: context.appColors.outlineVariant.withValues(alpha: 0.1),
-                            borderRadius: AppRadius.mdAll,
-                          ),
-                        ),
-                      )),
-            ),
-            error: (e, _) => Container(
+                  (index) => const Padding(
+                    padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: ShimmerBox.card(height: 60),
+                  ),
+                ),
+              ),
+              error: (e, _) => Container(
+                key: const ValueKey('ai_error'),
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
                 color: context.appColors.surfaceContainerHigh,
@@ -184,6 +185,7 @@ class AiInsightCard extends ConsumerWidget {
             data: (tips) {
               if (tips.isEmpty) {
                 return Container(
+                  key: const ValueKey('ai_empty'),
                   padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
                     color: context.appColors.surfaceContainerHigh,
@@ -205,6 +207,7 @@ class AiInsightCard extends ConsumerWidget {
               }
 
               return Column(
+                key: const ValueKey('ai_data'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   ...tips.map((tip) {
@@ -283,6 +286,7 @@ class AiInsightCard extends ConsumerWidget {
                 ],
               );
             },
+          ),
           ),
         ],
       ),

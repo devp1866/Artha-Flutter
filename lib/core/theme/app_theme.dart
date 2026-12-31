@@ -32,6 +32,10 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
   final Color errorContainer;
   final Color onError;
   final Color onErrorContainer;
+  final Color success;
+  final Color onSuccess;
+  final Color warning;
+  final Color onWarning;
   final Color onSurface;
   final Color onBackground;
   final Color onSurfaceVariant;
@@ -42,8 +46,6 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
 
   final List<Color> chartPalettes;
   final List<Color> categoryPalettes;
-
-  Color get warning => const Color(0xFFF59E0B);
 
   const AppColorsExtension({
     required this.background,
@@ -72,6 +74,10 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     required this.errorContainer,
     required this.onError,
     required this.onErrorContainer,
+    this.success = const Color(0xFF34D399),
+    this.onSuccess = const Color(0xFF022C22),
+    this.warning = const Color(0xFFFBBF24),
+    this.onWarning = const Color(0xFF451A03),
     required this.onSurface,
     required this.onBackground,
     required this.onSurfaceVariant,
@@ -118,6 +124,10 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     Color? errorContainer,
     Color? onError,
     Color? onErrorContainer,
+    Color? success,
+    Color? onSuccess,
+    Color? warning,
+    Color? onWarning,
     Color? onSurface,
     Color? onBackground,
     Color? onSurfaceVariant,
@@ -155,6 +165,10 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       errorContainer: errorContainer ?? this.errorContainer,
       onError: onError ?? this.onError,
       onErrorContainer: onErrorContainer ?? this.onErrorContainer,
+      success: success ?? this.success,
+      onSuccess: onSuccess ?? this.onSuccess,
+      warning: warning ?? this.warning,
+      onWarning: onWarning ?? this.onWarning,
       onSurface: onSurface ?? this.onSurface,
       onBackground: onBackground ?? this.onBackground,
       onSurfaceVariant: onSurfaceVariant ?? this.onSurfaceVariant,
@@ -197,6 +211,10 @@ class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       errorContainer: Color.lerp(errorContainer, other.errorContainer, t)!,
       onError: Color.lerp(onError, other.onError, t)!,
       onErrorContainer: Color.lerp(onErrorContainer, other.onErrorContainer, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      onWarning: Color.lerp(onWarning, other.onWarning, t)!,
       onSurface: Color.lerp(onSurface, other.onSurface, t)!,
       onBackground: Color.lerp(onBackground, other.onBackground, t)!,
       onSurfaceVariant: Color.lerp(onSurfaceVariant, other.onSurfaceVariant, t)!,
@@ -228,7 +246,7 @@ extension AppColorsExtensionCtx on BuildContext {
   AppColorsExtension get appColors => Theme.of(this).extension<AppColorsExtension>()!;
 }
 
-// Light theme colors based on devkumarpatel.vercel.app
+// Light theme colors based on devkumarpatel.vercel.app (WCAG 2.2 AA tuned)
 const lightColors = AppColorsExtension(
   background: Color(0xFFF8FAFC), // slate-50
   surface: Color(0xFFFFFFFF),
@@ -239,23 +257,27 @@ const lightColors = AppColorsExtension(
   surfaceContainerHighest: Color(0xFFCBD5E1), // slate-300
   surfaceVariant: Color(0xFFE2E8F0),
   surfaceBright: Color(0xFFF8FAFC),
-  primary: Color(0xFF3080FF), // blue-500
-  primaryContainer: Color(0xFF3080FF), // blue-500
+  primary: Color(0xFF2563EB), // blue-600
+  primaryContainer: Color(0xFF2563EB),
   onPrimaryContainer: Color(0xFFFFFFFF),
   primaryFixed: Color(0xFF54A2FF), // blue-400
-  primaryFixedDim: Color(0xFF3080FF),
+  primaryFixedDim: Color(0xFF2563EB),
   inversePrimary: Color(0xFFE2E8F0),
-  secondary: Color(0xFF00B7D7), // cyan-500
-  secondaryContainer: Color(0xFF00B7D7),
+  secondary: Color(0xFF0E7490), // cyan-700
+  secondaryContainer: Color(0xFF0E7490),
   onSecondary: Color(0xFFFFFFFF),
   onSecondaryContainer: Color(0xFFFFFFFF),
-  tertiary: Color(0xFF8D54FF), // violet-500
-  tertiaryContainer: Color(0xFF8D54FF),
+  tertiary: Color(0xFF7C3AED), // violet-600
+  tertiaryContainer: Color(0xFF7C3AED),
   onTertiaryContainer: Color(0xFFFFFFFF),
-  error: Color(0xFFFE6E00), // orange-500
-  errorContainer: Color(0xFFFE6E00),
+  error: Color(0xFFC2410C), // orange-700
+  errorContainer: Color(0xFFC2410C),
   onError: Color(0xFFFFFFFF),
   onErrorContainer: Color(0xFFFFFFFF),
+  success: Color(0xFF047857), // emerald-700
+  onSuccess: Color(0xFFFFFFFF),
+  warning: Color(0xFFB45309), // amber-700
+  onWarning: Color(0xFFFFFFFF),
   onSurface: Color(0xFF020617), // slate-950
   onBackground: Color(0xFF020617),
   onSurfaceVariant: Color(0xFF475569), // slate-600
@@ -278,7 +300,7 @@ const darkColors = AppColorsExtension(
   surfaceBright: Color(0xFF393842),
   primary: Color(0xFFC3C0FF),
   primaryContainer: Color(0xFF4F46E5),
-  onPrimaryContainer: Color(0xFFDAD7FF),
+  onPrimaryContainer: Color(0xFFECEBFF),
   primaryFixed: Color(0xFFE2DFFF),
   primaryFixedDim: Color(0xFFC3C0FF),
   inversePrimary: Color(0xFF4D44E3),
@@ -293,6 +315,10 @@ const darkColors = AppColorsExtension(
   errorContainer: Color(0xFF93000A),
   onError: Color(0xFF690005),
   onErrorContainer: Color(0xFFFFDAD6),
+  success: Color(0xFF34D399),
+  onSuccess: Color(0xFF022C22),
+  warning: Color(0xFFFBBF24),
+  onWarning: Color(0xFF451A03),
   onSurface: Color(0xFFE4E1EE),
   onBackground: Color(0xFFE4E1EE),
   onSurfaceVariant: Color(0xFFC7C4D8),
@@ -315,7 +341,7 @@ const oledDarkColors = AppColorsExtension(
   surfaceBright: Color(0xFF353441),
   primary: Color(0xFFC3C0FF),
   primaryContainer: Color(0xFF4F46E5),
-  onPrimaryContainer: Color(0xFFDAD7FF),
+  onPrimaryContainer: Color(0xFFECEBFF),
   primaryFixed: Color(0xFFE2DFFF),
   primaryFixedDim: Color(0xFFC3C0FF),
   inversePrimary: Color(0xFF4D44E3),
@@ -330,6 +356,10 @@ const oledDarkColors = AppColorsExtension(
   errorContainer: Color(0xFF93000A),
   onError: Color(0xFF690005),
   onErrorContainer: Color(0xFFFFDAD6),
+  success: Color(0xFF34D399),
+  onSuccess: Color(0xFF022C22),
+  warning: Color(0xFFFBBF24),
+  onWarning: Color(0xFF451A03),
   onSurface: Color(0xFFE4E1EE),
   onBackground: Color(0xFFE4E1EE),
   onSurfaceVariant: Color(0xFFC7C4D8),
@@ -748,7 +778,7 @@ abstract final class AppTheme {
             vertical: 12,
           ),
           minimumSize: const Size(0, AppSpacing.touchTarget),
-          textStyle: AppTextStyles.titleMd(),
+          textStyle: AppTextStyles.labelLg(),
         ).copyWith(
           overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
             if (states.contains(WidgetState.pressed)) {
@@ -776,7 +806,7 @@ abstract final class AppTheme {
             vertical: AppSpacing.md,
           ),
           minimumSize: const Size(double.infinity, AppSpacing.touchTarget),
-          textStyle: AppTextStyles.titleMd(),
+          textStyle: AppTextStyles.labelLg(),
         ),
       ),
 
@@ -962,9 +992,9 @@ abstract final class AppTheme {
       // -----------------------------------------------------------------------
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: colors.primaryContainer,
-        foregroundColor: Colors.white,
+        foregroundColor: colors.onPrimaryContainer,
         elevation: 0,
-        shape: const CircleBorder(),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
       ),
 
       // -----------------------------------------------------------------------
@@ -1023,7 +1053,60 @@ abstract final class AppTheme {
   // Box Shadow helpers (use in custom widgets — cannot live in ThemeData)
   // ---------------------------------------------------------------------------
 
-  /// Indigo glow — primary CTA buttons and FAB.
+  // Context-aware Box Shadow helpers (prefer these over static getters)
+  // ---------------------------------------------------------------------------
+
+  /// Theme-aware primary glow for primary CTA buttons and FABs.
+  static List<BoxShadow> indigoGlowFor(AppColorsExtension colors) => [
+        BoxShadow(
+          color: colors.indigoGlow,
+          blurRadius: 14,
+          offset: const Offset(0, 4),
+        ),
+      ];
+
+  /// Theme-aware chart data-point radial glow.
+  static List<BoxShadow> chartPointShadowFor(AppColorsExtension colors) => [
+        BoxShadow(
+          color: colors.chartPointGlow,
+          blurRadius: 8,
+        ),
+      ];
+
+  /// Theme-aware bottom nav top shadow.
+  static List<BoxShadow> bottomNavShadowFor(AppColorsExtension colors) => [
+        BoxShadow(
+          color: colors.bottomNavShadow,
+          blurRadius: 12,
+          offset: const Offset(0, -4),
+        ),
+      ];
+
+  /// Theme-aware card drop shadow (softer in light mode).
+  static List<BoxShadow> cardShadowFor(AppColorsExtension colors) {
+    final isLight = colors.background.computeLuminance() > 0.5;
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: isLight ? 0.08 : 0.40),
+        blurRadius: isLight ? 20 : 32,
+        offset: const Offset(0, 8),
+      ),
+    ];
+  }
+
+  /// Theme-aware auth card shadow.
+  static List<BoxShadow> authCardShadowFor(AppColorsExtension colors) {
+    final isLight = colors.background.computeLuminance() > 0.5;
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: isLight ? 0.10 : 0.50),
+        blurRadius: isLight ? 24 : 32,
+        offset: const Offset(0, 8),
+      ),
+    ];
+  }
+
+  // Legacy static shadow getters (kept until Phase 2 migrates all call sites).
   static List<BoxShadow> get indigoGlowShadow => [
         BoxShadow(
           color: AppColors.indigoGlow,

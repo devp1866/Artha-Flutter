@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import 'motion/staggered_entrance.dart';
 
 class EmptyStateWidget extends StatelessWidget {
   final IconData icon;
@@ -21,38 +22,49 @@ class EmptyStateWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 56,
-              color: context.appColors.outline,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              title,
-              style: AppTextStyles.titleMd(color: context.appColors.onSurface),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              subtitle,
-              style: AppTextStyles.bodySm(color: context.appColors.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-            if (ctaLabel != null && onCta != null) ...[
-              const SizedBox(height: AppSpacing.lg),
-              ElevatedButton.icon(
-                onPressed: onCta,
-                icon: Icon(ctaIcon ?? Icons.add_rounded),
-                label: Text(ctaLabel!),
+        child: StaggeredEntrance(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.surfaceContainerHighest,
+                ),
+                child: Icon(
+                  icon,
+                  size: 36,
+                  color: colors.outline,
+                ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                title,
+                style: AppTextStyles.titleMd(color: colors.onSurface),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                subtitle,
+                style: AppTextStyles.bodySm(color: colors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+              if (ctaLabel != null && onCta != null) ...[
+                const SizedBox(height: AppSpacing.lg),
+                ElevatedButton.icon(
+                  onPressed: onCta,
+                  icon: Icon(ctaIcon ?? Icons.add_rounded),
+                  label: Text(ctaLabel!),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

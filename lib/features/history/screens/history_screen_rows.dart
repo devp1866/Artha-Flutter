@@ -32,7 +32,7 @@ class _MonthHeader extends ConsumerWidget {
         color: isExpanded
             ? colors.surfaceContainerHigh
             : colors.surfaceContainerLow,
-        animationDuration: const Duration(milliseconds: 250),
+        animationDuration: AppMotion.of(context, AppMotion.medium),
         borderRadius: BorderRadius.only(
           topLeft: AppRadius.lg,
           topRight: AppRadius.lg,
@@ -103,7 +103,8 @@ class _MonthHeader extends ConsumerWidget {
                 const SizedBox(width: AppSpacing.sm),
                 AnimatedRotation(
                   turns: isExpanded ? 0.5 : 0.0,
-                  duration: const Duration(milliseconds: 200),
+                  duration: AppMotion.of(context, AppMotion.fast),
+                  curve: AppMotion.curveOf(context, AppMotion.standard),
                   child: Icon(
                     Icons.keyboard_arrow_down_rounded,
                     color: colors.outline,

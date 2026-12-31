@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../../core/services/share_inbox_service.dart';
 import '../../core/supabase/supabase_provider.dart';
+import '../../core/theme/app_motion.dart';
 import '../../features/accounts/screens/accounts_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/auth/screens/login_screen.dart';
@@ -93,7 +95,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     navigatorKey: rootNavigatorKey,
     refreshListenable: notifier,
     initialLocation: AppRoutes.login,
-    debugLogDiagnostics: true,
+    debugLogDiagnostics: kDebugMode,
     errorBuilder: (context, state) => const HomeScreen(),
     redirect: (BuildContext context, GoRouterState state) {
       final uri = state.uri;
@@ -198,19 +200,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.login,
         name: 'login',
-        builder: (context, state) => const LoginScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.crossFade(state, const LoginScreen()),
       ),
       GoRoute(
         path: AppRoutes.signUp,
         name: 'signUp',
-        builder: (context, state) => const SignUpScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.crossFade(state, const SignUpScreen()),
       ),
       GoRoute(
         path: AppRoutes.emailConfirm,
         name: 'emailConfirm',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final email = state.uri.queryParameters['email'] ?? '';
-          return EmailConfirmScreen(email: email);
+          return AppPageTransitions.crossFade(
+            state,
+            EmailConfirmScreen(email: email),
+          );
         },
       ),
 
@@ -218,43 +225,50 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.addExpense,
         name: 'addExpense',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final existing = state.extra as Expense?;
-          return AddExpenseScreen(existing: existing);
+          return AppPageTransitions.modalSheetSlideUp(
+            state,
+            AddExpenseScreen(existing: existing),
+          );
         },
       ),
       GoRoute(
         path: AppRoutes.catchUp,
         name: 'catchUp',
-        builder: (context, state) => const CatchUpScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.modalSheetSlideUp(state, const CatchUpScreen()),
       ),
       GoRoute(
         path: AppRoutes.updatePassword,
         name: 'updatePassword',
-        builder: (context, state) => const UpdatePasswordScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.crossFade(state, const UpdatePasswordScreen()),
       ),
       GoRoute(
         path: AppRoutes.onboarding,
         name: 'onboarding',
-        builder: (context, state) => const OnboardingScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.crossFade(state, const OnboardingScreen()),
       ),
       GoRoute(
         path: AppRoutes.setupWizard,
         name: 'setupWizard',
-        builder: (context, state) => const SetupWizardScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.sharedAxisPush(state, const SetupWizardScreen()),
       ),
       GoRoute(
         path: AppRoutes.totpVerify,
         name: 'totpVerify',
-        builder: (context, state) => const TotpVerifyScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.crossFade(state, const TotpVerifyScreen()),
       ),
 
       // ── Personal Ledger sub-app ─────────────────────────────────────
-      // Uses CustomTransitionPage for a smooth fade+slide effect on entry/exit.
       GoRoute(
         path: AppRoutes.ledger,
         name: 'ledger',
-        pageBuilder: (context, state) => _ledgerFadeSlide(
+        pageBuilder: (context, state) => AppPageTransitions.sharedAxisPush(
           state,
           const LedgerShell(child: SizedBox.shrink()),
         ),
@@ -265,12 +279,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) {
           final personId = state.uri.queryParameters['personId'];
           final entry = state.extra as LedgerEntry?;
-          return _ledgerFadeSlide(
-              state,
-              AddEntryScreen(
-                preselectedPersonId: personId,
-                existingEntry: entry,
-              ));
+          return AppPageTransitions.modalSheetSlideUp(
+            state,
+            AddEntryScreen(
+              preselectedPersonId: personId,
+              existingEntry: entry,
+            ),
+          );
         },
       ),
       GoRoute(
@@ -278,7 +293,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'ledgerPersonDetail',
         pageBuilder: (context, state) {
           final person = state.extra as LedgerPerson;
-          return _ledgerFadeSlide(
+          return AppPageTransitions.sharedAxisPush(
             state,
             PersonDetailScreen(
               personId: person.id,
@@ -293,67 +308,92 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.manageImports,
         name: 'manageImports',
-        builder: (context, state) => const ManageImportsScreen(),
+        pageBuilder: (context, state) => AppPageTransitions.sharedAxisPush(
+          state,
+          const ManageImportsScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.addBudget,
         name: 'addBudget',
-        builder: (context, state) => const AddBudgetScreen(),
+        pageBuilder: (context, state) => AppPageTransitions.modalSheetSlideUp(
+          state,
+          const AddBudgetScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.budgets,
         name: 'budgets',
-        builder: (context, state) => const BudgetsScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.sharedAxisPush(state, const BudgetsScreen()),
       ),
       GoRoute(
         path: AppRoutes.editBudget,
         name: 'editBudget',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final budget = state.extra as Budget;
-          return EditBudgetScreen(budget: budget);
+          return AppPageTransitions.modalSheetSlideUp(
+            state,
+            EditBudgetScreen(budget: budget),
+          );
         },
       ),
       GoRoute(
         path: AppRoutes.recurringExpenses,
         name: 'recurringExpenses',
-        builder: (context, state) => const RecurringExpensesScreen(),
+        pageBuilder: (context, state) => AppPageTransitions.sharedAxisPush(
+          state,
+          const RecurringExpensesScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.addRecurringExpense,
         name: 'addRecurringExpense',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final existing = state.extra as RecurringExpense?;
-          return AddRecurringExpenseScreen(existing: existing);
+          return AppPageTransitions.modalSheetSlideUp(
+            state,
+            AddRecurringExpenseScreen(existing: existing),
+          );
         },
       ),
       GoRoute(
         path: AppRoutes.notificationSettings,
         name: 'notificationSettings',
-        builder: (context, state) => const NotificationSettingsScreen(),
+        pageBuilder: (context, state) => AppPageTransitions.sharedAxisPush(
+          state,
+          const NotificationSettingsScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.accounts,
         name: 'accounts',
-        builder: (context, state) => const AccountsScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.sharedAxisPush(state, const AccountsScreen()),
       ),
       GoRoute(
         path: AppRoutes.incomes,
         name: 'incomes',
-        builder: (context, state) => const IncomesScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.sharedAxisPush(state, const IncomesScreen()),
       ),
       GoRoute(
         path: AppRoutes.shareReview,
         name: 'shareReview',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final item = state.extra as SharedInboxItem;
-          return ShareReviewScreen(item: item);
+          return AppPageTransitions.modalSheetSlideUp(
+            state,
+            ShareReviewScreen(item: item),
+          );
         },
       ),
 
       GoRoute(
         path: AppRoutes.categories,
         name: 'categories',
-        builder: (context, state) => const CategoriesScreen(),
+        pageBuilder: (context, state) =>
+            AppPageTransitions.sharedAxisPush(state, const CategoriesScreen()),
       ),
       
       // Main shell (bottom nav)
@@ -385,59 +425,35 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.subscriptions,
         name: 'subscriptions',
-        builder: (context, state) => const SubscriptionsScreen(),
+        pageBuilder: (context, state) => AppPageTransitions.sharedAxisPush(
+          state,
+          const SubscriptionsScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.addSubscription,
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final sub = state.extra as Subscription?;
-          return AddSubscriptionScreen(existing: sub);
+          return AppPageTransitions.modalSheetSlideUp(
+            state,
+            AddSubscriptionScreen(existing: sub),
+          );
         },
       ),
       GoRoute(
         path: AppRoutes.yearInReview,
-        builder: (context, state) {
-          // Pass year via query param or default to current year
+        pageBuilder: (context, state) {
           final yearStr = state.uri.queryParameters['year'];
           final year = yearStr != null ? int.parse(yearStr) : DateTime.now().year;
-          return YearInReviewScreen(year: year);
+          return AppPageTransitions.crossFade(
+            state,
+            YearInReviewScreen(year: year),
+          );
         },
       ),
     ],
   );
 });
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Smooth fade + upward-slide transition used for the Personal Ledger sub-app.
-// Duration: 300ms, easeInOutCubic — feels premium, no jitter.
-// ─────────────────────────────────────────────────────────────────────────────
-CustomTransitionPage<void> _ledgerFadeSlide(
-    GoRouterState state, Widget child) {
-  return CustomTransitionPage<void>(
-    key: state.pageKey,
-    child: child,
-    transitionDuration: const Duration(milliseconds: 300),
-    reverseTransitionDuration: const Duration(milliseconds: 250),
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final fade = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeInOutCubic,
-      );
-      final slide = Tween<Offset>(
-        begin: const Offset(0, 0.06),
-        end: Offset.zero,
-      ).animate(CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-      ));
-      return FadeTransition(
-        opacity: fade,
-        child: SlideTransition(position: slide, child: child),
-      );
-    },
-  );
-}
 
 // ChangeNotifier that fires when Supabase auth state changes,
 // triggering GoRouter to re-evaluate redirects.

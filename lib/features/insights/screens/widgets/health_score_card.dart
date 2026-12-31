@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/info_tooltip_button.dart';
 import '../../models/insight_data.dart';
@@ -90,40 +91,62 @@ class HealthScoreCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xl),
           Center(
-            child: SizedBox(
-              width: 140,
-              height: 140,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CircularProgressIndicator(
-                    value: insight.healthScore / 100,
-                    strokeWidth: 14,
-                    backgroundColor: context.appColors.outlineVariant
-                        .withValues(alpha: 0.3),
-                    color: getGradeColor(hb.grade),
-                    strokeCap: StrokeCap.round,
+            child: RepaintBoundary(
+              child: SizedBox(
+                width: 140,
+                height: 140,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(
+                    end: (insight.healthScore / 100).clamp(0.0, 1.0),
                   ),
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${insight.healthScore}',
-                          style: AppTextStyles.headlineLgMobile(
-                                  color: context.appColors.onSurface)
-                              .copyWith(
-                                  fontWeight: FontWeight.bold, fontSize: 36),
-                        ),
-                        Text(
-                          '/ 100',
-                          style: AppTextStyles.labelCaps(
-                              color: context.appColors.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  duration: AppMotion.of(context, AppMotion.counter),
+                  curve: AppMotion.curveOf(context, AppMotion.standard),
+                  builder: (context, progress, _) {
+                    final displayedScore = (progress * 100).round();
+                    return Semantics(
+                      label: 'Financial health score ${insight.healthScore} out of 100, grade ${hb.grade}',
+                      excludeSemantics: true,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CircularProgressIndicator(
+                            value: progress,
+                            strokeWidth: 14,
+                            backgroundColor: context.appColors.outlineVariant
+                                .withValues(alpha: 0.3),
+                            color: getGradeColor(hb.grade),
+                            strokeCap: StrokeCap.round,
+                          ),
+                          Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '$displayedScore',
+                                  style: AppTextStyles.headlineLgMobile(
+                                    color: context.appColors.onSurface,
+                                  ).copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 36,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  '/ 100',
+                                  style: AppTextStyles.labelCaps(
+                                    color: context.appColors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -288,17 +311,25 @@ class SubScoreBar extends StatelessWidget {
             InfoTooltipButton(text: _getTooltip(label)),
           ],
         ),
-        Text('${score.toStringAsFixed(0)}%',
-            style: AppTextStyles.labelCaps(
-                color: context.appColors.onSurfaceVariant)),
+        Text(
+          '${score.toStringAsFixed(0)}%',
+          style: AppTextStyles.labelCaps(
+            color: context.appColors.onSurfaceVariant,
+          ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+        ),
         const SizedBox(height: AppSpacing.xs),
         ClipRRect(
           borderRadius: AppRadius.pill,
-          child: LinearProgressIndicator(
-            value: (score / 100).clamp(0.0, 1.0),
-            minHeight: 6,
-            color: context.appColors.primary,
-            backgroundColor: context.appColors.surfaceVariant,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: (score / 100).clamp(0.0, 1.0)),
+            duration: AppMotion.of(context, AppMotion.counter),
+            curve: AppMotion.curveOf(context, AppMotion.standard),
+            builder: (context, value, _) => LinearProgressIndicator(
+              value: value,
+              minHeight: 6,
+              color: context.appColors.primary,
+              backgroundColor: context.appColors.surfaceVariant,
+            ),
           ),
         ),
       ],

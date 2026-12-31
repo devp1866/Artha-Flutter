@@ -20,21 +20,20 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
   final PageController _pageController = PageController();
   Timer? _timer;
   int _currentPage = 0;
-  Money _prevTotal = Money.zero;
   int? _scrubbedDay;
 
   @override
   void initState() {
     super.initState();
-    _prevTotal = widget.total;
-    _startTimer();
   }
 
   @override
-  void didUpdateWidget(covariant _RotatingStatCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.total != widget.total) {
-      _prevTotal = oldWidget.total;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_shouldAutoAdvance()) {
+      _startTimer();
+    } else {
+      _timer?.cancel();
     }
   }
 
@@ -45,15 +44,23 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
     super.dispose();
   }
 
+  bool _shouldAutoAdvance() =>
+      mounted && !AppMotion.reduced(context) && TickerMode.of(context);
+
   void _startTimer() {
     _timer?.cancel();
+    if (!_shouldAutoAdvance()) return;
     _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (!mounted || _scrubbedDay != null) return;
+      if (!mounted || _scrubbedDay != null || !_shouldAutoAdvance()) {
+        timer.cancel();
+        return;
+      }
+      if (!_pageController.hasClients) return;
       int nextPage = (_currentPage + 1) % 3;
       _pageController.animateToPage(
         nextPage,
-        duration: const Duration(milliseconds: 600),
-        curve: Curves.easeInOut,
+        duration: AppMotion.of(context, const Duration(milliseconds: 600)),
+        curve: AppMotion.curveOf(context, AppMotion.emphasized),
       );
     });
   }
@@ -125,25 +132,14 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
-        TweenAnimationBuilder<double>(
-          tween: Tween<double>(
-            begin: _prevTotal.toChartDouble(),
-            end: displayTotal.toChartDouble(),
+        AnimatedMoneyText(
+          amount: displayTotal,
+          currencyCode: widget.currencyCode,
+          isMasked: isMasked,
+          duration: AppMotion.counter,
+          style: AppTextStyles.dataMonoHero(
+            color: context.appColors.primaryContainer,
           ),
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
-          builder: (context, animatedVal, _) {
-            return Text(
-              formatCurrency(
-                Money.fromDouble(animatedVal),
-                widget.currencyCode,
-                isMasked: isMasked,
-              ),
-              style: AppTextStyles.dataMonoHero(
-                color: context.appColors.primaryContainer,
-              ),
-            );
-          },
         ),
       ],
     );
@@ -218,8 +214,9 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
         AppHaptics.selectionClick();
         ref.read(privacyModeProvider.notifier).toggle();
       },
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
+      child: RepaintBoundary(
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: context.appColors.surfaceContainerLow,
           borderRadius: AppRadius.card,
@@ -329,7 +326,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(3, (index) {
                 return AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
+                  duration: AppMotion.of(context, AppMotion.medium),
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   height: 5,
                   width: _currentPage == index ? 14 : 5,
@@ -417,6 +414,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
             ],
           ],
         ),
+        ),
       ),
     );
   }
@@ -438,7 +436,7 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: AppMotion.of(context, AppMotion.fast),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -467,23 +465,25 @@ class _RotatingStatCardState extends ConsumerState<_RotatingStatCard> {
                 ),
               ),
             ),
-          _SpendVelocitySparkline(
-            cumulativeSpend:
-                cumulativeData.map((m) => m.toChartDouble()).toList(),
-            maxBudget: widget.budget.toChartDouble(),
-            totalDays: daysInMonth,
-            currentDay: currentDay,
-            scrubbedDay: _scrubbedDay,
-            primaryColor: context.appColors.primaryContainer,
-            guideColor: context.appColors.outline,
-            accentColor: context.appColors.secondary,
-            onScrub: (day) {
-              if (_scrubbedDay != day) {
-                AppHaptics.selectionClick();
-                setState(() => _scrubbedDay = day);
-              }
-            },
-            onScrubEnd: () => setState(() => _scrubbedDay = null),
+          RepaintBoundary(
+            child: _SpendVelocitySparkline(
+              cumulativeSpend:
+                  cumulativeData.map((m) => m.toChartDouble()).toList(),
+              maxBudget: widget.budget.toChartDouble(),
+              totalDays: daysInMonth,
+              currentDay: currentDay,
+              scrubbedDay: _scrubbedDay,
+              primaryColor: context.appColors.primaryContainer,
+              guideColor: context.appColors.outline,
+              accentColor: context.appColors.secondary,
+              onScrub: (day) {
+                if (_scrubbedDay != day) {
+                  AppHaptics.selectionClick();
+                  setState(() => _scrubbedDay = day);
+                }
+              },
+              onScrubEnd: () => setState(() => _scrubbedDay = null),
+            ),
           ),
           const SizedBox(height: 2),
           Row(
