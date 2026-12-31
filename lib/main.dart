@@ -187,10 +187,17 @@ class _ArthaAppState extends ConsumerState<ArthaApp> {
         ref.read(appRouterProvider).go('/update-password');
       } else if (data.event == AuthChangeEvent.signedIn || data.event == AuthChangeEvent.initialSession) {
         if (data.session != null && !ref.read(demoModeActiveProvider)) {
-          unawaited(ref.read(offlineCacheServiceProvider).initAndWarm(data.session!.user.id));
-          ref.read(recurringProcessorProvider).processAll();
-          unawaited(refreshWidgetsFromRepo(ref));
-          _flushPendingSharedItem();
+          final mfaLevel = Supabase.instance.client.auth.mfa
+              .getAuthenticatorAssuranceLevel();
+          final requiresMfa =
+              mfaLevel.nextLevel == AuthenticatorAssuranceLevels.aal2 &&
+                  mfaLevel.currentLevel != AuthenticatorAssuranceLevels.aal2;
+          if (!requiresMfa) {
+            unawaited(ref.read(offlineCacheServiceProvider).initAndWarm(data.session!.user.id));
+            ref.read(recurringProcessorProvider).processAll();
+            unawaited(refreshWidgetsFromRepo(ref));
+            _flushPendingSharedItem();
+          }
         }
       }
     });

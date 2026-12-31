@@ -24,6 +24,7 @@ import '../providers/split_reimbursement_provider.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
 import '../../../core/widgets/shimmer_box.dart';
 
 part 'person_detail_actions.dart';
@@ -142,14 +143,17 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      body: entriesAsync.when(
-        loading: () => const ListShimmer(),
-        error: (e, _) => AppErrorView(
-          message: 'Unable to load entries.',
-          onRetry: () =>
-              ref.invalidate(ledgerEntriesProvider(widget.personId)),
-        ),
-        data: (allEntries) {
+      body: SmoothStateSwitcher(
+        alignment: Alignment.topCenter,
+        child: entriesAsync.when(
+          loading: () => const ListShimmer(key: ValueKey('pd_loading')),
+          error: (e, _) => AppErrorView(
+            key: const ValueKey('pd_error'),
+            message: 'Unable to load entries.',
+            onRetry: () =>
+                ref.invalidate(ledgerEntriesProvider(widget.personId)),
+          ),
+          data: (allEntries) {
           final sortedAll = [...allEntries]
             ..sort((a, b) => b.date.compareTo(a.date));
           final sorted = sortedAll.where((e) {
@@ -177,6 +181,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
           final hasUnsettled = activeEntries.isNotEmpty;
 
           return Stack(
+            key: const ValueKey('pd_data'),
             children: [
               SingleChildScrollView(
                 padding: EdgeInsets.only(
@@ -212,6 +217,7 @@ class _PersonDetailScreenState extends ConsumerState<PersonDetailScreen> {
             ],
           );
         },
+      ),
       ),
     );
   }

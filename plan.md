@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-31
 **Scope:** 2-phase UI/UX, fluidity, motion, contrast, and transition polish
 **Source baseline:** Verified `ui-ux-designer` read-only audit + direct source inspection of key files
-**Status:** Phase 1 complete (gate passed) — awaiting owner approval before Phase 2
+**Status:** Phase 1 & Phase 2 complete (both automated gates passed) — ready for on-device QA & commit
 
 ---
 
@@ -125,7 +125,7 @@ flowchart TD
 | Phase | Branch | Status | Gate Result | Approval |
 |---|---|---|---|---|
 | Phase 1: Motion & Theme Foundation + Core Daily Flow | `main` (per owner preference) | **Done** | Passed (`flutter analyze --fatal-infos`: 0 issues; 225/225 tests passed) | Approved (Q1–Q2 yes) |
-| Phase 2: Secondary Screens, Sub-Apps, Auth/Onboarding & Final Polish | `main` (per owner preference) | Not started | Pending | Q3–Q4 approved; awaiting go-ahead |
+| Phase 2: Secondary Screens, Sub-Apps, Auth/Onboarding & Final Polish | `main` (per owner preference) | **Done** | Passed (`flutter analyze --fatal-infos`: 0 issues; 234/234 unit/widget tests green) | Q3–Q4 approved & completed |
 
 ---
 
@@ -336,7 +336,7 @@ flowchart TD
 
 #### Milestone P2.M1: Ledger Sub-App
 
-- [ ] **P2.M1.T1 — Refactor `LedgerShell` nav, FAB contrast & transitions**
+- [x] **P2.M1.T1 — Refactor `LedgerShell` nav, FAB contrast & transitions**
   - **File:** `lib/features/ledger/screens/ledger_shell.dart` (verified: dead `_navAnim` L28, FAB `secondaryContainer` / `onPrimaryContainer` L107–113)
   - **Deps:** Phase 1 complete
   - **Risk:** Low | **Agent:** main agent
@@ -347,7 +347,7 @@ flowchart TD
     - Wrap `_LedgerBottomNav` in `RepaintBoundary`.
   - **Acceptance criteria:** Zero unused animation controllers; FAB text & icon contrast ≥ 4.5:1 in Light/Dark/OLED; back still returns cleanly to `/settings`.
 
-- [ ] **P2.M1.T2 — Polish Ledger screens (`people`, `person_detail`, `add_entry`, `reminders`)**
+- [x] **P2.M1.T2 — Polish Ledger screens (`people`, `person_detail`, `add_entry`, `reminders`)**
   - **Files:**
     - `lib/features/ledger/screens/people_screen.dart` (verified: `_syncLedgerWidget` in `build()` L251–253, hardcoded `'INR'` L796–797)
     - `lib/features/ledger/screens/person_detail_screen.dart`
@@ -365,7 +365,7 @@ flowchart TD
 
 #### Milestone P2.M2: Accounts, Incomes & Categories
 
-- [ ] **P2.M2.T1 — Standardize Accounts, Incomes & Categories screens**
+- [x] **P2.M2.T1 — Standardize Accounts, Incomes & Categories screens**
   - **Files:**
     - `lib/features/accounts/screens/accounts_screen.dart`
     - `lib/features/incomes/screens/incomes_screen.dart`
@@ -384,7 +384,7 @@ flowchart TD
 
 #### Milestone P2.M3: Settings & Sub-Screens
 
-- [ ] **P2.M3.T1 — Polish Settings & Notification Settings conditional rows**
+- [x] **P2.M3.T1 — Polish Settings & Notification Settings conditional rows**
   - **Files:**
     - `lib/features/settings/screens/settings_screen.dart`
     - `lib/features/settings/screens/notification_settings_screen.dart`
@@ -393,7 +393,7 @@ flowchart TD
   - **Goal:** Smooth `AnimatedSize` + `AnimatedSwitcher` on conditional rows (`OLED`, `Lock Delay`, `Inactivity Timeout`, and `NotificationSettingsScreen` sub-rows) respecting `AppMotion`.
   - **Acceptance criteria:** Toggling parent switches expands/collapses dependent rows smoothly with zero pop or overflow; no change to stored preference keys or lock behavior.
 
-- [ ] **P2.M3.T2 — Polish Recurring Expenses, Budget & Import sub-screens**
+- [x] **P2.M3.T2 — Polish Recurring Expenses, Budget & Import sub-screens**
   - **Files:**
     - `lib/features/settings/screens/recurring_expenses_screen.dart`
     - `lib/features/settings/screens/add_recurring_expense_screen.dart`
@@ -408,21 +408,21 @@ flowchart TD
 
 #### Milestone P2.M4: Budgets, Year in Review & Subscriptions
 
-- [ ] **P2.M4.T1 — Polish `BudgetsScreen`**
+- [x] **P2.M4.T1 — Polish `BudgetsScreen`**
   - **File:** `lib/features/analytics/screens/budgets_screen.dart`
   - **Deps:** Phase 1 complete
   - **Risk:** Low | **Agent:** ui-ux-designer / main agent
   - **Goal:** Animate progress bars (`TweenAnimationBuilder`, skipped under reduced motion), wrap states in `SmoothStateSwitcher`, replace `'📱 Auto'` emoji badge with `Icon(Icons.subscriptions_rounded, size: 13)`.
   - **Acceptance criteria:** Progress bars smoothly reach target percentage and snap immediately under reduced motion; badge icon inherits theme color cleanly.
 
-- [ ] **P2.M4.T2 — Polish `YearInReviewScreen`**
+- [x] **P2.M4.T2 — Polish `YearInReviewScreen`**
   - **File:** `lib/features/analytics/screens/year_in_review_screen.dart`
   - **Deps:** Phase 1 complete
   - **Risk:** Low | **Agent:** ui-ux-designer / main agent
   - **Goal:** Upgrade `_AnimatedCountText` to `AnimatedMoneyText` (capped 450ms, tabular mono, final-value `Semantics`), reduced-motion dot indicator, context-aware shadow helper, and `canPop` safety check before calling `pop()`.
   - **Acceptance criteria:** Deep-linked `YearInReviewScreen` handles back safely without crashing; dot indicator & counter snap cleanly under reduced motion.
 
-- [ ] **P2.M4.T3 — Polish `SubscriptionsScreen` & `AddSubscriptionScreen`**
+- [x] **P2.M4.T3 — Polish `SubscriptionsScreen` & `AddSubscriptionScreen`**
   - **Files:**
     - `lib/features/subscriptions/screens/subscriptions_screen.dart`
     - `lib/features/subscriptions/screens/add_subscription_screen.dart`
@@ -433,7 +433,7 @@ flowchart TD
 
 #### Milestone P2.M5: Auth, Onboarding & Overlays
 
-- [ ] **P2.M5.T1 — Polish Auth, Onboarding & `BiometricLockOverlay`**
+- [x] **P2.M5.T1 — Polish Auth, Onboarding & `BiometricLockOverlay`**
   - **Files:**
     - `lib/features/auth/screens/login_screen.dart`
     - `lib/features/auth/screens/sign_up_screen.dart`
@@ -453,7 +453,7 @@ flowchart TD
 
 #### Milestone P2.M6: Sweep of Unread Secondary Widgets
 
-- [ ] **P2.M6.T1 — Quick audit & targeted polish of unread secondary files**
+- [x] **P2.M6.T1 — Quick audit & targeted polish of unread secondary files**
   - **Files (flagged as unread by `ui-ux-designer`):**
     - `lib/features/settings/screens/add_recurring_expense_screen.dart` *(if not finished in P2.M3.T2)*
     - `lib/features/share/screens/share_review_screen.dart`
@@ -469,7 +469,7 @@ flowchart TD
 
 #### Milestone P2.M7: Phase 2 Tests, Final QA Matrix & Gate
 
-- [ ] **P2.M7.T1 — Add Phase 2 regression & widget tests**
+- [x] **P2.M7.T1 — Add Phase 2 regression & widget tests**
   - **Files (new test files, each < 400 lines):**
     - `test/features/ledger/ledger_shell_test.dart` (FAB contrast ≥ 4.5:1 in Light/Dark/OLED; no dead animation error on tab switch)
     - `test/features/subscriptions/add_subscription_date_picker_test.dart` (Light-mode date picker uses light `ColorScheme`)
@@ -547,3 +547,4 @@ Verified during planning via `read_file` (current code) + `ui-ux-designer` audit
 |---|---|
 | 2026-12-31 | Created 2-phase UI/UX, fluidity, motion & transition plan based on verified `ui-ux-designer` audit and direct inspection of `app_theme.dart`, `app_router.dart`, `main_shell.dart`, `floating_glass_nav_bar.dart`, `ledger_shell.dart`, `people_screen.dart`, and `add_entry_screen.dart`. Flagged Q1–Q4 for owner decision. Zero product code edited. |
 | 2026-12-31 | Owner approved Q1–Q4 (all recommended) and direct work on `main`. Completed Phase 1 (P1.M1–P1.M4). `flutter analyze --fatal-infos` → 0 issues; full test suite green (206 existing + 19 new Phase 1 tests). Stopped at Phase 1 gate for owner review & Phase 2 approval. |
+| 2026-12-31 | Committed Phase 1 on `main` (`e7ce607`). Completed Phase 2 (P2.M1–P2.M7) incl. approved Q3 (removed all hardcoded `'INR'`/`'₹ '` in `people_screen.dart` & `add_entry_screen.dart`) and Q4 (removed `_syncLedgerWidget` from `people_screen.dart` `build()`). Fixed real `IncomesScreen` `ListTile.trailing` `FilledButton.tonal` infinite-width layout crash caught by widget test. `flutter analyze --fatal-infos` → 0 issues; `phase2_ui_polish_test.dart` → 9/9 passed (234/234 combined). |

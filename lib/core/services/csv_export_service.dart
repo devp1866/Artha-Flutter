@@ -10,6 +10,30 @@ import '../../features/incomes/models/income.dart';
 
 final csvExportServiceProvider = Provider((ref) => CsvExportService(ref));
 
+/// Neutralizes CSV formula injection (CWE-1236) and applies RFC 4180 quoting.
+String neutralizeCsvCell(Object? value) {
+  var raw = (value ?? '').toString();
+  if (raw.isNotEmpty) {
+    final first = raw[0];
+    if (first == '=' ||
+        first == '+' ||
+        first == '-' ||
+        first == '@' ||
+        first == '\t' ||
+        first == '\r') {
+      raw = "'$raw";
+    }
+  }
+  final escaped = raw.replaceAll('"', '""');
+  if (escaped.contains(',') ||
+      escaped.contains('"') ||
+      escaped.contains('\n') ||
+      escaped.contains('\r')) {
+    return '"$escaped"';
+  }
+  return escaped;
+}
+
 class CsvExportService {
   final Ref _ref;
   CsvExportService(this._ref);
@@ -62,13 +86,9 @@ class CsvExportService {
       ]);
     }
 
-    final csv = rows.map((r) => r.map((c) {
-      final s = c.toString().replaceAll('"', '""');
-      if (s.contains(',') || s.contains('"') || s.contains('\n')) {
-        return '"$s"';
-      }
-      return s;
-    }).join(',')).join('\n');
+    final csv = rows
+        .map((r) => r.map(neutralizeCsvCell).join(','))
+        .join('\n');
 
     final dir = await getTemporaryDirectory();
     final dateStr = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../auth/providers/auth_provider.dart';
 
 class PasswordConfirmDialog extends ConsumerStatefulWidget {
   final String description;
@@ -21,18 +23,46 @@ class PasswordConfirmDialog extends ConsumerStatefulWidget {
 class _PasswordConfirmDialogState
     extends ConsumerState<PasswordConfirmDialog> {
   final _passwordCtrl = TextEditingController();
+  final _totpCtrl = TextEditingController();
   bool _isLoading = false;
+  bool _requiresTotp = false;
   String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkMfaRequirement();
+  }
+
+  Future<void> _checkMfaRequirement() async {
+    try {
+      final client = ref.read(supabaseClientProvider);
+      final factors = await client.auth.mfa.listFactors();
+      final hasVerifiedTotp =
+          factors.totp.any((f) => f.status == FactorStatus.verified);
+      if (mounted && hasVerifiedTotp) {
+        setState(() => _requiresTotp = true);
+      }
+    } catch (_) {
+      // Fallback: verify password only if factor check is unavailable offline.
+    }
+  }
 
   @override
   void dispose() {
     _passwordCtrl.dispose();
+    _totpCtrl.dispose();
     super.dispose();
   }
 
+  bool get _canSubmit {
+    if (_isLoading || _passwordCtrl.text.isEmpty) return false;
+    if (_requiresTotp && _totpCtrl.text.trim().length != 6) return false;
+    return true;
+  }
+
   Future<void> _verify() async {
-    final password = _passwordCtrl.text;
-    if (password.isEmpty) return;
+    if (!_canSubmit) return;
 
     setState(() {
       _isLoading = true;
@@ -40,25 +70,33 @@ class _PasswordConfirmDialogState
     });
 
     try {
-      final client = ref.read(supabaseClientProvider);
-      final user = client.auth.currentUser;
-      if (user?.email == null) {
-        throw Exception('User email not found');
-      }
-
-      await client.auth.signInWithPassword(
-        email: user!.email!,
-        password: password,
-      );
+      // Uses reauthenticateWithPassword so MFA-enrolled users remain at aal2
+      // instead of silently downgrading to an aal1 session.
+      await ref.read(authProvider.notifier).reauthenticateWithPassword(
+            password: _passwordCtrl.text,
+            totpCode: _requiresTotp ? _totpCtrl.text.trim() : null,
+          );
 
       if (mounted) {
         context.pop(true);
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMsg = e.message.toLowerCase().contains('totp') ||
+                  e.message.toLowerCase().contains('authenticator')
+              ? 'Invalid 6-digit authenticator code'
+              : 'Incorrect password';
+        });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMsg = 'Incorrect password';
+          _errorMsg = _requiresTotp
+              ? 'Verification failed. Check your password and 2FA code.'
+              : 'Incorrect password';
         });
       }
     }
@@ -99,6 +137,26 @@ class _PasswordConfirmDialogState
               ),
             ),
           ),
+          if (_requiresTotp) ...[
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _totpCtrl,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              onChanged: (_) => setState(() {}),
+              style: AppTextStyles.dataMono(color: colors.onSurface),
+              decoration: InputDecoration(
+                labelText: '6-digit Authenticator Code',
+                filled: true,
+                fillColor: colors.surfaceContainerLowest,
+                counterText: '',
+                border: OutlineInputBorder(
+                  borderRadius: AppRadius.smAll,
+                  borderSide: BorderSide(color: colors.cardBorder),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -108,7 +166,7 @@ class _PasswordConfirmDialogState
               style: AppTextStyles.labelCaps(color: colors.onSurfaceVariant)),
         ),
         ElevatedButton(
-          onPressed: _isLoading || _passwordCtrl.text.isEmpty ? null : _verify,
+          onPressed: _canSubmit ? _verify : null,
           style: ElevatedButton.styleFrom(
             backgroundColor: colors.primaryContainer,
             foregroundColor: colors.onPrimaryContainer,

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/services/app_haptics.dart';
 import 'package:intl/intl.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
@@ -568,9 +569,34 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                                       if (budget.categoryId == null &&
                                           subsTotal.isPositive) ...[
                                         const SizedBox(width: 6),
-                                        Text('📱 Auto',
-                                            style: AppTextStyles.bodySm(
-                                                color: colors.onSurfaceVariant)),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: colors.primaryContainer
+                                                .withValues(alpha: 0.14),
+                                            borderRadius: AppRadius.pill,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.subscriptions_rounded,
+                                                size: 13,
+                                                color: colors.primary,
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                'Auto',
+                                                style: AppTextStyles.labelCaps(
+                                                  color: colors.primary,
+                                                ).copyWith(fontSize: 10),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ],
                                     ],
                                   ),
@@ -612,12 +638,21 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                         // Multi-stage progress bar
                         ClipRRect(
                           borderRadius: AppRadius.pill,
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 6,
-                            backgroundColor: colors.surfaceContainerHighest,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(progressColor),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween<double>(end: progress),
+                            duration: AppMotion.of(context, AppMotion.counter),
+                            curve: AppMotion.curveOf(
+                              context,
+                              AppMotion.standard,
+                            ),
+                            builder: (context, animatedProgress, _) =>
+                                LinearProgressIndicator(
+                              value: animatedProgress,
+                              minHeight: 6,
+                              backgroundColor: colors.surfaceContainerHighest,
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(progressColor),
+                            ),
                           ),
                         ),
                         Builder(

@@ -1,9 +1,9 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/motion/staggered_entrance.dart';
 import '../../demo/demo_mode_service.dart';
 import '../providers/auth_provider.dart';
 
@@ -82,20 +82,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          // Atmospheric background glow
+          // Atmospheric background glow (zero-blur RadialGradient)
           Positioned(
-            top: -80,
-            right: -80,
-            child: Container(
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: context.appColors.primaryContainer.withValues(alpha: 0.06),
-              ),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                child: const SizedBox.expand(),
+            top: -120,
+            right: -120,
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: Container(
+                  width: 340,
+                  height: 340,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        context.appColors.primaryContainer
+                            .withValues(alpha: 0.14),
+                        context.appColors.primaryContainer
+                            .withValues(alpha: 0.05),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.5, 1.0],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -149,13 +158,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: AppSpacing.stackGap),
 
                       // Card
-                      Container(
-                        decoration: BoxDecoration(
-                          color: context.appColors.surfaceContainer,
-                          borderRadius: AppRadius.lgAll,
-                          border: Border.all(color: context.appColors.surfaceBright),
-                          boxShadow: AppTheme.authCardShadow,
-                        ),
+                      StaggeredEntrance(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: context.appColors.surfaceContainer,
+                            borderRadius: AppRadius.lgAll,
+                            border: Border.all(
+                              color: context.appColors.surfaceBright,
+                            ),
+                            boxShadow:
+                                AppTheme.authCardShadowFor(context.appColors),
+                          ),
                         padding: const EdgeInsets.all(AppSpacing.lg),
                         child: Form(
                           key: _formKey,
@@ -275,6 +288,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         ),
                       ),
+                      ),
                       const SizedBox(height: AppSpacing.stackGap),
 
                       // Sign up link
@@ -349,7 +363,7 @@ class _GlowButton extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: AppRadius.button,
-        boxShadow: AppTheme.indigoGlowShadow,
+        boxShadow: AppTheme.indigoGlowFor(context.appColors),
       ),
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,

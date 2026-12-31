@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../../demo/demo_mode_service.dart';
 import '../models/account.dart';
@@ -38,18 +39,26 @@ class AccountsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: accountsAsync.when(
-        loading: () => const ListShimmer(count: 4, itemHeight: 68),
-        error: (_, __) => AppErrorView(
-          message: 'Unable to load accounts.',
-          onRetry: () => ref.invalidate(accountsProvider),
-        ),
-        data: (accounts) {
-          final active = accounts.where((a) => !a.isArchived).toList();
-          final archived = accounts.where((a) => a.isArchived).toList();
-          final unassignedSpend = spendByAccount[null] ?? Money.zero;
+      body: SmoothStateSwitcher(
+        alignment: Alignment.topCenter,
+        child: accountsAsync.when(
+          loading: () => const ListShimmer(
+            key: ValueKey('accounts_loading'),
+            count: 4,
+            itemHeight: 68,
+          ),
+          error: (_, __) => AppErrorView(
+            key: const ValueKey('accounts_error'),
+            message: 'Unable to load accounts.',
+            onRetry: () => ref.invalidate(accountsProvider),
+          ),
+          data: (accounts) {
+            final active = accounts.where((a) => !a.isArchived).toList();
+            final archived = accounts.where((a) => a.isArchived).toList();
+            final unassignedSpend = spendByAccount[null] ?? Money.zero;
 
-          return RefreshIndicator(
+            return RefreshIndicator(
+              key: const ValueKey('accounts_data'),
             onRefresh: () => ref.refresh(accountsProvider.future),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -146,16 +155,16 @@ class AccountsScreen extends ConsumerWidget {
                     ),
                   ),
               ],
-            ],
+              ],
             ),
           );
         },
+      ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAccountDialog(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('New Account'),
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
       ),
     );
   }

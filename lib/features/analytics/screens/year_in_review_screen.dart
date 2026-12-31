@@ -2,10 +2,13 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../../core/router/app_router.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../expenses/models/expense.dart';
@@ -121,7 +124,13 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
         leading: IconButton(
           tooltip: 'Close',
           icon: Icon(Icons.close_rounded, color: context.appColors.onSurface),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              context.go(AppRoutes.analytics);
+            }
+          },
         ),
       ),
       extendBodyBehindAppBar: true,
@@ -168,7 +177,8 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
                     children: List.generate(cards.length, (index) {
                       final isActive = index == _currentPage;
                       return AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
+                        duration: AppMotion.of(context, AppMotion.medium),
+                        curve: AppMotion.curveOf(context, AppMotion.standard),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
                         height: 8,
                         width: isActive ? 24 : 8,
@@ -369,7 +379,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
         borderRadius: AppRadius.lgAll,
-        boxShadow: AppTheme.cardShadow,
+        boxShadow: AppTheme.cardShadowFor(colors),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -413,7 +423,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
         borderRadius: AppRadius.lgAll,
-        boxShadow: AppTheme.cardShadow,
+        boxShadow: AppTheme.cardShadowFor(colors),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -458,7 +468,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
         decoration: BoxDecoration(
           color: colors.surfaceContainerHigh,
           borderRadius: AppRadius.lgAll,
-          boxShadow: AppTheme.cardShadow,
+          boxShadow: AppTheme.cardShadowFor(colors),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -518,7 +528,7 @@ class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
         decoration: BoxDecoration(
           color: colors.surfaceContainerHigh,
           borderRadius: AppRadius.lgAll,
-          boxShadow: AppTheme.indigoGlowShadow,
+          boxShadow: AppTheme.indigoGlowFor(colors),
           border: Border.all(color: colors.primary.withValues(alpha: 0.3), width: 2),
         ),
         child: Column(
@@ -595,7 +605,7 @@ class _NarrativeCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
         borderRadius: AppRadius.lgAll,
-        boxShadow: AppTheme.cardShadow,
+        boxShadow: AppTheme.cardShadowFor(colors),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -653,17 +663,38 @@ class _AnimatedCountText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: value),
-      duration: const Duration(seconds: 1),
-      curve: Curves.easeOutQuart,
-      builder: (context, val, child) {
-        return Text(
-          format(val),
-          style: style,
+    final tabularStyle = style.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final finalText = format(value);
+
+    if (AppMotion.reduced(context)) {
+      return Semantics(
+        label: finalText,
+        excludeSemantics: true,
+        child: Text(
+          finalText,
+          style: tabularStyle,
           textAlign: TextAlign.center,
-        );
-      },
+        ),
+      );
+    }
+
+    return Semantics(
+      label: finalText,
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: value),
+        duration: AppMotion.of(context, AppMotion.counter),
+        curve: AppMotion.curveOf(context, AppMotion.standard),
+        builder: (context, val, child) {
+          return Text(
+            format(val),
+            style: tabularStyle,
+            textAlign: TextAlign.center,
+          );
+        },
+      ),
     );
   }
 }

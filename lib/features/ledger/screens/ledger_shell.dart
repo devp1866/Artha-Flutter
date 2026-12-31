@@ -2,9 +2,11 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/motion/press_scale.dart';
 import 'people_screen.dart';
 import 'reminders_screen.dart';
 
@@ -20,25 +22,9 @@ class LedgerShell extends ConsumerStatefulWidget {
   ConsumerState<LedgerShell> createState() => _LedgerShellState();
 }
 
-class _LedgerShellState extends ConsumerState<LedgerShell>
-    with SingleTickerProviderStateMixin {
+class _LedgerShellState extends ConsumerState<LedgerShell> {
   int _currentIndex = 0;
-
-  late final AnimationController _navAnim;
-
-  @override
-  void initState() {
-    super.initState();
-    _navAnim = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 220));
-    _navAnim.forward();
-  }
-
-  @override
-  void dispose() {
-    _navAnim.dispose();
-    super.dispose();
-  }
+  int _prevIndex = 0;
 
   static const _tabs = [
     _LedgerTab(
@@ -56,13 +42,19 @@ class _LedgerShellState extends ConsumerState<LedgerShell>
   void _onTabTapped(int index) {
     if (index == _currentIndex) return;
     AppHaptics.selectionClick();
-    _navAnim.forward(from: 0.0);
-    setState(() => _currentIndex = index);
+    setState(() {
+      _prevIndex = _currentIndex;
+      _currentIndex = index;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final reduced = AppMotion.reduced(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final movingForward = _currentIndex >= _prevIndex;
+    final slideBeginX = (movingForward ? 0.04 : -0.04) * (isRtl ? -1 : 1);
 
     return PopScope(
       // Back always pops to settings
@@ -72,15 +64,16 @@ class _LedgerShellState extends ConsumerState<LedgerShell>
         backgroundColor: colors.background,
         extendBody: true,
         body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          switchInCurve: Curves.easeInOut,
-          switchOutCurve: Curves.easeInOut,
+          duration: AppMotion.of(context, AppMotion.medium),
+          switchInCurve: AppMotion.curveOf(context, AppMotion.emphasized),
+          switchOutCurve: AppMotion.curveOf(context, AppMotion.exit),
           transitionBuilder: (child, animation) {
+            if (reduced) return child;
             return FadeTransition(
               opacity: animation,
               child: SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(0.04, 0),
+                  begin: Offset(slideBeginX, 0),
                   end: Offset.zero,
                 ).animate(animation),
                 child: child,
@@ -105,13 +98,14 @@ class _LedgerShellState extends ConsumerState<LedgerShell>
             context.push(AppRoutes.ledgerAddEntry);
           },
           backgroundColor: colors.secondaryContainer,
-          foregroundColor: colors.onPrimaryContainer,
+          foregroundColor: colors.onSecondaryContainer,
           elevation: 4,
           icon: const Icon(Icons.add_rounded),
-          label: Text('Add Entry',
-              style: AppTextStyles.bodySm(color: colors.onPrimaryContainer)),
-          shape:
-              RoundedRectangleBorder(borderRadius: AppRadius.pill),
+          label: Text(
+            'Add Entry',
+            style: AppTextStyles.labelLg(color: colors.onSecondaryContainer),
+          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       ),
@@ -138,74 +132,81 @@ class _LedgerBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow.withValues(alpha: 0.85),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(20),
-              topRight: Radius.circular(20),
-            ),
-            border: Border(
-              top: BorderSide(
-                color: colors.secondaryContainer.withValues(alpha: 0.25),
-                width: 1,
+    return RepaintBoundary(
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow.withValues(alpha: 0.85),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(20),
+                topRight: Radius.circular(20),
+              ),
+              border: Border(
+                top: BorderSide(
+                  color: colors.secondaryContainer.withValues(alpha: 0.25),
+                  width: 1,
+                ),
               ),
             ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm, vertical: AppSpacing.sm),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: List.generate(tabs.length, (i) {
-                  final tab = tabs[i];
-                  final selected = i == currentIndex;
-                  return GestureDetector(
-                    onTap: () => onTap(i),
-                    behavior: HitTestBehavior.opaque,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeInOut,
-                      padding: EdgeInsets.symmetric(
-                        horizontal:
-                            selected ? AppSpacing.md : AppSpacing.sm,
-                        vertical: AppSpacing.xs + 2,
-                      ),
-                      decoration: BoxDecoration(
-                        // Use secondaryContainer (teal) for Ledger active state
-                        color: selected
-                            ? colors.secondaryContainer.withValues(alpha: 0.25)
-                            : Colors.transparent,
-                        borderRadius: AppRadius.pill,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            selected ? tab.activeIcon : tab.icon,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm, vertical: AppSpacing.sm),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: List.generate(tabs.length, (i) {
+                    final tab = tabs[i];
+                    final selected = i == currentIndex;
+                    return PressScale(
+                      pressedScale: 0.94,
+                      child: GestureDetector(
+                        onTap: () => onTap(i),
+                        behavior: HitTestBehavior.opaque,
+                        child: AnimatedContainer(
+                          duration: AppMotion.of(context, AppMotion.medium),
+                          curve:
+                              AppMotion.curveOf(context, AppMotion.emphasized),
+                          padding: EdgeInsets.symmetric(
+                            horizontal:
+                                selected ? AppSpacing.md : AppSpacing.sm,
+                            vertical: AppSpacing.xs + 2,
+                          ),
+                          decoration: BoxDecoration(
+                            // Use secondaryContainer (teal) for Ledger active state
                             color: selected
                                 ? colors.secondaryContainer
-                                : colors.outline,
-                            size: 22,
+                                    .withValues(alpha: 0.25)
+                                : Colors.transparent,
+                            borderRadius: AppRadius.pill,
                           ),
-                          if (selected) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              tab.label.toUpperCase(),
-                              style: AppTextStyles.labelCaps(
-                                  color: colors.secondaryContainer),
-                            ),
-                          ],
-                        ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                selected ? tab.activeIcon : tab.icon,
+                                color: selected
+                                    ? colors.secondaryContainer
+                                    : colors.outline,
+                                size: 22,
+                              ),
+                              if (selected) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  tab.label.toUpperCase(),
+                                  style: AppTextStyles.labelCaps(
+                                      color: colors.secondaryContainer),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
+                ),
               ),
             ),
           ),

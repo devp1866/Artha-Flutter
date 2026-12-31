@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/router/app_router.dart';
 import '../providers/auth_provider.dart';
@@ -130,7 +131,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                       border: Border.all(
                         color: context.appColors.outlineVariant.withValues(alpha: 0.30),
                       ),
-                      boxShadow: AppTheme.authCardShadow,
+                      boxShadow: AppTheme.authCardShadowFor(context.appColors),
                     ),
                     padding: const EdgeInsets.all(AppSpacing.stackGap),
                     child: Column(
@@ -296,7 +297,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                               Container(
                                 decoration: BoxDecoration(
                                   borderRadius: AppRadius.button,
-                                  boxShadow: _agreedToTerms ? AppTheme.indigoGlowShadow : null,
+                                  boxShadow: _agreedToTerms
+                                      ? AppTheme.indigoGlowFor(context.appColors)
+                                      : null,
                                 ),
                                 child: ElevatedButton(
                                   onPressed: (isLoading || !_agreedToTerms) ? null : _signUp,
@@ -386,11 +389,21 @@ class _PulseBgState extends State<_PulseBg>
     _ctrl = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 15),
-    )..repeat(reverse: true);
+    );
     _anim = AlignmentTween(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context)) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat(reverse: true);
+    }
   }
 
   @override
@@ -401,13 +414,12 @@ class _PulseBgState extends State<_PulseBg>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (_, __) {
-        return Container(
+    if (AppMotion.reduced(context)) {
+      return RepaintBoundary(
+        child: Container(
           decoration: BoxDecoration(
             gradient: RadialGradient(
-              center: _anim.value,
+              center: Alignment.topLeft,
               radius: 1.2,
               colors: [
                 context.appColors.primaryContainer.withValues(alpha: 0.10),
@@ -415,8 +427,28 @@ class _PulseBgState extends State<_PulseBg>
               ],
             ),
           ),
-        );
-      },
+        ),
+      );
+    }
+
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _anim,
+        builder: (_, __) {
+          return Container(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: _anim.value,
+                radius: 1.2,
+                colors: [
+                  context.appColors.primaryContainer.withValues(alpha: 0.10),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

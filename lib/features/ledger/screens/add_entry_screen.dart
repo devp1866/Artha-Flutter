@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import '../../../core/providers/currency_provider.dart';
 import '../../../core/services/app_haptics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/widgets/motion/press_scale.dart';
 import '../models/ledger_entry.dart';
 import '../models/ledger_person.dart';
 import '../providers/ledger_provider.dart';
@@ -272,6 +276,8 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
     final isGave = _direction == LedgerDirection.owedToMe;
     final activeAccent =
         isGave ? colors.secondaryContainer : colors.error;
+    final currencyCode = ref.watch(currencyProvider);
+    final currencySymbol = getCurrencySymbol(currencyCode);
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -318,6 +324,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
                         icon: Icons.arrow_outward_rounded,
                         selected: isGave,
                         accentColor: colors.secondaryContainer,
+                        onAccentColor: colors.onSecondaryContainer,
                         onTap: () {
                           AppHaptics.selectionClick();
                           setState(() => _direction = LedgerDirection.owedToMe);
@@ -328,6 +335,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
                         icon: Icons.arrow_downward_rounded,
                         selected: !isGave,
                         accentColor: colors.error,
+                        onAccentColor: colors.onError,
                         onTap: () {
                           AppHaptics.selectionClick();
                           setState(() => _direction = LedgerDirection.iOwe);
@@ -344,14 +352,14 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
                   controller: _amountCtrl,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  style: AppTextStyles.displayLg(color: colors.onSurface)
+                  style: AppTextStyles.dataMonoHero(color: colors.onSurface)
                       .copyWith(fontSize: 36, height: 1.2),
                   decoration: InputDecoration(
-                    prefixText: '₹ ',
-                    prefixStyle: AppTextStyles.displayLg(color: activeAccent)
+                    prefixText: '$currencySymbol ',
+                    prefixStyle: AppTextStyles.dataMonoHero(color: activeAccent)
                         .copyWith(fontSize: 36, height: 1.2),
                     hintText: '0.00',
-                    hintStyle: AppTextStyles.displayLg(color: colors.outline)
+                    hintStyle: AppTextStyles.dataMonoHero(color: colors.outline)
                         .copyWith(fontSize: 36, height: 1.2),
                     filled: true,
                     fillColor: colors.surfaceContainerLowest,
@@ -387,7 +395,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
                       return Padding(
                         padding: const EdgeInsets.only(right: AppSpacing.xs),
                         child: ActionChip(
-                          label: Text('+₹$amt'),
+                          label: Text('+$currencySymbol$amt'),
                           onPressed: () => _addAmountPreset(Money.fromMajor(amt)),
                         ),
                       );
@@ -725,6 +733,7 @@ class _DirectionToggle extends StatelessWidget {
   final IconData icon;
   final bool selected;
   final Color accentColor;
+  final Color onAccentColor;
   final VoidCallback onTap;
 
   const _DirectionToggle({
@@ -732,6 +741,7 @@ class _DirectionToggle extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.accentColor,
+    required this.onAccentColor,
     required this.onTap,
   });
 
@@ -739,44 +749,44 @@ class _DirectionToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(
-              vertical: AppSpacing.md - 2, horizontal: AppSpacing.xs),
-          decoration: BoxDecoration(
-            color: selected ? accentColor : Colors.transparent,
-            borderRadius: AppRadius.mdAll,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: selected
-                    ? colors.onSecondaryContainer
-                    : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight:
-                        selected ? FontWeight.w600 : FontWeight.w400,
-                    color: selected
-                        ? colors.onSecondaryContainer
-                        : colors.onSurfaceVariant,
+      child: PressScale(
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: AppMotion.of(context, AppMotion.fast),
+            curve: AppMotion.curveOf(context, AppMotion.standard),
+            padding: const EdgeInsets.symmetric(
+              vertical: AppSpacing.md - 2,
+              horizontal: AppSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: selected ? accentColor : Colors.transparent,
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 16,
+                  color: selected ? onAccentColor : colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      color: selected ? onAccentColor : colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

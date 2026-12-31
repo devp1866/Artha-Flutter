@@ -20,6 +20,7 @@ import '../../../core/services/entitlement_service.dart';
 import '../../../core/services/offline_cache_service.dart';
 import '../../../core/services/offline_sync_service.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -179,17 +180,22 @@ class SettingsScreen extends ConsumerWidget {
                   },
                 ),
               ),
-              if (themeMode != ThemeMode.light)
-                _SettingsSwitchRow(
-                  icon: Icons.contrast_rounded,
-                  title: 'OLED Pitch Black',
-                  subtitle: 'True black background for AMOLED displays',
-                  value: ref.watch(oledModeProvider),
-                  onChanged: (val) {
-                    AppHaptics.selectionClick();
-                    ref.read(oledModeProvider.notifier).setOled(val);
-                  },
-                ),
+              AnimatedSize(
+                duration: AppMotion.of(context, AppMotion.medium),
+                curve: AppMotion.curveOf(context, AppMotion.emphasized),
+                child: themeMode != ThemeMode.light
+                    ? _SettingsSwitchRow(
+                        icon: Icons.contrast_rounded,
+                        title: 'OLED Pitch Black',
+                        subtitle: 'True black background for AMOLED displays',
+                        value: ref.watch(oledModeProvider),
+                        onChanged: (val) {
+                          AppHaptics.selectionClick();
+                          ref.read(oledModeProvider.notifier).setOled(val);
+                        },
+                      )
+                    : const SizedBox.shrink(),
+              ),
               _SettingsRow(
                 icon: Icons.account_balance_wallet_outlined,
                 title: 'Accounts & Payment Methods',
@@ -277,32 +283,37 @@ class SettingsScreen extends ConsumerWidget {
                   await ref.read(biometricEnabledProvider.notifier).toggle(val);
                 },
               ),
-              if (biometricEnabled)
-                _SettingsRow(
-                  icon: Icons.lock_clock_outlined,
-                  title: 'Lock Delay',
-                  trailing: DropdownButton<int>(
-                    value: biometricTimeout,
-                    underline: const SizedBox.shrink(),
-                    isDense: true,
-                    items: const [0, 60, 300]
-                        .map(
-                          (s) => DropdownMenuItem(
-                            value: s,
-                            child: Text(_lockDelayLabel(s)),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (seconds) {
-                      if (seconds != null) {
-                        AppHaptics.selectionClick();
-                        ref
-                            .read(biometricTimeoutProvider.notifier)
-                            .setTimeout(seconds);
-                      }
-                    },
-                  ),
-                ),
+              AnimatedSize(
+                duration: AppMotion.of(context, AppMotion.medium),
+                curve: AppMotion.curveOf(context, AppMotion.emphasized),
+                child: biometricEnabled
+                    ? _SettingsRow(
+                        icon: Icons.lock_clock_outlined,
+                        title: 'Lock Delay',
+                        trailing: DropdownButton<int>(
+                          value: biometricTimeout,
+                          underline: const SizedBox.shrink(),
+                          isDense: true,
+                          items: const [0, 60, 300]
+                              .map(
+                                (s) => DropdownMenuItem(
+                                  value: s,
+                                  child: Text(_lockDelayLabel(s)),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (seconds) {
+                            if (seconds != null) {
+                              AppHaptics.selectionClick();
+                              ref
+                                  .read(biometricTimeoutProvider.notifier)
+                                  .setTimeout(seconds);
+                            }
+                          },
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               _SettingsRow(
                 icon: Icons.verified_user_outlined,
                 title: 'Two-Factor Auth (2FA)',
@@ -327,11 +338,24 @@ class SettingsScreen extends ConsumerWidget {
                           builder: (_) => const PasswordConfirmDialog(),
                         );
                         if (confirmed == true) {
-                          final client = ref.read(supabaseClientProvider);
-                          final factors = await client.auth.mfa.listFactors();
-                          for (final factor in factors.totp) {
-                            if (factor.status == FactorStatus.verified) {
-                              await client.auth.mfa.unenroll(factor.id);
+                          try {
+                            final client = ref.read(supabaseClientProvider);
+                            final factors = await client.auth.mfa.listFactors();
+                            for (final factor in factors.totp) {
+                              if (factor.status == FactorStatus.verified) {
+                                await client.auth.mfa.unenroll(factor.id);
+                              }
+                            }
+                          } catch (e, st) {
+                            reportNonFatal(e, st, 'settings.mfa_unenroll');
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Could not disable 2FA. Please verify your session and try again.',
+                                  ),
+                                ),
+                              );
                             }
                           }
                         }
@@ -357,29 +381,34 @@ class SettingsScreen extends ConsumerWidget {
                   ref.read(autoLogoutProvider.notifier).setEnabled(val);
                 },
               ),
-              if (autoLogoutState.isEnabled)
-                _SettingsRow(
-                  icon: Icons.hourglass_bottom_rounded,
-                  title: 'Inactivity Timeout',
-                  trailing: DropdownButton<int>(
-                    value: autoLogoutState.durationMinutes,
-                    underline: const SizedBox.shrink(),
-                    isDense: true,
-                    items: const [
-                      DropdownMenuItem(value: 5, child: Text('5 min')),
-                      DropdownMenuItem(value: 15, child: Text('15 min')),
-                      DropdownMenuItem(value: 30, child: Text('30 min')),
-                      DropdownMenuItem(value: 60, child: Text('1 hr')),
-                    ],
-                    onChanged: (minutes) {
-                      if (minutes != null) {
-                        ref
-                            .read(autoLogoutProvider.notifier)
-                            .setDuration(minutes);
-                      }
-                    },
-                  ),
-                ),
+              AnimatedSize(
+                duration: AppMotion.of(context, AppMotion.medium),
+                curve: AppMotion.curveOf(context, AppMotion.emphasized),
+                child: autoLogoutState.isEnabled
+                    ? _SettingsRow(
+                        icon: Icons.hourglass_bottom_rounded,
+                        title: 'Inactivity Timeout',
+                        trailing: DropdownButton<int>(
+                          value: autoLogoutState.durationMinutes,
+                          underline: const SizedBox.shrink(),
+                          isDense: true,
+                          items: const [
+                            DropdownMenuItem(value: 5, child: Text('5 min')),
+                            DropdownMenuItem(value: 15, child: Text('15 min')),
+                            DropdownMenuItem(value: 30, child: Text('30 min')),
+                            DropdownMenuItem(value: 60, child: Text('1 hr')),
+                          ],
+                          onChanged: (minutes) {
+                            if (minutes != null) {
+                              ref
+                                  .read(autoLogoutProvider.notifier)
+                                  .setDuration(minutes);
+                            }
+                          },
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               _SettingsSwitchRow(
                 icon: Icons.auto_awesome_outlined,
                 title: 'AI Insights (Gemini)',

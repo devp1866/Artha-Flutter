@@ -10,6 +10,8 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/motion/animated_money_text.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/subscription.dart';
@@ -34,52 +36,59 @@ class SubscriptionsScreen extends ConsumerWidget {
           AppHaptics.mediumImpact();
           context.push(AppRoutes.addSubscription);
         },
+        shape: const CircleBorder(),
+        tooltip: 'Add Subscription',
         backgroundColor: context.appColors.primaryContainer,
         child: Icon(
           Icons.add_rounded,
           color: context.appColors.onPrimaryContainer,
         ),
       ),
-      body: subsAsync.when(
-        loading: () => const ListShimmer(),
-        error: (e, _) => AppErrorView(
-          message: 'Unable to load subscriptions.',
-          onRetry: () => ref.invalidate(subscriptionsProvider),
-        ),
-        data: (subs) {
-          if (subs.isEmpty) {
-            return EmptyStateWidget(
-              icon: Icons.event_repeat_rounded,
-              title: 'No subscriptions yet',
-              subtitle: 'Track your recurring bills.',
-              ctaLabel: 'Add Subscription',
-              onCta: () => context.push(AppRoutes.addSubscription),
-            );
-          }
+      body: SmoothStateSwitcher(
+        alignment: Alignment.topCenter,
+        child: subsAsync.when(
+          loading: () => const ListShimmer(key: ValueKey('subs_loading')),
+          error: (e, _) => AppErrorView(
+            key: const ValueKey('subs_error'),
+            message: 'Unable to load subscriptions.',
+            onRetry: () => ref.invalidate(subscriptionsProvider),
+          ),
+          data: (subs) {
+            if (subs.isEmpty) {
+              return EmptyStateWidget(
+                key: const ValueKey('subs_empty'),
+                icon: Icons.event_repeat_rounded,
+                title: 'No subscriptions yet',
+                subtitle: 'Track your recurring bills.',
+                ctaLabel: 'Add Subscription',
+                onCta: () => context.push(AppRoutes.addSubscription),
+              );
+            }
 
-          final now = DateTime.now();
-          final today = DateTime(now.year, now.month, now.day);
-          final activeSubs = subs.where((s) => s.isActive).toList();
-          final inactiveSubs = subs.where((s) => !s.isActive).toList();
+            final now = DateTime.now();
+            final today = DateTime(now.year, now.month, now.day);
+            final activeSubs = subs.where((s) => s.isActive).toList();
+            final inactiveSubs = subs.where((s) => !s.isActive).toList();
 
-          final totalMonthlyCost =
-              Money.sum(activeSubs.map((s) => s.monthlyCost));
+            final totalMonthlyCost =
+                Money.sum(activeSubs.map((s) => s.monthlyCost));
 
-          final upcomingWeek = activeSubs.where((s) {
-            final renewal = DateTime(
-              s.nextRenewalDate.year,
-              s.nextRenewalDate.month,
-              s.nextRenewalDate.day,
-            );
-            final diff = renewal.difference(today).inDays;
-            return diff >= 0 && diff <= 7;
-          }).toList()
-            ..sort((a, b) => a.nextRenewalDate.compareTo(b.nextRenewalDate));
+            final upcomingWeek = activeSubs.where((s) {
+              final renewal = DateTime(
+                s.nextRenewalDate.year,
+                s.nextRenewalDate.month,
+                s.nextRenewalDate.day,
+              );
+              final diff = renewal.difference(today).inDays;
+              return diff >= 0 && diff <= 7;
+            }).toList()
+              ..sort((a, b) => a.nextRenewalDate.compareTo(b.nextRenewalDate));
 
-          final upcomingTotal =
-              Money.sum(upcomingWeek.map((s) => s.amount));
+            final upcomingTotal =
+                Money.sum(upcomingWeek.map((s) => s.amount));
 
-          return ListView(
+            return ListView(
+              key: const ValueKey('subs_data'),
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
               AppSpacing.md,
@@ -106,11 +115,12 @@ class SubscriptionsScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      formatCurrency(totalMonthlyCost, currencyCode),
-                      style: AppTextStyles.headlineLg(
+                    AnimatedMoneyText(
+                      amount: totalMonthlyCost,
+                      currencyCode: currencyCode,
+                      style: AppTextStyles.dataMonoHero(
                         color: context.appColors.primary,
-                      ),
+                      ).copyWith(fontSize: 32),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -172,6 +182,7 @@ class SubscriptionsScreen extends ConsumerWidget {
             ],
           );
         },
+      ),
       ),
     );
   }

@@ -106,7 +106,7 @@ class _EmailConfirmScreenState extends ConsumerState<EmailConfirmScreen>
                   border: Border.all(
                     color: context.appColors.outlineVariant.withValues(alpha: 0.30),
                   ),
-                  boxShadow: AppTheme.authCardShadow,
+                  boxShadow: AppTheme.authCardShadowFor(context.appColors),
                 ),
                 padding: const EdgeInsets.all(AppSpacing.stackGap),
                 child: Column(

@@ -60,10 +60,12 @@ class _AddSubscriptionScreenState extends ConsumerState<AddSubscriptionScreen> {
       lastDate: DateTime.now().add(const Duration(days: 3650)),
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
-          colorScheme: ColorScheme.dark(
-            primary: context.appColors.primaryContainer,
-            surface: context.appColors.surfaceContainer,
-          ),
+          colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                primary: context.appColors.primaryContainer,
+                onPrimary: context.appColors.onPrimaryContainer,
+                surface: context.appColors.surfaceContainer,
+                onSurface: context.appColors.onSurface,
+              ),
         ),
         child: child!,
       ),

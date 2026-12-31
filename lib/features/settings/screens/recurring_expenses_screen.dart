@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/recurring_expense.dart';
@@ -34,34 +35,41 @@ class RecurringExpensesScreen extends ConsumerWidget {
           AppHaptics.mediumImpact();
           context.push(AppRoutes.addRecurringExpense);
         },
+        shape: const CircleBorder(),
+        tooltip: 'Add Recurring Expense',
         backgroundColor: context.appColors.primaryContainer,
         child: Icon(
           Icons.add_rounded,
           color: context.appColors.onPrimaryContainer,
         ),
       ),
-      body: expensesAsync.when(
-        loading: () => const ListShimmer(),
-        error: (e, _) => AppErrorView(
-          message: 'Unable to load recurring expenses.',
-          onRetry: () => ref.invalidate(recurringExpensesProvider),
-        ),
-        data: (expenses) {
-          if (expenses.isEmpty) {
-            return EmptyStateWidget(
-              icon: Icons.repeat_rounded,
-              title: 'No recurring expenses',
-              subtitle: 'Add rent, bills or EMIs to auto-log them.',
-              ctaLabel: 'Add Recurring',
-              onCta: () => context.push(AppRoutes.addRecurringExpense),
-            );
-          }
+      body: SmoothStateSwitcher(
+        alignment: Alignment.topCenter,
+        child: expensesAsync.when(
+          loading: () => const ListShimmer(key: ValueKey('rec_loading')),
+          error: (e, _) => AppErrorView(
+            key: const ValueKey('rec_error'),
+            message: 'Unable to load recurring expenses.',
+            onRetry: () => ref.invalidate(recurringExpensesProvider),
+          ),
+          data: (expenses) {
+            if (expenses.isEmpty) {
+              return EmptyStateWidget(
+                key: const ValueKey('rec_empty'),
+                icon: Icons.repeat_rounded,
+                title: 'No recurring expenses',
+                subtitle: 'Add rent, bills or EMIs to auto-log them.',
+                ctaLabel: 'Add Recurring',
+                onCta: () => context.push(AppRoutes.addRecurringExpense),
+              );
+            }
 
-          final active = expenses.where((e) => e.isActive).toList();
-          final paused = expenses.where((e) => !e.isActive).toList();
-          final ordered = [...active, ...paused];
+            final active = expenses.where((e) => e.isActive).toList();
+            final paused = expenses.where((e) => !e.isActive).toList();
+            final ordered = [...active, ...paused];
 
-          return ListView.separated(
+            return ListView.separated(
+              key: const ValueKey('rec_data'),
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
               AppSpacing.md,
@@ -80,6 +88,7 @@ class RecurringExpensesScreen extends ConsumerWidget {
             },
           );
         },
+      ),
       ),
     );
   }

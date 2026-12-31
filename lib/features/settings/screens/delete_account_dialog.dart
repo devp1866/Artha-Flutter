@@ -106,23 +106,17 @@ class _DeleteAccountDialogState extends ConsumerState<DeleteAccountDialog> {
           totpCode: _hasVerifiedTotp ? _totpCtrl.text.trim() : null,
         );
       } else {
-        // OAuth-only user: enforce local biometric/device PIN verification if supported
-        try {
-          final localAuth = LocalAuthentication();
-          final supported = await localAuth.isDeviceSupported();
-          if (supported) {
-            final verified = await localAuth.authenticate(
-              localizedReason:
-                  'Verify your device identity before permanently deleting your Artha account',
-              options: const AuthenticationOptions(biometricOnly: false),
-            );
-            if (!verified) {
-              throw Exception('Device verification cancelled.');
-            }
-          }
-        } catch (e) {
-          if (e.toString().contains('cancelled')) {
-            rethrow;
+        // OAuth-only user: fail closed if device verification throws or cancels.
+        final localAuth = LocalAuthentication();
+        final supported = await localAuth.isDeviceSupported();
+        if (supported) {
+          final verified = await localAuth.authenticate(
+            localizedReason:
+                'Verify your device identity before permanently deleting your Artha account',
+            options: const AuthenticationOptions(biometricOnly: false),
+          );
+          if (!verified) {
+            throw Exception('Device verification cancelled.');
           }
         }
       }

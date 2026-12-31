@@ -11,6 +11,7 @@ import '../../../core/services/app_haptics.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/widget_sync_helper.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion/animated_money_text.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
@@ -551,10 +552,6 @@ class _RemindersHeroSummary extends StatelessWidget {
         ? totalToCollect.ratioTo(gross).clamp(0.05, 0.95)
         : 0.5;
 
-    final netDisplay = netBalance.isZero
-        ? formatCurrency(Money.zero, currencyCode, isMasked: isMasked)
-        : '${isNetPositive ? '+' : '-'}${formatCurrency(netBalance.abs(), currencyCode, isMasked: isMasked)}';
-
     return Container(
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
@@ -598,9 +595,12 @@ class _RemindersHeroSummary extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              netDisplay,
-              style: AppTextStyles.displayLg(
+            child: AnimatedMoneyText(
+              amount: netBalance.isZero ? Money.zero : netBalance.abs(),
+              currencyCode: currencyCode,
+              isMasked: isMasked,
+              prefix: netBalance.isZero ? '' : (isNetPositive ? '+' : '-'),
+              style: AppTextStyles.dataMonoHero(
                 color: isNetPositive ? colors.secondaryContainer : colors.error,
               ).copyWith(fontSize: 28, fontWeight: FontWeight.w700),
             ),

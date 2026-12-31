@@ -7,6 +7,7 @@ import '../../../core/providers/app_lock_provider.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/services/app_haptics.dart';
 import '../../../core/services/offline_cache_service.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../settings/screens/password_confirm_dialog.dart';
 import '../providers/auth_provider.dart';
@@ -103,6 +104,7 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
           _awaitingManualRetry = false;
           _statusMessage = null;
         });
+        ref.read(appLockedProvider.notifier).state = true;
       }
     } else if (state == AppLifecycleState.resumed) {
       final timeoutSeconds = ref.read(biometricTimeoutProvider);
@@ -126,6 +128,7 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
               _isLocked = false;
               _statusMessage = null;
             });
+            ref.read(appLockedProvider.notifier).state = false;
           }
         }
       } else if (shouldAutoPromptBiometricOnResume(
@@ -150,6 +153,7 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
       _hardwareUnavailable = false;
       _statusMessage = null;
     });
+    ref.read(appLockedProvider.notifier).state = true;
     _isAuthenticating = true;
 
     try {
@@ -312,10 +316,18 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
     return Stack(
       children: [
         widget.child,
-        if (_isLocked)
-          Positioned.fill(
-            child: Material(
-              color: context.appColors.background,
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: !_isLocked,
+            child: AnimatedSwitcher(
+              duration: AppMotion.of(context, AppMotion.fast),
+              switchInCurve: AppMotion.curveOf(context, AppMotion.standard),
+              switchOutCurve: AppMotion.curveOf(context, AppMotion.exit),
+              child: !_isLocked
+                  ? const SizedBox.shrink(key: ValueKey('lock_hidden'))
+                  : Material(
+                      key: const ValueKey('lock_visible'),
+                      color: context.appColors.background,
               child: SafeArea(
                 child: Center(
                   child: SingleChildScrollView(
@@ -415,6 +427,8 @@ class _BiometricLockOverlayState extends ConsumerState<BiometricLockOverlay>
               ),
             ),
           ),
+        ),
+        ),
       ],
     );
   }

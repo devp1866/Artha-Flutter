@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/app_haptics.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/motion/press_scale.dart';
 import '../providers/category_provider.dart';
 
 class CategoriesScreen extends ConsumerWidget {
@@ -18,6 +20,8 @@ class CategoriesScreen extends ConsumerWidget {
           AppHaptics.mediumImpact();
           _showAddCategorySheet(context, ref);
         },
+        shape: const CircleBorder(),
+        tooltip: 'Add Category',
         child: const Icon(Icons.add_rounded),
       ),
       body: RefreshIndicator(
@@ -35,8 +39,8 @@ class CategoriesScreen extends ConsumerWidget {
             background: Container(
               alignment: Alignment.centerRight,
               padding: const EdgeInsets.only(right: AppSpacing.lg),
-              color: Colors.red.shade700,
-              child: const Icon(Icons.delete_rounded, color: Colors.white),
+              color: context.appColors.error,
+              child: Icon(Icons.delete_rounded, color: context.appColors.onError),
             ),
             confirmDismiss: isCustom ? (_) => _confirmDelete(context, cat.name) : null,
             onDismissed: isCustom
@@ -84,7 +88,10 @@ class CategoriesScreen extends ConsumerWidget {
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                style: FilledButton.styleFrom(
+                  backgroundColor: ctx.appColors.error,
+                  foregroundColor: ctx.appColors.onError,
+                ),
                 onPressed: () => Navigator.pop(ctx, true),
                 child: const Text('Delete'),
               ),
@@ -228,20 +235,29 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
                 itemBuilder: (context, index) {
                   final color = _availableColors[index];
                   final isSelected = color == _selectedColor;
-                  return GestureDetector(
-                    onTap: () {
-                      AppHaptics.selectionClick();
-                      setState(() => _selectedColor = color);
-                    },
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: isSelected ? Border.all(color: colors.onSurface, width: 2) : null,
+                  return PressScale(
+                    child: GestureDetector(
+                      onTap: () {
+                        AppHaptics.selectionClick();
+                        setState(() => _selectedColor = color);
+                      },
+                      child: AnimatedContainer(
+                        duration: AppMotion.of(context, AppMotion.fast),
+                        curve: AppMotion.curveOf(context, AppMotion.standard),
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: isSelected
+                              ? Border.all(color: colors.onSurface, width: 2.5)
+                              : null,
+                        ),
+                        child: isSelected
+                            ? Icon(Icons.check_rounded,
+                                color: colors.onPrimaryContainer)
+                            : null,
                       ),
-                      child: isSelected ? Icon(Icons.check_rounded, color: colors.onPrimaryContainer) : null,
                     ),
                   );
                 },
@@ -265,20 +281,28 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
                 itemBuilder: (context, index) {
                   final icon = _availableIcons[index];
                   final isSelected = icon == _selectedIcon;
-                  return InkWell(
-                    onTap: () {
-                      AppHaptics.selectionClick();
-                      setState(() => _selectedIcon = icon);
-                    },
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isSelected ? colors.primaryContainer : colors.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        icon,
-                        color: isSelected ? colors.onPrimaryContainer : colors.primary,
+                  return PressScale(
+                    child: InkWell(
+                      onTap: () {
+                        AppHaptics.selectionClick();
+                        setState(() => _selectedIcon = icon);
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: AnimatedContainer(
+                        duration: AppMotion.of(context, AppMotion.fast),
+                        curve: AppMotion.curveOf(context, AppMotion.standard),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? colors.primaryContainer
+                              : colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          icon,
+                          color: isSelected
+                              ? colors.onPrimaryContainer
+                              : colors.primary,
+                        ),
                       ),
                     ),
                   );

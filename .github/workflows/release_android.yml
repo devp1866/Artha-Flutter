@@ -20,8 +20,39 @@ permissions:
   contents: write
 
 jobs:
+  verify_before_release:
+    name: Analyze & Run Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: 'stable'
+          cache: true
+
+      - name: Install SQLite Runtime for FFI Tests
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - name: Setup Environment File
+        run: cp .env.example .env
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Static Analysis
+        run: flutter analyze --fatal-infos
+
+      - name: Run Unit and Widget Tests
+        run: flutter test test/unit/ test/widget_test.dart
+
   build_signed_android_apk:
     name: Build & Verify Permanently Signed Android APK
+    needs: verify_before_release
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'production' }}
 

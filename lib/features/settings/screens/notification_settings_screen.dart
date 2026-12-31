@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/app_haptics.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/notification_settings_provider.dart';
 
@@ -158,27 +159,33 @@ class _NotificationSettingsScreenState
                 ),
                 context: context,
               ),
-              if (settings.dailyLoggingReminderEnabled)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: const Text('Daily Reminder Time'),
-                  trailing: Text(
-                    settings.dailyLoggingTime.format(context),
-                    style: AppTextStyles.bodyMd(color: colors.primary)
-                        .copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  onTap: () async {
-                    final time = await showTimePicker(
-                      context: context,
-                      initialTime: settings.dailyLoggingTime,
-                    );
-                    if (time != null) {
-                      await _updateAndReschedule(
-                        settings.copyWith(dailyLoggingTime: time),
-                      );
-                    }
-                  },
-                ),
+              AnimatedSize(
+                duration: AppMotion.of(context, AppMotion.medium),
+                curve: AppMotion.curveOf(context, AppMotion.emphasized),
+                child: settings.dailyLoggingReminderEnabled
+                    ? ListTile(
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 14),
+                        title: const Text('Daily Reminder Time'),
+                        trailing: Text(
+                          settings.dailyLoggingTime.format(context),
+                          style: AppTextStyles.bodyMd(color: colors.primary)
+                              .copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        onTap: () async {
+                          final time = await showTimePicker(
+                            context: context,
+                            initialTime: settings.dailyLoggingTime,
+                          );
+                          if (time != null) {
+                            await _updateAndReschedule(
+                              settings.copyWith(dailyLoggingTime: time),
+                            );
+                          }
+                        },
+                      )
+                    : const SizedBox.shrink(),
+              ),
               _buildToggle(
                 title: 'Weekly Digest',
                 subtitle: 'Weekly spending total, budget pace & top category',
@@ -188,53 +195,64 @@ class _NotificationSettingsScreenState
                 ),
                 context: context,
               ),
-              if (settings.weeklyDigestEnabled) ...[
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: const Text('Digest Day'),
-                  trailing: DropdownButton<int>(
-                    value: settings.digestDay,
-                    underline: const SizedBox.shrink(),
-                    isDense: true,
-                    items: _weekdayNames.entries
-                        .map(
-                          (e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value),
+              AnimatedSize(
+                duration: AppMotion.of(context, AppMotion.medium),
+                curve: AppMotion.curveOf(context, AppMotion.emphasized),
+                child: settings.weeklyDigestEnabled
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ListTile(
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 14),
+                            title: const Text('Digest Day'),
+                            trailing: DropdownButton<int>(
+                              value: settings.digestDay,
+                              underline: const SizedBox.shrink(),
+                              isDense: true,
+                              items: _weekdayNames.entries
+                                  .map(
+                                    (e) => DropdownMenuItem(
+                                      value: e.key,
+                                      child: Text(e.value),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (day) {
+                                if (day != null) {
+                                  AppHaptics.selectionClick();
+                                  _updateAndReschedule(
+                                    settings.copyWith(digestDay: day),
+                                  );
+                                }
+                              },
+                            ),
                           ),
-                        )
-                        .toList(),
-                    onChanged: (day) {
-                      if (day != null) {
-                        AppHaptics.selectionClick();
-                        _updateAndReschedule(
-                          settings.copyWith(digestDay: day),
-                        );
-                      }
-                    },
-                  ),
-                ),
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: const Text('Digest Time'),
-                  trailing: Text(
-                    settings.digestTime.format(context),
-                    style: AppTextStyles.bodyMd(color: colors.primary)
-                        .copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  onTap: () async {
-                    final time = await showTimePicker(
-                      context: context,
-                      initialTime: settings.digestTime,
-                    );
-                    if (time != null) {
-                      await _updateAndReschedule(
-                        settings.copyWith(digestTime: time),
-                      );
-                    }
-                  },
-                ),
-              ],
+                          ListTile(
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 14),
+                            title: const Text('Digest Time'),
+                            trailing: Text(
+                              settings.digestTime.format(context),
+                              style: AppTextStyles.bodyMd(color: colors.primary)
+                                  .copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            onTap: () async {
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: settings.digestTime,
+                              );
+                              if (time != null) {
+                                await _updateAndReschedule(
+                                  settings.copyWith(digestTime: time),
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
               _buildToggle(
                 title: 'Mid-Month Pace Check',
                 subtitle: '15th-of-month pace evaluation & month-end check',
@@ -274,48 +292,59 @@ class _NotificationSettingsScreenState
                 ),
                 context: context,
               ),
-              if (settings.quietHoursEnabled) ...[
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: const Text('Start Time'),
-                  trailing: Text(
-                    settings.quietHoursStart.format(context),
-                    style: AppTextStyles.bodyMd(color: colors.primary)
-                        .copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  onTap: () async {
-                    final time = await showTimePicker(
-                      context: context,
-                      initialTime: settings.quietHoursStart,
-                    );
-                    if (time != null) {
-                      await _updateAndReschedule(
-                        settings.copyWith(quietHoursStart: time),
-                      );
-                    }
-                  },
-                ),
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: const Text('End Time'),
-                  trailing: Text(
-                    settings.quietHoursEnd.format(context),
-                    style: AppTextStyles.bodyMd(color: colors.primary)
-                        .copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  onTap: () async {
-                    final time = await showTimePicker(
-                      context: context,
-                      initialTime: settings.quietHoursEnd,
-                    );
-                    if (time != null) {
-                      await _updateAndReschedule(
-                        settings.copyWith(quietHoursEnd: time),
-                      );
-                    }
-                  },
-                ),
-              ],
+              AnimatedSize(
+                duration: AppMotion.of(context, AppMotion.medium),
+                curve: AppMotion.curveOf(context, AppMotion.emphasized),
+                child: settings.quietHoursEnabled
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ListTile(
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 14),
+                            title: const Text('Start Time'),
+                            trailing: Text(
+                              settings.quietHoursStart.format(context),
+                              style: AppTextStyles.bodyMd(color: colors.primary)
+                                  .copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            onTap: () async {
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: settings.quietHoursStart,
+                              );
+                              if (time != null) {
+                                await _updateAndReschedule(
+                                  settings.copyWith(quietHoursStart: time),
+                                );
+                              }
+                            },
+                          ),
+                          ListTile(
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 14),
+                            title: const Text('End Time'),
+                            trailing: Text(
+                              settings.quietHoursEnd.format(context),
+                              style: AppTextStyles.bodyMd(color: colors.primary)
+                                  .copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            onTap: () async {
+                              final time = await showTimePicker(
+                                context: context,
+                                initialTime: settings.quietHoursEnd,
+                              );
+                              if (time != null) {
+                                await _updateAndReschedule(
+                                  settings.copyWith(quietHoursEnd: time),
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ],
           ),
 

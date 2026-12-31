@@ -10,6 +10,8 @@ import '../../../core/utils/money.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/motion/animated_money_text.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../models/ledger_person.dart';
 import '../widgets/monogram_avatar.dart';
@@ -69,6 +71,10 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
   void initState() {
     super.initState();
     _loadPrefs();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncLedgerWidget(ref.read(ledgerPeopleProvider).valueOrNull);
+    });
   }
 
   @override
@@ -248,9 +254,6 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final peopleAsync = ref.watch(ledgerPeopleProvider);
-    if (peopleAsync.hasValue) {
-      _syncLedgerWidget(peopleAsync.value!);
-    }
     ref.listen<AsyncValue<List<PersonBalance>>>(ledgerPeopleProvider, (_, next) {
       _syncLedgerWidget(next.valueOrNull);
     });
@@ -309,25 +312,26 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
           const SizedBox(width: AppSpacing.sm),
         ],
       ),
-      body: peopleAsync.when(
-        loading: () => const ListShimmer(),
-        error: (e, _) => AppErrorView(
-          message: 'Unable to load your ledger.',
-          onRetry: () => ref.invalidate(ledgerPeopleProvider),
-        ),
-        data: (allPeople) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _syncLedgerWidget(allPeople);
-          });
-          if (allPeople.isEmpty) {
-            return const EmptyStateWidget(
-              icon: Icons.people_outline_rounded,
-              title: 'No people added',
-              subtitle: 'Start tracking who owes you and who you owe.',
-            );
-          }
+      body: SmoothStateSwitcher(
+        alignment: Alignment.topCenter,
+        child: peopleAsync.when(
+          loading: () => const ListShimmer(key: ValueKey('people_loading')),
+          error: (e, _) => AppErrorView(
+            key: const ValueKey('people_error'),
+            message: 'Unable to load your ledger.',
+            onRetry: () => ref.invalidate(ledgerPeopleProvider),
+          ),
+          data: (allPeople) {
+            if (allPeople.isEmpty) {
+              return const EmptyStateWidget(
+                key: ValueKey('people_empty'),
+                icon: Icons.people_outline_rounded,
+                title: 'No people added',
+                subtitle: 'Start tracking who owes you and who you owe.',
+              );
+            }
 
-          final displayed = _applySortAndFilter(allPeople);
+            final displayed = _applySortAndFilter(allPeople);
 
           // Compute counts for filter pills
           final totalCount = allPeople.length;
@@ -553,6 +557,7 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
           );
         },
       ),
+      ),
     );
   }
 
@@ -682,14 +687,15 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> {
 // ─────────────────────────────────────────────
 // Unified Luminous Net Position Hero Card
 // ─────────────────────────────────────────────
-class _UnifiedNetPositionCard extends StatelessWidget {
+class _UnifiedNetPositionCard extends ConsumerWidget {
   final List<PersonBalance> people;
 
   const _UnifiedNetPositionCard({required this.people});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
+    final currencyCode = ref.watch(currencyProvider);
 
     Money totalReceive = Money.zero;
     Money totalPay = Money.zero;
@@ -790,12 +796,12 @@ class _UnifiedNetPositionCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
 
-          // Big Bold Net Position Figure
-          Text(
-            net.isZero
-                ? formatCurrency(Money.zero, 'INR')
-                : '${net.isPositive ? '+' : '-'}${formatCurrency(net.abs(), 'INR')}',
-            style: AppTextStyles.displayLg(color: primaryColor).copyWith(
+          // Big Bold Net Position Figure (dynamic currency + tabular mono)
+          AnimatedMoneyText(
+            amount: net.isZero ? Money.zero : net.abs(),
+            currencyCode: currencyCode,
+            prefix: net.isZero ? '' : (net.isPositive ? '+' : '-'),
+            style: AppTextStyles.dataMonoHero(color: primaryColor).copyWith(
               fontSize: 34,
               letterSpacing: -0.5,
               fontWeight: FontWeight.w700,
@@ -849,7 +855,7 @@ class _UnifiedNetPositionCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        formatCurrency(totalReceive, 'INR'),
+                        formatCurrency(totalReceive, currencyCode),
                         style: AppTextStyles.titleMd(color: positiveColor)
                             .copyWith(fontWeight: FontWeight.w700),
                         maxLines: 1,
@@ -905,7 +911,7 @@ class _UnifiedNetPositionCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        formatCurrency(totalPay, 'INR'),
+                        formatCurrency(totalPay, currencyCode),
                         style: AppTextStyles.titleMd(color: negativeColor)
                             .copyWith(fontWeight: FontWeight.w700),
                         maxLines: 1,
@@ -934,7 +940,7 @@ class _UnifiedNetPositionCard extends StatelessWidget {
 // ─────────────────────────────────────────────
 // Person Tile (row inside unified card)
 // ─────────────────────────────────────────────
-class _PersonTile extends StatelessWidget {
+class _PersonTile extends ConsumerWidget {
   final PersonBalance personBalance;
   final VoidCallback onTap;
   final VoidCallback onQuickAdd;
@@ -950,8 +956,9 @@ class _PersonTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
+    final currencyCode = ref.watch(currencyProvider);
     final person = personBalance.person;
     final net = personBalance.netBalance;
 
@@ -964,15 +971,15 @@ class _PersonTile extends StatelessWidget {
 
     if (net.isPositive) {
       balanceColor = positiveColor;
-      balanceLabel = '+${formatCurrency(net, 'INR')}';
+      balanceLabel = '+${formatCurrency(net, currencyCode)}';
       directionLabel = 'Owes you';
     } else if (net.isNegative) {
       balanceColor = negativeColor;
-      balanceLabel = '-${formatCurrency(net.abs(), 'INR')}';
+      balanceLabel = '-${formatCurrency(net.abs(), currencyCode)}';
       directionLabel = 'You owe';
     } else {
       balanceColor = colors.onSurfaceVariant;
-      balanceLabel = formatCurrency(Money.zero, 'INR');
+      balanceLabel = formatCurrency(Money.zero, currencyCode);
       directionLabel = 'Settled up';
     }
 

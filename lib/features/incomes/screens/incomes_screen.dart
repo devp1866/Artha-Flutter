@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/motion/smooth_state_switcher.dart';
 import '../../../core/widgets/shimmer_box.dart';
 import '../../accounts/providers/account_provider.dart';
 import '../../accounts/widgets/account_picker_field.dart';
@@ -64,6 +65,13 @@ class IncomesScreen extends ConsumerWidget {
                     '${lastSalary.source} • ${formatCurrency(lastSalary.amount, currencyCode, isMasked: isMasked)}',
                   ),
                   trailing: FilledButton.tonal(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: 6,
+                      ),
+                    ),
                     onPressed: () => _repeatSalary(context, ref, lastSalary),
                     child: const Text('Add Today'),
                   ),
@@ -71,16 +79,24 @@ class IncomesScreen extends ConsumerWidget {
               ),
             ),
           Expanded(
-            child: incomesAsync.when(
-              loading: () => const ListShimmer(count: 5, itemHeight: 68),
-              error: (_, __) => AppErrorView(
-                message: 'Unable to load income history.',
-                onRetry: () => ref.invalidate(allIncomesProvider),
-              ),
-              data: (incomes) {
-                if (incomes.isEmpty) {
-                  return Center(
-                    child: Padding(
+            child: SmoothStateSwitcher(
+              alignment: Alignment.topCenter,
+              child: incomesAsync.when(
+                loading: () => const ListShimmer(
+                  key: ValueKey('incomes_loading'),
+                  count: 5,
+                  itemHeight: 68,
+                ),
+                error: (_, __) => AppErrorView(
+                  key: const ValueKey('incomes_error'),
+                  message: 'Unable to load income history.',
+                  onRetry: () => ref.invalidate(allIncomesProvider),
+                ),
+                data: (incomes) {
+                  if (incomes.isEmpty) {
+                    return Center(
+                      key: const ValueKey('incomes_empty'),
+                      child: Padding(
                       padding: const EdgeInsets.all(AppSpacing.xl),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -116,7 +132,13 @@ class IncomesScreen extends ConsumerWidget {
                 };
 
                 return ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.md),
+                  key: const ValueKey('incomes_data'),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    96,
+                  ),
                   itemCount: incomes.length,
                   separatorBuilder: (_, __) =>
                       const SizedBox(height: AppSpacing.xs),
@@ -177,6 +199,7 @@ class IncomesScreen extends ConsumerWidget {
                 );
               },
             ),
+            ),
           ),
         ],
       ),
@@ -184,7 +207,6 @@ class IncomesScreen extends ConsumerWidget {
         onPressed: () => _showIncomeSheet(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Income'),
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
       ),
     );
   }

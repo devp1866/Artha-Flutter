@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../services/app_haptics.dart';
 import '../services/offline_cache_service.dart';
 import '../services/offline_sync_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 
 /// Shows an interactive bottom sheet detailing local storage integrity,
@@ -53,7 +54,9 @@ class _SyncIntegritySheetState extends ConsumerState<SyncIntegritySheet>
 
   Future<void> _triggerManualSync() async {
     setState(() => _isManualSyncing = true);
-    _spinCtrl.repeat();
+    if (!AppMotion.reduced(context)) {
+      _spinCtrl.repeat();
+    }
     AppHaptics.mediumImpact();
 
     try {
@@ -97,9 +100,10 @@ class _SyncIntegritySheetState extends ConsumerState<SyncIntegritySheet>
     final hasFailed = syncState.failedCount > 0;
     final isSyncing = syncState.isSyncing || _isManualSyncing;
 
-    if (isSyncing && !_spinCtrl.isAnimating) {
+    final reduced = AppMotion.reduced(context);
+    if (isSyncing && !reduced && !_spinCtrl.isAnimating) {
       _spinCtrl.repeat();
-    } else if (!isSyncing && _spinCtrl.isAnimating && !_isManualSyncing) {
+    } else if ((!isSyncing || reduced) && _spinCtrl.isAnimating) {
       _spinCtrl.stop();
       _spinCtrl.reset();
     }

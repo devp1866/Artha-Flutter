@@ -12,16 +12,20 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "com.artha.app/haptics"
     private val SHARE_CHANNEL = "in.artha.app/share"
+    private val MAX_SHARED_IMAGE_BYTES = 20L * 1024L * 1024L // 20 MB cap
+    private val SHARED_CACHE_MAX_AGE_MS = 60L * 60L * 1000L // 1 hour
     private var shareChannel: MethodChannel? = null
     private var initialSharedItem: Map<String, String>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        purgeStaleSharedImages()
         initialSharedItem = extractSharedItem(intent)
 
         shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL).also { channel ->
@@ -95,16 +99,41 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun copyImageToCache(uri: Uri): String? {
-        return try {
-            val outFile = File(cacheDir, "artha_shared_${System.currentTimeMillis()}.jpg")
-            contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    input.copyTo(output)
+    private fun purgeStaleSharedImages() {
+        try {
+            val cutoff = System.currentTimeMillis() - SHARED_CACHE_MAX_AGE_MS
+            cacheDir.listFiles()?.forEach { file ->
+                if (file.name.startsWith("artha_shared_") && file.lastModified() < cutoff) {
+                    file.delete()
                 }
-            } ?: return null
+            }
+        } catch (_: Exception) {
+            // Best-effort cleanup only.
+        }
+    }
+
+    private fun copyImageToCache(uri: Uri): String? {
+        val outFile = File(cacheDir, "artha_shared_${UUID.randomUUID()}.jpg")
+        return try {
+            val stream = contentResolver.openInputStream(uri) ?: return null
+            var totalBytes = 0L
+            val buffer = ByteArray(8192)
+            stream.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        totalBytes += read
+                        if (totalBytes > MAX_SHARED_IMAGE_BYTES) {
+                            throw IllegalStateException("Shared image exceeds size limit")
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
             outFile.absolutePath
         } catch (e: Exception) {
+            outFile.delete()
             android.util.Log.w("MainActivity", "Failed to copy shared image")
             null
         }

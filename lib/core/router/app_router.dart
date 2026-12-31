@@ -143,12 +143,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Not authenticated → push to login (unless already on auth screen)
       if (!isConfirmed && !onAuthScreen) return AppRoutes.login;
 
-      // MFA Check
-      if (isConfirmed && authState.status == AuthStatus.mfaRequired) {
-        if (state.matchedLocation != AppRoutes.totpVerify) {
-          return AppRoutes.totpVerify;
+      // MFA Check — enforces aal2 both after signIn() and on cold-start recovery.
+      if (isConfirmed) {
+        final mfaLevel = ref
+            .read(supabaseClientProvider)
+            .auth
+            .mfa
+            .getAuthenticatorAssuranceLevel();
+        final needsMfa = authState.status == AuthStatus.mfaRequired ||
+            (mfaLevel.nextLevel == sb.AuthenticatorAssuranceLevels.aal2 &&
+                mfaLevel.currentLevel != sb.AuthenticatorAssuranceLevels.aal2);
+        if (needsMfa) {
+          if (state.matchedLocation != AppRoutes.totpVerify) {
+            return AppRoutes.totpVerify;
+          }
+          return null;
         }
-        return null;
       }
 
       // Authenticated logic
@@ -444,7 +454,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.yearInReview,
         pageBuilder: (context, state) {
           final yearStr = state.uri.queryParameters['year'];
-          final year = yearStr != null ? int.parse(yearStr) : DateTime.now().year;
+          final parsed = yearStr != null ? int.tryParse(yearStr) : null;
+          final year = (parsed != null && parsed >= 2000 && parsed <= 2100)
+              ? parsed
+              : DateTime.now().year;
           return AppPageTransitions.crossFade(
             state,
             YearInReviewScreen(year: year),
